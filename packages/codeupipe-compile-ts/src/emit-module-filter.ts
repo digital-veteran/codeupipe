@@ -1,9 +1,11 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import { basename, dirname, relative, sep } from "node:path";
 
 import type { Filter, Payload } from "codeupipe";
 import ts from "typescript";
 
 import { CompileRefusal } from "./compile-refusal.ts";
+import { observedCode } from "./observed-code.ts";
 import { realPath } from "./real-path.ts";
 import { importsOf, isCoreImport } from "./source-files.ts";
 import type { ImportBinding } from "./source-files.ts";
@@ -25,6 +27,14 @@ function cup_get(data: Map<string, unknown>, key: string, fallback: unknown = nu
 }`,
 };
 
+/** The names that the module exports. A step cannot import something with one of them. */
+const EXPORTED = new Set(["run", "runObserved", "newState", "RunState", "RunHook", "RunOptions", "SOURCE_HOOKS"]);
+
+/** The steps with each nested pipeline in place. */
+function flat(steps: LoweredStep[]): Exclude<LoweredStep, { kind: "pipeline" }>[] {
+  return steps.flatMap((step) => (step.kind === "pipeline" ? flat(step.steps) : [step]));
+}
+
 /** The names that a file declares at its top level, without its imports. */
 function topLevelNames(tree: ts.SourceFile): Set<string> {
   const names = new Set<string>();
@@ -41,17 +51,19 @@ function topLevelNames(tree: ts.SourceFile): Set<string> {
 
 /**
  * Writes the module: the imports that the steps need, the helpers, one
- * function for each step, and `run`.
+ * function for each step, `run`, and `runObserved` (the same run, with State
+ * and Hooks). A pipeline with a Hook has no `run`, so that the Hook is not
+ * lost unseen.
  *
- * Input keys: `lowered`, `file`, `className`, optional `outFile` (the place
- * of the module, so that its imports are relative to it).
+ * Input keys: `lowered`, `hooks`, `timing`, `file`, `className`, optional
+ * `outFile` (the place of the module, so that its imports are relative to it).
  * Output keys: `code`.
  */
 export class EmitModuleFilter implements Filter {
   call(payload: Payload): Payload {
     const lowered = payload.get<LoweredStep[]>("lowered") ?? [];
     const outFile = payload.get<string>("outFile") ?? undefined;
-    const functions: LoweredFunction[] = lowered.flatMap((step) =>
+    const functions: LoweredFunction[] = flat(lowered).flatMap((step) =>
       step.kind === "filter" ? [step.filter] : step.kind === "tap" ? [step.tap] : [step.predicate, step.filter]);
 
     const imports = new Map<string, ImportBinding>();
@@ -69,6 +81,10 @@ export class EmitModuleFilter implements Filter {
           if (isCoreImport(binding)) {
             throw new CompileRefusal(lower.name, `the step uses \`${name}\` from codeupipe`,
               "Compiled code has no import of codeupipe. Use only the operations of the Payload");
+          }
+          if (EXPORTED.has(name)) {
+            throw new CompileRefusal(lower.name, `the step imports \`${name}\`, and the compiled module exports that name`,
+              "Give the import another name");
           }
           const other = imports.get(name);
           if (other !== undefined && (other.imported !== binding.imported || (other.file ?? other.specifier) !== (binding.file ?? binding.specifier))) {
@@ -98,12 +114,15 @@ export class EmitModuleFilter implements Filter {
     });
 
     const invoke = (lower: LoweredFunction) => `${lower.isAsync ? "await " : ""}${lower.name}(data)`;
-    const runLines = lowered.map((step) => {
+    const linesOf = (steps: LoweredStep[]) => flat(steps).map((step) => {
       if (step.kind === "filter") return `  ${invoke(step.filter)};`;
       if (step.kind === "valve") return `  if (${step.predicate.name}(data)) ${invoke(step.filter)};`;
       // A Tap failure never stops the run.
       return `  try { ${invoke(step.tap)}; } catch { /* a Tap failure does not stop the run */ }`;
     });
+
+    const runLines = linesOf(lowered);
+    const hooks = payload.get<string[]>("hooks") ?? [];
 
     const file = payload.get<string>("file") ?? "";
     const parts = [
@@ -112,11 +131,12 @@ export class EmitModuleFilter implements Filter {
       ...(importLines.length > 0 ? [importLines.join("\n")] : []),
       ...[...helpers].sort().map((name) => HELPERS[name] ?? ""),
       ...functions.map((lower) => [...lower.consts, lower.code].join("\n")),
-      "/** Runs the steps in order on a copy of `input`, and returns the result. */\n"
+      ...(hooks.length > 0 ? [] : ["/** Runs the steps in order on a copy of `input`, and returns the result. */\n"
       + "export async function run(input: Record<string, unknown>): Promise<Record<string, unknown>> {\n"
       + "  const data = new Map<string, unknown>(Object.entries(input));\n"
       + (runLines.length > 0 ? runLines.join("\n") + "\n" : "")
-      + "  return Object.fromEntries(data);\n}",
+      + "  return Object.fromEntries(data);\n}"]),
+      observedCode(lowered, linesOf, hooks, payload.get<boolean>("timing") ?? false),
     ];
     return payload.insert("code", parts.join("\n\n") + "\n");
   }

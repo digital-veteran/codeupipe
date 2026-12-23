@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 /**
  * TypeScript conformance runner: runs the cases and reports what happened.
  *
@@ -11,8 +12,9 @@
  * The runner never judges; conformance/run.py compares the results of every
  * target with the same expectations. Node runs this file as it is (Node
  * 22.18 or later removes the types). The static target needs the compile
- * package to be installed (npm ci in packages/codeupipe-compile-ts). Plain
- * code has no State and no Hooks, so the static target reports neither.
+ * package to be installed (npm ci at the root of the repository). It plays a
+ * case with `run` and with `runObserved`: both must give the same, and State
+ * and Hooks come from the second. A case with Hooks has `runObserved` only.
  */
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -157,7 +159,7 @@ const CLASS_OF: Record<string, [string, string]> = {
   set: ["SetFilter", "set-filter"], copy: ["CopyFilter", "copy-filter"], add: ["AddFilter", "add-filter"],
   append: ["AppendFilter", "append-filter"], remove: ["RemoveFilter", "remove-filter"],
   merge: ["MergeFilter", "merge-filter"], has: ["HasFilter", "has-filter"], mutate: ["MutateFilter", "mutate-filter"],
-  fail: ["FailFilter", "fail-filter"], run_again: ["RunAgainFilter", "run-again-filter"], record: ["RecordTap", "record-tap"], "tap:fail": ["FailTap", "fail-tap"],
+  hook: ["RecordHook", "record-hook"], fail: ["FailFilter", "fail-filter"], run_again: ["RunAgainFilter", "run-again-filter"], record: ["RecordTap", "record-tap"], "tap:fail": ["FailTap", "fail-tap"],
   noop: ["NoopTap", "noop-tap"], to_dict: ["ToDictFilter", "to-dict-filter"], fork: ["ForkFilter", "fork-filter"], equals: ["EqualsPredicate", "equals-predicate"], truthy: ["TruthyPredicate", "truthy-predicate"],
 };
 const ARGUMENTS: Record<string, string[]> = {
@@ -166,8 +168,12 @@ const ARGUMENTS: Record<string, string[]> = {
   "tap:fail": ["message"], noop: [], to_dict: ["to"], fork: ["key", "value", "to"], equals: ["key", "value"], truthy: ["key"],
 };
 
-/** The case as the source of a pipeline class: the form that the compiler reads. */
-function sourceOf(spec: Case): string {
+/**
+ * The case as the source of a pipeline class: the form that the compiler
+ * reads. `nested` is given the class name of each pipeline that the case
+ * nests in its own steps.
+ */
+function sourceOf(spec: Case, nested: string[]): string {
   const imports = new Map<string, string>();
   const classes: string[] = [];
   const made = (op: string, step: Spec): string => {
@@ -188,12 +194,14 @@ function sourceOf(spec: Case): string {
       } else if (step.kind === "pipeline") {
         const inner = `Inner${classes.length + 1}Pipeline`;
         classes.push(""); // keeps the place, so that each nested class has its own number
+        if (name === "CasePipeline") nested.push(inner);
         pipelineClass(inner, step.steps);
         lines.push(`this.addPipeline(new ${inner}());`);
       } else {
         throw new Unsupported(`unknown step kind '${step.kind}'`);
       }
     }
+    if (spec.hooks && name === "CasePipeline") lines.push(`this.useHook(${made("hook", {})});`);
     classes.push(`export class ${name} extends Pipeline {\n  constructor() {\n    super();\n${lines.map((line) => "    " + line).join("\n")}\n  }\n}`);
   };
   pipelineClass("CasePipeline", spec.steps);
@@ -202,31 +210,74 @@ function sourceOf(spec: Case): string {
   return [...head, "", ...classes.filter((text) => text !== "")].join("\n") + "\n";
 }
 
+type Report = { executed: string[]; skipped: string[]; errors: Array<[string, unknown]> };
+type Compiled = {
+  run?(input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  runObserved(input: Record<string, unknown>, options: { state: Report; hooks: RecordHook[] }): Promise<Record<string, unknown>>;
+  newState(): Report;
+};
 type Compile = (file: string, className: string, options: { outFile: string }) => Promise<string>;
 
 async function runStatic(spec: Case, compile: Compile, directory: string, index: number): Promise<Record<string, unknown>> {
   const sourceFile = join(directory, `case-${index}-pipeline.ts`);
   const outFile = join(directory, `case-${index}-compiled.ts`);
-  writeFileSync(sourceFile, sourceOf(spec));
+  const nested: string[] = [];
+  writeFileSync(sourceFile, sourceOf(spec, nested));
   try {
     await compile(sourceFile, "CasePipeline", { outFile });
   } catch (error) {
     if (error instanceof Error && error.name === "CompileRefusal") throw new Unsupported(error.message);
     throw error;
   }
-  const compiled: { run(input: Record<string, unknown>): Promise<Record<string, unknown>> } = await import(pathToFileURL(outFile).href);
+  const compiled: Compiled = await import(pathToFileURL(outFile).href);
+
+  const play = async (run: (input: Record<string, unknown>) => Promise<Record<string, unknown>>) => {
+    const data = structuredClone(spec.input);
+    const result: Record<string, unknown> = { id: spec.id };
+    TAPS.length = 0;
+    try {
+      result.output = await run(data);
+    } catch (error) {
+      result.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    }
+    result.taps = [...TAPS];
+    result.input_after = data;
+    return result;
+  };
 
   // The compiled form is a function. To run the pipeline again is to call that function again.
-  RUN_AGAIN.run = (input) => compiled.run(input);
-  const data = structuredClone(spec.input);
-  const result: Record<string, unknown> = { id: spec.id };
-  try {
-    result.output = await compiled.run(data);
-  } catch (error) {
-    result.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  const fast = compiled.run;
+  if (fast !== undefined) RUN_AGAIN.run = (input) => fast(input);
+  const plain = fast === undefined ? undefined : await play(fast);
+
+  const events: string[] = [];
+  const state = compiled.newState();
+  RUN_AGAIN.run = (input) => {
+    const inner = compiled.newState();
+    INNER_STATES.push(inner);
+    return compiled.runObserved(input, { state: inner, hooks: [] });
+  };
+  const result = await play((input) => compiled.runObserved(input, { state, hooks: spec.hooks ? [new RecordHook(events)] : [] }));
+  if (plain !== undefined && JSON.stringify(plain) !== JSON.stringify(result)) {
+    return { id: spec.id, error: `run gave ${JSON.stringify(plain)}, and runObserved gave ${JSON.stringify(result)}` };
   }
-  result.taps = [...TAPS];
-  result.input_after = data;
+
+  // The labels are those of the pipeline, but a nested pipeline has the class name of the source.
+  const labels = build(spec.steps, new Pipeline()).labels.map((label, at) =>
+    (spec.steps[at]?.kind === "pipeline" ? nested.shift() ?? label : label));
+  const names = new Map(labels.map((label, at) => [label, String(spec.steps[at]?.name)]));
+  const named = (label: string) => names.get(label) ?? label;
+  const report = (from: Report) => ({
+    executed: from.executed.map(named), skipped: from.skipped.map(named), errors: from.errors.map(([label]) => named(label)),
+  });
+  result.state = report(state);
+  result.inner_states = INNER_STATES.map(report);
+  if (spec.hooks) {
+    result.hooks = events.map((event) => {
+      const at = event.indexOf(":");
+      return event.slice(0, at + 1) + named(event.slice(at + 1));
+    });
+  }
   return result;
 }
 

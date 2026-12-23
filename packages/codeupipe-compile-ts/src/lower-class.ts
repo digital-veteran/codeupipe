@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import ts from "typescript";
 
 import { CompileRefusal } from "./compile-refusal.ts";
@@ -128,6 +129,7 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
   const used = new Set<string>();
   const helpers = new Set<string>();
   let returns = 0;
+  let givesValue = false; // a Tap that returns a value can return a promise, and the pipeline awaits it
   let depth = 0; // the number of functions inside the method that the visitor is in
 
   let copies = new Set<string>(); // the names that hold a copy of the Payload, in the block that is read
@@ -268,6 +270,7 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
           "Use the Payload only through its operations, and return it");
       }
 
+      if (ts.isReturnStatement(node) && depth === 0 && role === "Tap" && node.expression !== undefined) givesValue = true;
       if (ts.isReturnStatement(node) && depth === 0 && role === "Filter") {
         returns += 1;
         if (node.expression === undefined || rootOf(node.expression) !== data) {
@@ -315,5 +318,5 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
   };
   collect(scan);
 
-  return { name, consts, code, isAsync, names, source };
+  return { name, consts, code, isAsync: isAsync || givesValue, names, source };
 }

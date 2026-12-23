@@ -1,5 +1,6 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import ts from "typescript";
 
@@ -45,7 +46,7 @@ function isFile(path: string): boolean {
 
 /** The file of a relative import, or undefined for a package. */
 function resolveModule(from: string, specifier: string): string | undefined {
-  if (!specifier.startsWith(".") && !specifier.startsWith("/")) return undefined;
+  if (!specifier.startsWith(".") && !isAbsolute(specifier)) return undefined; // on Windows, C:\ too
   const base = resolve(dirname(from), specifier);
   const candidates = [base, base.replace(/\.js$/, ".ts"), base.replace(/\.mjs$/, ".mts"), base + ".ts", base + ".tsx",
     join(base, "index.ts")];
