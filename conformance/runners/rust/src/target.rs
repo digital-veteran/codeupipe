@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 //! What the runner asks of a pipeline, so that one builder and one report
 //! serve `run` and `run_async`.
 use std::future::Future;
@@ -6,11 +7,11 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use codeupipe::{Filter, Hook, Payload, Pipeline, Predicate, State, StepError, Tap};
 
-use crate::cup_ops::{AwaitedFilter, AwaitedHook, AwaitedTap, NestedPipeline};
+use crate::cup_ops::{AwaitedFilter, AwaitedHook, AwaitedTap, Contract, NestedPipeline};
 
 pub trait Target: 'static {
-    fn root() -> Self;
-    fn nested() -> Self;
+    /// A pipeline with the step contract of the case, and no steps yet.
+    fn with_contract(contract: Contract) -> Self;
     fn filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F);
     /// `filter` as an async step (`"async": true` in a case).
     fn waiting_filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F);
@@ -30,11 +31,8 @@ pub trait Target: 'static {
 }
 
 impl Target for Pipeline {
-    fn root() -> Self {
-        Pipeline::new()
-    }
-    fn nested() -> Self {
-        Pipeline::named(NestedPipeline)
+    fn with_contract(contract: Contract) -> Self {
+        Pipeline::named(NestedPipeline(contract))
     }
     fn filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F) {
         self.add_filter(filter);
@@ -91,15 +89,9 @@ impl Mixed {
 
 // cup: allow-plain an edge of the runner: it hands each call to run_async
 impl Target for Mixed {
-    fn root() -> Self {
+    fn with_contract(contract: Contract) -> Self {
         Mixed {
-            pipeline: Pipeline::new(),
-            added: 0,
-        }
-    }
-    fn nested() -> Self {
-        Mixed {
-            pipeline: Pipeline::named(NestedPipeline),
+            pipeline: Pipeline::named(NestedPipeline(contract)),
             added: 0,
         }
     }

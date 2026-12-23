@@ -6,6 +6,9 @@ use syn::visit_mut::VisitMut;
 use syn::{FnArg, ImplItem, ImplItemFn, Item, Pat, Type, UseTree};
 
 use crate::compile_run::CompileRun;
+use crate::contract::{Contract, KeyTest};
+use crate::key_type::KeyType;
+use crate::key_use::KeyUse;
 use crate::lowered_step::LoweredStep;
 use crate::payload_rewriter::PayloadRewriter;
 use crate::refusal::Refusal;
@@ -14,7 +17,8 @@ use crate::step::{Role, Step, StepPlan};
 
 /// Each step to a plain function on the compiled struct: the body of its
 /// `call` (a Filter), `test` (a Predicate) or `observe` (a Tap), rewritten by
-/// PayloadRewriter. The `use` items of the step file come with it.
+/// PayloadRewriter. The `use` items of the step file come with it. Each
+/// condition of a step contract is a Predicate, after its step.
 pub struct LowerStepsFilter;
 
 impl LowerStepsFilter {
@@ -77,7 +81,74 @@ impl LowerStepsFilter {
         })
     }
 
+    /// A `KeyPredicate` as a function: is the field there, and does it have the
+    /// type? A field of a plain type has that type when it is there.
+    fn lower_key_test(run: &mut CompileRun, step: &Step, test: &KeyTest, name: String) {
+        run.uses.push(KeyUse {
+            key: test.key.clone(),
+            key_type: test.key_type.as_deref().map(|key_type| match key_type {
+                "Number" => KeyType::Number,
+                "Bool" => KeyType::Bool,
+                "String" => KeyType::Text,
+                _ => KeyType::Any,
+            }),
+            asks: true,
+            step: step.type_name.clone(),
+            place: step.place.clone(),
+        });
+        let known = run.keys.iter().find(|(key, ..)| *key == test.key);
+        let any = known.map_or(true, |(_, _, key_type)| *key_type == KeyType::Any);
+        let field = format_ident!("{}", PayloadRewriter::field_of(&test.key));
+        let answer: syn::Expr = match &test.key_type {
+            Some(key_type) if any => {
+                let variant = format_ident!("{}", key_type);
+                let shape: syn::Pat = match key_type.as_str() {
+                    "Null" => syn::parse_quote!(Value::Null),
+                    _ => syn::parse_quote!(Value::#variant(_)),
+                };
+                syn::parse_quote! {
+                    payload.#field.as_ref().is_some_and(|value| matches!(value, #shape))
+                }
+            }
+            _ => syn::parse_quote!(payload.#field.is_some()),
+        };
+        let data = format_ident!("{}", run.data);
+        let function = format_ident!("{}", name);
+        let doc = format!(" {}", test.name());
+        run.functions.push(LoweredStep {
+            role: step.role,
+            name,
+            type_name: step.type_name.clone(),
+            item: syn::parse_quote!(#[doc = #doc] fn #function(payload: &#data) -> bool { #answer }),
+            copies: Vec::new(),
+        });
+    }
+
+    /// The conditions of a step contract, `requires` first.
+    fn lower_contract(
+        run: &mut CompileRun,
+        contract: &Contract,
+        number: &str,
+    ) -> Result<(), Refusal> {
+        let before = run.uses.len();
+        for (side, conditions) in contract.sides() {
+            for (at, condition) in conditions.iter().enumerate() {
+                let step = &condition.predicate;
+                let name = Self::snake(&step.type_name);
+                Self::lower(run, step, format!("{number}_{side}_{}_{name}", at + 1))?;
+            }
+        }
+        for key_use in &mut run.uses[before..] {
+            key_use.asks = true;
+        }
+        Ok(())
+    }
+
     fn lower(run: &mut CompileRun, step: &Step, name: String) -> Result<(), Refusal> {
+        if let Some(test) = &step.key_test {
+            Self::lower_key_test(run, step, test, name);
+            return Ok(());
+        }
         let sources = run.sources.clone();
         let Some((source, method)) = Self::method(&sources, step) else {
             let role = format!("{:?}", step.role);
@@ -168,25 +239,33 @@ impl LowerStepsFilter {
         Ok(())
     }
 
-    /// Each step in order, also the steps of a nested pipeline. `count` numbers them.
+    /// Each step in order, also the steps of a nested pipeline. `count` numbers
+    /// them, and a nested pipeline that has a step contract.
     fn lower_all(
         run: &mut CompileRun,
         plans: &[StepPlan],
         count: &mut usize,
     ) -> Result<(), Refusal> {
         for plan in plans {
-            if let StepPlan::Nested(_, inner) = plan {
+            if let StepPlan::Nested(_, contract, inner) = plan {
+                if !contract.is_empty() {
+                    *count += 1;
+                    Self::lower_contract(run, contract, &format!("cup_{count:02}"))?;
+                }
                 Self::lower_all(run, inner, count)?;
                 continue;
             }
             *count += 1;
             let number = format!("cup_{count:02}");
             match plan {
-                StepPlan::Filter(step) | StepPlan::Tap(step) => Self::lower(
-                    run,
-                    step,
-                    format!("{number}_{}", Self::snake(&step.type_name)),
-                )?,
+                StepPlan::Filter(step) | StepPlan::Tap(step) => {
+                    Self::lower(
+                        run,
+                        step,
+                        format!("{number}_{}", Self::snake(&step.type_name)),
+                    )?;
+                    Self::lower_contract(run, &step.contract, &number)?;
+                }
                 StepPlan::Valve(predicate, filter) => {
                     Self::lower(
                         run,
@@ -198,6 +277,7 @@ impl LowerStepsFilter {
                         filter,
                         format!("{number}_{}", Self::snake(&filter.type_name)),
                     )?;
+                    Self::lower_contract(run, &filter.contract, &number)?;
                 }
                 StepPlan::Nested(..) => unreachable!("handled above"),
             }
@@ -217,6 +297,8 @@ impl Filter<CompileRun> for LowerStepsFilter {
         run.snapshot = false;
         run.merges = false;
         let plans = run.steps.clone();
+        let contract = run.contract.clone();
+        Self::lower_contract(run, &contract, "cup_00")?;
         Self::lower_all(run, &plans, &mut 0)?;
         Ok(())
     }

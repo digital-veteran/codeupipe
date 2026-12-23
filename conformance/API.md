@@ -310,7 +310,7 @@ map and fails the comparison.
 | Label of a step | `type(step).__name__` | `step.constructor.name` | The name of the step's type, from `std::any::type_name` | The name of the step's type, from `reflect` |
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key | `packages/codeupipe-compile-go`: a struct with one field for each key |
 | Linter | `packages/codeupipe-lint` | `packages/codeupipe-lint-ts` | `packages/codeupipe-lint-rs` | `packages/codeupipe-lint-go` |
-| Step contracts | `requires` and `ensures`, a tuple or a list | Properties `requires` and `ensures`, a list | not yet | not yet |
+| Step contracts | `requires` and `ensures`, a tuple or a list | Properties `requires` and `ensures`, a list | Methods `requires` and `ensures` of the trait, which give `Conditions`: a `Vec<Box<dyn Predicate>>` | not yet |
 | A type of your own | Any object with `copy()` | `class Order implements PipelineData<Order>`, then `new Pipeline<Order>()`, `Filter<Order>` | `impl PipelineData for Order {}`, then `Pipeline<Order>`, `Filter<Order>` | A type with `Copy() *Order`, then `NewPipelineOf[*Order]()`, `FilterOf[*Order]` |
 
 Notes on TypeScript:
@@ -345,6 +345,10 @@ Notes on Rust:
   `run_with_state(&input, &mut state)`. `state()` gives an `Arc<State>`: the
   State of the run that started last, once it has ended, as a snapshot.
   [docs/rust-plan.md](../docs/rust-plan.md) has the plan.
+- **Step contracts.** A misspelled `require` in the `impl` of the trait, `ensures`
+  on a Tap and a condition that is not a Predicate are compile errors. A Predicate
+  gives a `bool`, so a condition cannot fail with an error. A pipeline with a
+  step contract is a `NamedPipeline`.
 - **A type of your own** is a type parameter of each primitive, with
   `Payload` as its default, so a step for one type in a pipeline of another
   is a compile error. TypeScript does the same with its type check.

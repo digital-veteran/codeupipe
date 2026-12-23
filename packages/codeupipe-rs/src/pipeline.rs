@@ -16,6 +16,7 @@ use crate::payload::Payload;
 use crate::pipeline_data::PipelineData;
 use crate::predicate::Predicate;
 use crate::state::State;
+use crate::step_contract::StepContract;
 use crate::step_error::StepError;
 use crate::step_label::label_of;
 use crate::tap_or_async_tap::TapOrAsyncTap;
@@ -44,6 +45,8 @@ enum Event<'a> {
 
 struct Labeled<P> {
     label: String,
+    /// What the Filter or the Tap requires and ensures. A nested pipeline has its own.
+    contract: StepContract<P>,
     step: Step<P>,
 }
 
@@ -62,6 +65,8 @@ struct Labeled<P> {
 /// (`Pipeline<Order>`, see `PipelineData`).
 pub struct Pipeline<P = Payload> {
     label: String,
+    /// What the pipeline requires and ensures (`NamedPipeline`).
+    contract: StepContract<P>,
     steps: Vec<Labeled<P>>,
     uses: HashMap<String, usize>,
     hooks: Vec<HookWork<P>>,
@@ -151,6 +156,7 @@ impl<P: PipelineData> Pipeline<P> {
     pub fn new() -> Self {
         Pipeline {
             label: "Pipeline".to_string(),
+            contract: StepContract::new(Vec::new(), Vec::new()),
             steps: Vec::new(),
             uses: HashMap::new(),
             hooks: Vec::new(),
@@ -163,10 +169,11 @@ impl<P: PipelineData> Pipeline<P> {
     }
 
     /// The pipeline that `named` adds the steps of. Its label is the name of
-    /// the type of `named`.
+    /// the type of `named`, and its step contract is that of `named`.
     pub fn named<N: NamedPipeline<P>>(named: N) -> Self {
         let mut pipeline = Pipeline::new();
         pipeline.label = label_of::<N>();
+        pipeline.contract = StepContract::new(named.requires(), named.ensures());
         named.add_steps(&mut pipeline);
         pipeline
     }
@@ -192,9 +199,13 @@ impl<P: PipelineData> Pipeline<P> {
         }
     }
 
-    fn push(&mut self, base: String, step: Step<P>) {
+    fn push(&mut self, base: String, contract: StepContract<P>, step: Step<P>) {
         let label = self.next_label(base);
-        self.steps.push(Labeled { label, step });
+        self.steps.push(Labeled {
+            label,
+            contract,
+            step,
+        });
     }
 
     /// Add a Filter, sync or async.
@@ -204,7 +215,8 @@ impl<P: PipelineData> Pipeline<P> {
     {
         let work = filter.into_work();
         self.note_work(&work, label_of::<F>());
-        self.push(label_of::<F>(), Step::Gated(Gated::Filter(work)));
+        let contract = contract_of(&work);
+        self.push(label_of::<F>(), contract, Step::Gated(Gated::Filter(work)));
     }
 
     /// Add a Valve: `filter` runs only when `predicate.test(payload)` is true.
@@ -219,11 +231,12 @@ impl<P: PipelineData> Pipeline<P> {
     {
         let work = filter.into_work();
         self.note_work(&work, label_of::<F>());
+        let contract = contract_of(&work);
         let valve = Valve {
             predicate: Box::new(predicate),
             filter: work,
         };
-        self.push(label_of::<F>(), Step::Gated(Gated::Valve(valve)));
+        self.push(label_of::<F>(), contract, Step::Gated(Gated::Valve(valve)));
     }
 
     /// Add a Tap, sync or async.
@@ -235,7 +248,12 @@ impl<P: PipelineData> Pipeline<P> {
         if matches!(tap, TapWork::Async(_)) {
             self.note_async(label_of::<T>());
         }
-        self.push(label_of::<T>(), Step::Tap(tap));
+        let requires = match &tap {
+            TapWork::Sync(tap) => tap.requires(),
+            TapWork::Async(tap) => tap.requires(),
+        };
+        let contract = StepContract::new(requires, Vec::new());
+        self.push(label_of::<T>(), contract, Step::Tap(tap));
     }
 
     /// Nest a Pipeline as one step of this Pipeline.
@@ -245,6 +263,7 @@ impl<P: PipelineData> Pipeline<P> {
         }
         self.push(
             pipeline.label.clone(),
+            StepContract::new(Vec::new(), Vec::new()),
             Step::Gated(Gated::Pipeline(Box::new(pipeline))),
         );
     }
@@ -295,6 +314,8 @@ impl<P: PipelineData> Pipeline<P> {
     ///
     /// A Filter failure stops the run and is returned after the Hooks have
     /// seen it. A Tap failure is recorded in State and the run continues.
+    /// A false condition of a step contract is a failure of its step
+    /// (`StepContractError`).
     /// The run writes into a new State, which `state()` gives afterwards.
     ///
     /// It takes `&self`: a step can hold the pipeline that it is in (an `Arc`)
@@ -351,10 +372,20 @@ impl<P: PipelineData> Pipeline<P> {
 
     fn run_steps(&self, payload: &mut P, state: &mut State) -> Result<(), StepError> {
         self.tell(&Event::Before(None), payload);
-        for Labeled { label, step } in &self.steps {
+        if let Err(error) = self.contract.requires(&self.label, payload) {
+            self.tell(&Event::Failed(None, &error), payload);
+            return Err(error);
+        }
+        for Labeled {
+            label,
+            contract,
+            step,
+        } in &self.steps
+        {
             let gated = match step {
                 Step::Tap(TapWork::Sync(tap)) => {
-                    Self::tapped(state, label, tap.observe(payload));
+                    let ready = contract.requires(label, payload);
+                    Self::tapped(state, label, ready.and_then(|()| tap.observe(payload)));
                     continue;
                 }
                 Step::Tap(TapWork::Async(_)) => unreachable!("run refuses async steps"),
@@ -362,7 +393,7 @@ impl<P: PipelineData> Pipeline<P> {
             };
             let started = self.timing.then(Instant::now);
             self.tell(&Event::Before(Some(label)), payload);
-            match run_gated(gated, payload) {
+            match run_gated(gated, label, contract, payload) {
                 Ok(ran) => {
                     Self::mark(state, label, ran);
                     self.tell(&Event::After(Some(label)), payload);
@@ -378,6 +409,10 @@ impl<P: PipelineData> Pipeline<P> {
                 }
             }
         }
+        if let Err(error) = self.contract.ensures(&self.label, payload) {
+            self.tell(&Event::Failed(None, &error), payload);
+            return Err(error);
+        }
         self.tell(&Event::After(None), payload);
         Ok(())
     }
@@ -387,21 +422,35 @@ impl<P: PipelineData> Pipeline<P> {
         P: Send + Sync,
     {
         self.tell_async(Event::Before(None), payload).await;
-        for Labeled { label, step } in &self.steps {
+        if let Err(error) = self.contract.requires(&self.label, payload) {
+            self.tell_async(Event::Failed(None, &error), payload).await;
+            return Err(error);
+        }
+        for Labeled {
+            label,
+            contract,
+            step,
+        } in &self.steps
+        {
             let gated = match step {
                 Step::Tap(TapWork::Sync(tap)) => {
-                    Self::tapped(state, label, tap.observe(payload));
+                    let ready = contract.requires(label, payload);
+                    Self::tapped(state, label, ready.and_then(|()| tap.observe(payload)));
                     continue;
                 }
                 Step::Tap(TapWork::Async(tap)) => {
-                    Self::tapped(state, label, tap.observe(payload).await);
+                    let result = match contract.requires(label, payload) {
+                        Ok(()) => tap.observe(payload).await,
+                        unmet => unmet,
+                    };
+                    Self::tapped(state, label, result);
                     continue;
                 }
                 Step::Gated(gated) => gated,
             };
             let started = self.timing.then(Instant::now);
             self.tell_async(Event::Before(Some(label)), payload).await;
-            match run_gated_async(gated, payload).await {
+            match run_gated_async(gated, label, contract, payload).await {
                 Ok(ran) => {
                     Self::mark(state, label, ran);
                     self.tell_async(Event::After(Some(label)), payload).await;
@@ -415,6 +464,10 @@ impl<P: PipelineData> Pipeline<P> {
                     return Err(error);
                 }
             }
+        }
+        if let Err(error) = self.contract.ensures(&self.label, payload) {
+            self.tell_async(Event::Failed(None, &error), payload).await;
+            return Err(error);
         }
         self.tell_async(Event::After(None), payload).await;
         Ok(())
@@ -500,20 +553,38 @@ impl<P: PipelineData> Pipeline<P> {
     }
 }
 
+/// The step contract of a Filter, read once, when it is added.
+// cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
+fn contract_of<P>(work: &Work<P>) -> StepContract<P> {
+    match work {
+        Work::Sync(filter) => StepContract::new(filter.requires(), filter.ensures()),
+        Work::Async(filter) => StepContract::new(filter.requires(), filter.ensures()),
+    }
+}
+
 /// Run one step that Hooks see. `Ok(false)` is a Valve that skipped its Filter.
 // cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
-fn run_gated<P: PipelineData>(gated: &Gated<P>, payload: &mut P) -> Result<bool, StepError> {
-    match gated {
-        Gated::Filter(work) => run_work(work, payload).map(|()| true),
-        Gated::Valve(valve) if !valve.predicate.test(payload) => Ok(false),
-        Gated::Valve(valve) => run_work(&valve.filter, payload).map(|()| true),
+fn run_gated<P: PipelineData>(
+    gated: &Gated<P>,
+    label: &str,
+    contract: &StepContract<P>,
+    payload: &mut P,
+) -> Result<bool, StepError> {
+    let work = match gated {
+        Gated::Filter(work) => work,
+        Gated::Valve(valve) if !valve.predicate.test(payload) => return Ok(false),
+        Gated::Valve(valve) => &valve.filter,
         Gated::Pipeline(inner) => {
             // A run of its own, with its own State: a failure inside leaves this
             // Payload as it was.
             *payload = inner.run(payload)?;
-            Ok(true)
+            return Ok(true);
         }
-    }
+    };
+    contract.requires(label, payload)?;
+    run_work(work, payload)?;
+    contract.ensures(label, payload)?;
+    Ok(true)
 }
 
 // cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
@@ -527,6 +598,8 @@ fn run_work<P>(work: &Work<P>, payload: &mut P) -> Result<(), StepError> {
 // cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
 async fn run_gated_async<P: PipelineData + Send + Sync>(
     gated: &Gated<P>,
+    label: &str,
+    contract: &StepContract<P>,
     payload: &mut P,
 ) -> Result<bool, StepError> {
     let work = match gated {
@@ -535,9 +608,11 @@ async fn run_gated_async<P: PipelineData + Send + Sync>(
         Gated::Valve(valve) => &valve.filter,
         Gated::Pipeline(inner) => return inner.run_nested(payload).await.map(|()| true),
     };
+    contract.requires(label, payload)?;
     match work {
         Work::Sync(filter) => filter.call(payload)?,
         Work::Async(filter) => filter.call(payload).await?,
     }
+    contract.ensures(label, payload)?;
     Ok(true)
 }

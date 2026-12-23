@@ -1,4 +1,5 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+use crate::conditions::Conditions;
 use crate::payload::Payload;
 use crate::step_error::StepError;
 
@@ -8,4 +9,14 @@ use crate::step_error::StepError;
 /// only step that can write: the others get `&Payload`.
 pub trait Filter<P = Payload>: Send + Sync {
     fn call(&self, payload: &mut P) -> Result<(), StepError>;
+
+    /// What the Filter needs: its step contract. Asked before `call`.
+    fn requires(&self) -> Conditions<P> {
+        Conditions::new()
+    }
+
+    /// What the Filter promises. Asked after `call`.
+    fn ensures(&self) -> Conditions<P> {
+        Conditions::new()
+    }
 }

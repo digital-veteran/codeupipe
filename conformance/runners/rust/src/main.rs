@@ -21,11 +21,12 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use codeupipe::{Filter, Map, Payload, Pipeline, Predicate, State, Value};
+use codeupipe::{Filter, KeyPredicate, KeyType, Map, Payload, Pipeline, Predicate, State, Value};
 use cup_ops::{
-    sink, AddFilter, AppendFilter, CopyFilter, EqualsPredicate, FailFilter, FailTap, ForkFilter,
-    HasFilter, MergeFilter, MutateFilter, NoopHook, NoopTap, RecordHook, RecordTap, RemoveFilter,
-    RunAgainFilter, SetFilter, ToDictFilter, TruthyPredicate,
+    sink, AddFilter, AppendFilter, Condition, Contract, ContractedFilter, ContractedTap,
+    CopyFilter, EqualsPredicate, FailFilter, FailTap, ForkFilter, HasFilter, MergeFilter,
+    MutateFilter, NoopHook, NoopTap, RecordHook, RecordTap, RemoveFilter, RunAgainFilter,
+    SetFilter, ToDictFilter, TruthyPredicate,
 };
 use target::{Mixed, Target};
 
@@ -91,8 +92,73 @@ impl<T: Target, P: Predicate + Send + Sync + 'static> UseFilter for AsValve<'_, 
     }
 }
 
+/// The Filter gets the step contract of the case, and then goes where `U` puts it.
+struct WithContract<U>(U, Contract);
+
+// cup: allow-plain the entry of the runner: it gives a step the contract of its case
+impl<U: UseFilter> UseFilter for WithContract<U> {
+    fn add<F: Filter + Send + Sync + 'static>(self, filter: F) {
+        let WithContract(to, contract) = self;
+        if contract.is_empty() {
+            to.add(filter);
+        } else {
+            to.add(ContractedFilter { filter, contract });
+        }
+    }
+}
+
+// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
+fn condition(spec: &Map) -> Result<Condition, Unsupported> {
+    let key_type = match spec.get("type").and_then(Value::as_str) {
+        None => None,
+        Some("null") => Some(KeyType::Null),
+        Some("bool") => Some(KeyType::Bool),
+        Some("number") => Some(KeyType::Number),
+        Some("string") => Some(KeyType::String),
+        Some("list") => Some(KeyType::List),
+        Some("map") => Some(KeyType::Map),
+        Some(name) => return Err(Unsupported(format!("unknown type '{name}'"))),
+    };
+    Ok(match text(spec, "op")?.as_str() {
+        "key" => Condition::Key(KeyPredicate::new(text(spec, "key")?, key_type)),
+        "equals" => Condition::Equals {
+            key: text(spec, "key")?,
+            value: value(spec, "value")?,
+        },
+        "truthy" => Condition::Truthy {
+            key: text(spec, "key")?,
+        },
+        "fail" => {
+            return Err(Unsupported(
+                "a Predicate in Rust gives a bool, and cannot fail".to_string(),
+            ))
+        }
+        op => return Err(Unsupported(format!("unknown condition op '{op}'"))),
+    })
+}
+
+/// The `requires` and `ensures` of a step or of the case.
+// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
+fn contract_of(spec: &Map) -> Result<Contract, Unsupported> {
+    let side = |name: &str| -> Result<Vec<Condition>, Unsupported> {
+        let given = spec.get(name).and_then(Value::as_list).unwrap_or(&[]);
+        given
+            .iter()
+            .map(|one| match one.as_map() {
+                Some(one) => condition(one),
+                None => Err(Unsupported("a condition is not an object".to_string())),
+            })
+            .collect()
+    };
+    Ok(Contract {
+        requires: side("requires")?,
+        ensures: side("ensures")?,
+    })
+}
+
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 fn add_filter(spec: &Map, to: impl UseFilter) -> Result<(), Unsupported> {
+    let to = WithContract(to, contract_of(spec)?);
     match text(spec, "op")?.as_str() {
         "set" => to.add(SetFilter {
             key: text(spec, "key")?,
@@ -145,6 +211,19 @@ fn add_filter(spec: &Map, to: impl UseFilter) -> Result<(), Unsupported> {
 
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 fn add_tap(spec: &Map, pipeline: &mut impl Target) -> Result<(), Unsupported> {
+    let contract = contract_of(spec)?;
+    if !contract.is_empty() {
+        if text(spec, "op")? != "record" {
+            return Err(Unsupported(
+                "only a record Tap has a step contract here".to_string(),
+            ));
+        }
+        let tap = RecordTap {
+            key: text(spec, "key")?,
+        };
+        pipeline.tap(ContractedTap { tap, contract });
+        return Ok(());
+    }
     match text(spec, "op")?.as_str() {
         "record" => pipeline.tap(RecordTap {
             key: text(spec, "key")?,
@@ -198,7 +277,7 @@ fn build<T: Target>(steps: &[Value], pipeline: &mut T) -> Result<(), Unsupported
             "tap" => add_tap(step, pipeline)?,
             "valve" => add_valve(map(step, "when")?, map(step, "filter")?, pipeline)?,
             "pipeline" => {
-                let mut inner = T::nested();
+                let mut inner = T::with_contract(contract_of(step)?);
                 build(steps_of(step)?, &mut inner)?;
                 pipeline.pipeline(inner);
             }
@@ -240,7 +319,7 @@ fn names(labels: &[String], named: &impl Fn(&str) -> String) -> Value {
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 fn run_case<T: Target>(spec: &Map) -> Result<Value, Unsupported> {
     let steps = steps_of(spec)?;
-    let mut pipeline = T::root();
+    let mut pipeline = T::with_contract(contract_of(spec)?);
     build(steps, &mut pipeline)?;
     let by_label = names_by_label(&pipeline, steps);
     let named = |label: &str| {

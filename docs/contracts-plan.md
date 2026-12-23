@@ -2,7 +2,7 @@
 # Step contracts: the design
 
 **Status: Python has all of it. TypeScript has the runtime, the compiler and
-the spelling rule.** Rust and Go have none of it. The rules are in
+the spelling rule. Rust has the runtime and the compiler.** Go has none of it. The rules are in
 [conformance/API.md](../conformance/API.md), "Step contracts". What the trials
 showed is below. It is Phase 2 of the [roadmap](../ROADMAP.md).
 
@@ -176,13 +176,12 @@ is small (below). Add a switch only if a real pipeline needs it.
 
 **The rule of every compiler: code that compiles does what the pipeline does.**
 So compiled code checks step contracts too. The compilers of Python
-([docs/compile.md](compile.md), "Step contracts in compiled code") and TypeScript
-write the checks in all their forms.
+([docs/compile.md](compile.md), "Step contracts in compiled code"), TypeScript and
+Rust write the checks in all their forms.
 
 **Until a compiler supports them, it must refuse a step that has one.** The
-other two need the refusal as soon as their runtime
-checks step contracts; until then the pipeline and the compiled code both
-ignore them.
+Go compiler needs the refusal as soon as the Go runtime checks step contracts;
+until then the pipeline and the compiled code both ignore them.
 
 ### D10. Each language
 
@@ -190,7 +189,7 @@ ignore them.
 |---|---|
 | Python | Attributes `requires` and `ensures`, a tuple |
 | TypeScript | Properties `requires` and `ensures`, an array |
-| Rust | Methods of `Filter` with a default that gives an empty list, so today's steps compile |
+| Rust | Methods `requires` and `ensures` of the trait, with a default that gives an empty list |
 | Go | Methods `Requires()` and `Ensures()`, which a step can have or not |
 
 The Pipeline reads the lists **once, when the step is added**, and refuses a
@@ -241,8 +240,19 @@ app/steps.py:12:1  CUP-W001 key-not-given  warning: MarkBulkFilter requires "qty
 So about 0.12 µs for each check, and about 0.01 to 0.02 µs for each step that
 has none. Compiled Python takes about 0.04 µs for each
 check. It makes a run of trivial steps almost three times as long, and hardly shows
-in a step of real work. The other languages are not measured. Compiled Rust and Go will feel it
-most in proportion, since a whole run there takes nanoseconds.
+in a step of real work.
+
+The same 10 trivial Filters in the other languages, on the same PC. A step with
+no contract costs too little to measure in Rust:
+
+| µs for a run | No step has a contract | Checked |
+|---|---|---|
+| TypeScript | 0.37 | 0.64 |
+| Compiled TypeScript | 0.17 | 0.21 |
+| Rust | 0.21 | 0.30 |
+| Compiled Rust | 0.0010 | 0.0011 |
+
+Go is not measured.
 
 **For the developer.** Four or five conditions for the input of a small pipeline. On
 every step, one or two lines for each, and one more thing to
@@ -278,7 +288,8 @@ A target that does not have step contracts yet shows ➖.
 | 2 | **Done.** Try it: the pricing example and one larger pipeline, with and without, and a rough wiring check | You decide: go on, change the design, or stop |
 | 3 | **Done.** Python: the compiler, and the linter (the wiring, and the spelling) | The compiled targets pass, and the linter finds a wrong pipeline |
 | 4 | **Done.** TypeScript: the runtime, the compiler and the spelling rule | `typescript:run` and `typescript:static` pass the cases |
-| 5 | Rust and Go: the runtime, the compiler, and in Go the spelling rule | Every target passes |
+| 5 | **Done.** Rust: the runtime and the compiler | `rust:run`, `rust:run_async` and `rust:static` pass the cases that Rust can express |
+| 6 | Go: the runtime, the compiler and the spelling rule | Every target passes |
 
 **Phase 2 could end it.** It looked at three things: did a contract find a mistake that
 a test did not, how many lines did it add, and would a new user understand the
@@ -368,5 +379,5 @@ make.
 
 ## To decide
 
-Phase 5: Rust or Go next? The wiring linter can stay in Python only until
-there is a need for it, because it needs a step contract on most steps.
+The wiring linter can stay in Python only until there is a need for it, because
+it needs a step contract on most steps.

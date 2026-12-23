@@ -98,7 +98,7 @@ passes every shared case, run and compiled, but for these:
 - [x] Explore checking before run time: the wiring linter, in Python
 - [x] Measure where they help: [the second trial](docs/contracts-plan.md#the-second-trial-where-contracts-help)
 - [x] TypeScript: the runtime, the compiler and the spelling rule
-- [ ] Rust: the runtime and the compiler
+- [x] Rust: the runtime and the compiler
 - [ ] Go: the runtime, the compiler and the spelling rule
 
 Run-time checks are not proofs. Rattle proves its guarantees; this would be a

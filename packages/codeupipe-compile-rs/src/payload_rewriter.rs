@@ -174,6 +174,7 @@ impl PayloadRewriter<'_> {
         self.uses.push(KeyUse {
             key: key.to_string(),
             key_type,
+            asks: false,
             step: self.step.to_string(),
             place: Place::of(self.path, span),
         });

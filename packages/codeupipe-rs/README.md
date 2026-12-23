@@ -101,6 +101,51 @@ result.to_dict();
 cargo run --example pricing
 ```
 
+## Step contracts
+
+A pipeline can say what its input must have, and a step what it needs and
+promises. Each run checks it:
+
+```rust
+use codeupipe::{Conditions, KeyPredicate, KeyType, NamedPipeline, Pipeline};
+
+pub struct CheckedPricingPipeline;
+
+impl NamedPipeline for CheckedPricingPipeline {
+    fn add_steps(&self, pipeline: &mut Pipeline) {
+        pipeline.add_pipeline(Pipeline::named(PricingPipeline));
+    }
+
+    fn requires(&self) -> Conditions {
+        vec![
+            Box::new(KeyPredicate::new("price", KeyType::Number)),
+            Box::new(KeyPredicate::new("qty", KeyType::Number)),
+        ]
+    }
+}
+
+let error = Pipeline::named(CheckedPricingPipeline).run(&Payload::new()).unwrap_err();
+// CheckedPricingPipeline requires KeyPredicate(price, number)
+```
+
+- **`requires`** is asked before the step, and **`ensures`** after it. Both are methods
+  of `Filter`, `AsyncFilter` and `NamedPipeline`, and give a list of Predicates,
+  `KeyPredicate` or your own. A step that has neither has no conditions.
+- **`Tap` and `AsyncTap`** have `requires` only. A false one is a Tap failure: it is
+  recorded, and the run goes on.
+- **Put them where data comes in:** `requires` on the pipeline, and `ensures` on a
+  step that loads data
+  ([why](../../docs/contracts-plan.md#where-to-put-one)).
+- **A condition about a setting** reads it: `KeyPredicate::new(&self.key, None)`. With
+  `None` the key is only there, also with a null value.
+- **The error** is a `StepContractError` in the `StepError`:
+  `error.downcast_ref::<StepContractError>()`. It never has the value.
+- **A misspelled `require`** in `impl Filter` does not compile. In an `impl` block of the
+  type itself it is a method like any other, and no run checks it.
+
+The rules are in [conformance/API.md](../../conformance/API.md), "Step
+contracts". Compiled code makes the same checks.
+
 ## A payload of your own
 
 `Payload` is the default, and it stays the default: a map of JSON-shaped
@@ -141,7 +186,8 @@ impl NamedPipeline<Order> for PricingPipeline {
 the type as a parameter, which is `Payload` when you leave it out. The rules
 stay the same: `run` works on a clone of the input, only a Filter writes, a
 Tap failure is recorded and the run goes on, and the labels are the same. A
-step for another type is a compile error. Lineage is kept only if the type
+step for another type is a compile error. A step contract takes Predicates of
+that type (`Conditions<Order>`). Lineage is kept only if the type
 implements `PipelineData::stamp`.
 
 The whole example is in [examples/typed_pricing/](examples/typed_pricing/):

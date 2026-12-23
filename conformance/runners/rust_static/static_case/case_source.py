@@ -11,6 +11,17 @@ _TRUTHY = {"bool": "{read}.unwrap_or(false)", "number": "{read}.unwrap_or(0.0) !
                    "Some(Value::Number(n)) => n != 0.0, Some(Value::String(s)) => !s.is_empty(), "
                    "Some(Value::List(l)) => !l.is_empty(), Some(Value::Map(m)) => !m.is_empty() }}")}
 
+_EQUALS = """pub struct EqualsPredicate {
+    pub key: String,
+    pub value: f64,
+}
+impl Predicate for EqualsPredicate {
+    fn test(&self, payload: &Payload) -> bool {
+        payload.get(&self.key).and_then(Value::as_f64) == Some(self.value)
+    }
+}
+"""
+
 
 # cup: allow-plain a writer that keeps the types and names of one case; WriteSourcesFilter is the step that uses it
 class CaseSource:
@@ -29,7 +40,7 @@ class CaseSource:
         self.learn_types(self.case["steps"])
         for key, value in self.case["input"].items():
             self.learn(key, self.literal.kind(value))
-        self.pipeline("CasePipeline", self.case["steps"])
+        self.pipeline("CasePipeline", self.case["steps"], self.case)
         return "use codeupipe::*;\n\n" + "\n".join(self.items)
 
     def learn(self, key, kind):
@@ -79,6 +90,28 @@ class CaseSource:
         self.items.append(f"pub struct {made};")
         return made
 
+    def contract(self, spec) -> str:
+        """The methods ``requires`` and ``ensures`` of a step or a pipeline, when the case gives it conditions."""
+        methods = ""
+        for side in ("requires", "ensures"):
+            if side in spec:
+                conditions = ", ".join(f"Box::new({self.condition(one)})" for one in spec[side])
+                methods += f"    fn {side}(&self) -> Conditions {{\n        vec![{conditions}]\n    }}\n"
+        return methods
+
+    def condition(self, spec) -> str:
+        key = self.literal.text(spec.get("key", ""))
+        if spec["op"] == "key":
+            kind = f"KeyType::{spec['type'].capitalize()}" if "type" in spec else "None"
+            return f"KeyPredicate::new({key}, {kind})"
+        if spec["op"] == "fail":
+            raise Unsupported("a Predicate in Rust gives a bool, and cannot fail")
+        if spec["op"] != "equals" or self.literal.kind(spec["value"]) != "number":
+            raise Unsupported("a condition is a key, or equals a number, here")
+        if _EQUALS not in self.items:
+            self.items.append(_EQUALS)
+        return f"EqualsPredicate {{ key: {key}.to_string(), value: {self.literal.of(spec['value'])} }}"
+
     def filter(self, spec, name) -> str:
         made, op, text = self.declare(name), spec["op"], self.literal.text
         result = "Ok(())"
@@ -115,7 +148,7 @@ class CaseSource:
         else:
             raise Unsupported(f"the compiled form has no step for the filter op {op!r}")
         self.items.append(f"impl Filter for {made} {{\n    fn call(&self, payload: &mut Payload) -> "
-                          f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n}}\n")
+                          f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{self.contract(spec)}}}\n")
         return made
 
     def merge(self, values) -> str:
@@ -161,10 +194,10 @@ class CaseSource:
         else:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
         self.items.append(f"impl Tap for {made} {{\n    fn observe(&self, payload: &Payload) -> "
-                          f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n}}\n")
+                          f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{self.contract(spec)}}}\n")
         return made
 
-    def pipeline(self, type_name, steps):
+    def pipeline(self, type_name, steps, spec):
         calls = []
         for step in steps:
             kind, name = step["kind"], step["name"]
@@ -178,7 +211,7 @@ class CaseSource:
             elif kind == "pipeline":
                 inner = f"Nested{len(self.names)}"
                 self.names[inner] = name
-                self.pipeline(inner, step["steps"])
+                self.pipeline(inner, step["steps"], step)
                 calls.append(f"pipeline.add_pipeline(Pipeline::named({inner}));")
             else:
                 raise Unsupported(f"unknown step kind {kind!r}")
@@ -187,4 +220,4 @@ class CaseSource:
             calls.insert(0, "pipeline.use_hook(CaseHook);")
         body = "\n        ".join(calls)
         self.items.append(f"pub struct {type_name};\nimpl NamedPipeline for {type_name} {{\n    fn add_steps(&self, "
-                          f"pipeline: &mut Pipeline) {{\n        {body}\n    }}\n}}\n")
+                          f"pipeline: &mut Pipeline) {{\n        {body}\n    }}\n{self.contract(spec)}}}\n")

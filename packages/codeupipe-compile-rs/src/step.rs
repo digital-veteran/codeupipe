@@ -1,6 +1,7 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 use syn::Expr;
 
+use crate::contract::{Contract, KeyTest};
 use crate::place::Place;
 
 /// The role of a step: what its method is.
@@ -18,6 +19,10 @@ pub struct Step {
     pub role: Role,
     pub type_name: String,
     pub settings: Vec<(String, Expr)>,
+    /// What the step requires and ensures.
+    pub contract: Contract,
+    /// What it asks, when the step is a `KeyPredicate`.
+    pub key_test: Option<KeyTest>,
     pub place: Place,
 }
 
@@ -29,6 +34,6 @@ pub enum StepPlan {
     Valve(Step, Step),
     Tap(Step),
     /// A nested pipeline, which is one step to State and to an Observer: its
-    /// label, and its own steps.
-    Nested(String, Vec<StepPlan>),
+    /// label, its step contract, and its own steps.
+    Nested(String, Contract, Vec<StepPlan>),
 }
