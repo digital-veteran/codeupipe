@@ -4,6 +4,7 @@ use quote::{format_ident, quote};
 
 use crate::compile_run::CompileRun;
 use crate::emit_calls::{support, Calls};
+use crate::emit_value::value_support;
 use crate::key_type::KeyType;
 
 /// The compiled module: the struct of the keys, the struct that the steps
@@ -12,8 +13,8 @@ use crate::key_type::KeyType;
 pub struct EmitModuleFilter;
 
 impl EmitModuleFilter {
-    /// The struct that borrows the caller's text, and `run` on it: the text
-    /// that no step wrote is copied into the output at the end.
+    /// The struct that borrows the caller's text and values, and `run` on it:
+    /// what no step wrote is copied into the output at the end.
     fn work_and_run(run: &CompileRun, work: &str) -> proc_macro2::TokenStream {
         let data = format_ident!("{}", run.data);
         let work = format_ident!("{}", work);
@@ -31,11 +32,20 @@ impl EmitModuleFilter {
         let mut to_output = Vec::new();
         for (_, field, key_type) in &run.keys {
             let field = format_ident!("{}", field);
-            if *key_type == KeyType::Text {
-                fields.push(quote!(pub #field: Option<::std::borrow::Cow<'a, str>>,));
-                from_input.push(
-                    quote!(#field: input.#field.as_deref().map(::std::borrow::Cow::Borrowed),),
-                );
+            if let KeyType::Text | KeyType::Any = key_type {
+                let borrowed = if *key_type == KeyType::Text {
+                    quote!(str)
+                } else {
+                    quote!(Value)
+                };
+                let read = if *key_type == KeyType::Text {
+                    quote!(as_deref())
+                } else {
+                    quote!(as_ref())
+                };
+                fields.push(quote!(pub #field: Option<::std::borrow::Cow<'a, #borrowed>>,));
+                from_input
+                    .push(quote!(#field: input.#field.#read.map(::std::borrow::Cow::Borrowed),));
                 to_output.push(quote!(#field: payload.#field.map(::std::borrow::Cow::into_owned),));
             } else {
                 let ty = key_type.rust();
@@ -103,6 +113,7 @@ impl Filter<CompileRun> for EmitModuleFilter {
         let imports = &run.imports;
         let constants = &run.constants;
         let support = support();
+        let value = value_support(run);
         let rest = match &run.work {
             Some(work) => Self::work_and_run(run, work),
             None => {
@@ -141,6 +152,7 @@ impl Filter<CompileRun> for EmitModuleFilter {
             pub struct #data {
                 #(#fields)*
             }
+            #value
             #support
             #rest
         };

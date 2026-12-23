@@ -169,10 +169,18 @@ steps. Before the compiled code borrowed the caller's text, signup ran in
 the plain code (build the compiler first: `cargo build --release`). The
 cases that show ➖ are what the compiler cannot express yet.
 
+## Types of keys
+
+A key is a number (`f64`), true or false (`bool`) or text (`String`) when the
+code shows that type: a read with `as_f64`, `as_bool` or `as_str`, or a write of
+a literal, a `format!`, a comparison or `has(..)`. Each other key is a `Value`,
+which the module defines itself: a list, a nested object, null, or a key that
+the code reads with `.cloned()`, only tests with `has`, or writes from a value
+whose type the code does not show. An integer is a number, as in the Payload.
+A `Value` key borrows the caller's value until a step writes it, as text does.
+
 ## Not yet
 
-- Keys that are lists, nested objects or integers.
-- A type for a key from `has(..)`, or from a value read from another key.
 - A `from_map`/`to_map` for a caller that has a Payload.
 - `--keep`, to compute only the keys that the caller keeps
   ([#25](https://github.com/orchestrate-solutions/codeupipe/issues/25)).

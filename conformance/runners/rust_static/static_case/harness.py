@@ -28,8 +28,11 @@ pub mod sink {
         out.push('"');
         out
     }
-    pub fn nothing() {
-        push("null".into());
+    pub trait Show {
+        fn show(&self) -> String;
+    }
+    pub fn value<T: Show>(value: Option<T>) {
+        push(value.map_or("null".into(), |v| v.show()));
     }
     pub fn as_f64(value: Option<f64>) {
         push(value.map_or("null".into(), |v| v.to_string()));
@@ -68,6 +71,7 @@ impl<D> c{index}::Observer<D> for Log {{
     }}
 }}
 fn case_{index}() {{
+    {uses}
     let input = c{index}::{data} {{ {values} ..Default::default() }};
     let before = input.clone();
     let mut seen = (c{index}::RunState::default(), Log(Vec::new()));
@@ -94,7 +98,26 @@ fn case_{index}() {{
 }}
 '''
 
-_SHOW = {"f64": "v.to_string()", "bool": "v.to_string()", "String": "sink::text(v)"}
+_SHOW_VALUE = r'''
+impl sink::Show for c{index}::Value {{
+    fn show(&self) -> String {{
+        use c{index}::Value;
+        match self {{
+            Value::Null => "null".into(),
+            Value::Bool(v) => v.to_string(),
+            Value::Number(v) => v.to_string(),
+            Value::String(v) => sink::text(v),
+            Value::List(v) => list(&v.iter().map(sink::Show::show).collect::<Vec<_>>()),
+            Value::Map(v) => format!(
+                "{{{{{{}}}}}}",
+                v.iter().map(|(k, v)| format!("{{}}:{{}}", sink::text(k), sink::Show::show(v))).collect::<Vec<_>>().join(",")
+            ),
+        }}
+    }}
+}}
+'''
+
+_SHOW = {"Value": "sink::Show::show(v)", "f64": "v.to_string()", "bool": "v.to_string()", "String": "sink::text(v)"}
 
 
 # cup: allow-plain text of the Rust program; BuildAndRunFilter is the step that uses it
@@ -111,15 +134,22 @@ class Harness:
         for key, field, kind in fields:
             if key in case["input"]:
                 value = case["input"][key]
-                if {"bool": "bool", "number": "f64", "text": "String"}[self.literal.kind(value)] != kind:
+                if kind == "Value":
+                    made = self.literal.any(value)
+                elif {"bool": "bool", "number": "f64", "text": "String"}.get(self.literal.kind(value)) == kind:
+                    made = self.literal.of(value) + (".to_string()" if kind == "String" else "")
+                else:
                     raise Unsupported(f"the compiler types the key {key!r} as {kind}, and the input gives another type")
-                made = self.literal.of(value) + (".to_string()" if kind == "String" else "")
                 values.append(f"{field}: Some({made}),")
             name = self.literal.text(key)
             outputs.append(f"if let Some(v) = &out.{field} {{\n                fields.push(format!(\"{{}}:{{}}\", "
                            f"sink::text({name}), {_SHOW[kind]}));\n            }}")
+        has_value = "pub enum Value {" in module
         code = _CASE.format(index=index, data=data, values=" ".join(values),
+                            uses=f"use c{index}::{{Map, Value}};" if has_value else "",
                             outputs="\n            ".join(outputs))
+        if has_value:
+            code += _SHOW_VALUE.format(index=index)
         return code, [key for key, _field, _kind in fields]
 
     def program(self, codes) -> str:

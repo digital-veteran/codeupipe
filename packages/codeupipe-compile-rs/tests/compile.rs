@@ -15,7 +15,9 @@ fn expect_module(fixture: &str, pipeline: &str, expected: &str) {
         let old = fs::read_to_string(&path).unwrap_or_default();
         let notice: String = old
             .lines()
-            .take_while(|line| line.starts_with("// Modified by"))
+            .take_while(|line| {
+                line.starts_with("// Modified by") || line.starts_with("// Added by")
+            })
             .map(|line| format!("{line}\n"))
             .collect();
         fs::write(&path, notice + &written).unwrap();
@@ -42,6 +44,11 @@ fn the_signup_pipeline_compiles_to_the_expected_module() {
 #[test]
 fn the_greet_pipeline_compiles_to_the_expected_module() {
     expect_module("greet", "GreetPipeline", "greet.rs");
+}
+
+#[test]
+fn lists_nested_objects_and_keys_of_any_value_compile_to_the_expected_module() {
+    expect_module("tags", "TagsPipeline", "tags.rs");
 }
 
 #[test]

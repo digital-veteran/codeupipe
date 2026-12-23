@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 use proc_macro2::{TokenStream, TokenTree};
 use quote::{format_ident, ToTokens};
 use syn::punctuated::Punctuated;
@@ -11,7 +12,7 @@ use crate::place::Place;
 use crate::refusal::Refusal;
 
 const USE_ONLY: &str =
-    "Use the Payload only through get(..).and_then(Value::as_...), has, insert and remove";
+    "Use the Payload only through get(..).and_then(Value::as_...), get(..).cloned(), has, insert and remove";
 
 /// Rewrites the body of a step for the compiled struct: a key of the Payload
 /// becomes a field, and `self.setting` becomes the literal that the pipeline
@@ -27,6 +28,8 @@ pub struct PayloadRewriter<'a> {
     pub payload: String,
     pub settings: &'a [(String, Expr)],
     pub writes: bool,
+    /// Each key with the type that the uses gave it, for the second pass. Empty in the first one.
+    pub keys: &'a [(String, String, KeyType)],
     pub uses: Vec<KeyUse>,
     /// The function of each `String` setting that the step uses.
     pub constants: Vec<syn::ItemFn>,
@@ -82,6 +85,34 @@ impl PayloadRewriter<'_> {
             {
                 Some(KeyType::Text)
             }
+            Expr::Binary(binary)
+                if matches!(
+                    binary.op,
+                    syn::BinOp::Eq(_)
+                        | syn::BinOp::Ne(_)
+                        | syn::BinOp::Lt(_)
+                        | syn::BinOp::Le(_)
+                        | syn::BinOp::Gt(_)
+                        | syn::BinOp::Ge(_)
+                        | syn::BinOp::And(_)
+                        | syn::BinOp::Or(_)
+                ) =>
+            {
+                Some(KeyType::Bool)
+            }
+            // `payload.has(..)` is rewritten to this before it is typed.
+            Expr::MethodCall(call) if call.method == "is_some" || call.method == "is_none" => {
+                Some(KeyType::Bool)
+            }
+            Expr::Macro(mac) if mac.mac.path.is_ident("vec") => Some(KeyType::Any),
+            Expr::Call(call) if matches!(&*call.func, Expr::Path(p) if p.path.segments.len() == 2 && p.path.segments[0].ident == "Value") => {
+                Some(KeyType::Any)
+            }
+            Expr::Path(path)
+                if path.path.segments.len() == 2 && path.path.segments[0].ident == "Value" =>
+            {
+                Some(KeyType::Any)
+            }
             _ => None,
         }
     }
@@ -104,6 +135,7 @@ impl PayloadRewriter<'_> {
             "as_f64" => Some(KeyType::Number),
             "as_bool" => Some(KeyType::Bool),
             "as_str" => Some(KeyType::Text),
+            "as_list" | "as_map" => Some(KeyType::Any),
             _ => None,
         }
     }
@@ -122,17 +154,10 @@ impl PayloadRewriter<'_> {
         matches!(expr, Expr::Path(path) if path.path.is_ident(&self.payload))
     }
 
-    fn record(
-        &mut self,
-        key: &str,
-        key_type: Option<KeyType>,
-        untyped_write: bool,
-        span: proc_macro2::Span,
-    ) {
+    fn record(&mut self, key: &str, key_type: Option<KeyType>, span: proc_macro2::Span) {
         self.uses.push(KeyUse {
             key: key.to_string(),
             key_type,
-            untyped_write,
             step: self.step.to_string(),
             place: Place::of(self.path, span),
         });
@@ -204,28 +229,55 @@ impl PayloadRewriter<'_> {
         None
     }
 
-    /// `payload.get(K).and_then(Value::as_x)` to the field, or None.
-    fn typed_read(&mut self, expr: &Expr) -> Option<Expr> {
-        let Expr::MethodCall(outer) = expr else {
-            return None;
-        };
-        if outer.method != "and_then" || outer.args.len() != 1 {
-            return None;
-        }
-        let Expr::MethodCall(get) = &*outer.receiver else {
+    /// The key of `payload.get(K)`.
+    fn get_key(&mut self, expr: &Expr) -> Option<(String, proc_macro2::Span)> {
+        let Expr::MethodCall(get) = expr else {
             return None;
         };
         if get.method != "get" || get.args.len() != 1 || !self.is_payload(&get.receiver) {
             return None;
         }
-        let key_type = Self::read_type(&outer.args[0])?;
-        let key = self.key_of(&get.args[0])?;
-        self.record(&key, Some(key_type), false, get.span());
+        Some((self.key_of(&get.args[0])?, get.span()))
+    }
+
+    fn type_of(&self, key: &str) -> Option<KeyType> {
+        self.keys
+            .iter()
+            .find(|(known, ..)| known == key)
+            .map(|(_, _, key_type)| *key_type)
+    }
+
+    /// `payload.get(K).and_then(Value::as_x)` and `payload.get(K).cloned()` to the field, or None.
+    fn typed_read(&mut self, expr: &Expr) -> Option<Expr> {
+        let Expr::MethodCall(outer) = expr else {
+            return None;
+        };
+        let cloned = outer.method == "cloned" && outer.args.is_empty();
+        if !cloned && (outer.method != "and_then" || outer.args.len() != 1) {
+            return None;
+        }
+        let read = if cloned {
+            None
+        } else {
+            Some(Self::read_type(&outer.args[0])?)
+        };
+        let (key, span) = self.get_key(&outer.receiver)?;
+        self.record(&key, read, span);
         let payload = format_ident!("{}", self.payload);
         let field = format_ident!("{}", Self::field_of(&key));
-        Some(match key_type {
-            KeyType::Text => syn::parse_quote!(#payload.#field.as_deref()),
-            _ => syn::parse_quote!(#payload.#field),
+        let known = self.type_of(&key);
+        Some(match (read, known) {
+            (None, Some(KeyType::Any) | None) => syn::parse_quote!(#payload.#field.clone()),
+            (None, Some(KeyType::Text)) => {
+                syn::parse_quote!(#payload.#field.as_deref().map(Value::from))
+            }
+            (None, Some(_)) => syn::parse_quote!(#payload.#field.map(Value::from)),
+            (Some(_), Some(KeyType::Any)) => {
+                let reader = &outer.args[0];
+                syn::parse_quote!(#payload.#field.as_ref().and_then(#reader))
+            }
+            (Some(KeyType::Text), _) => syn::parse_quote!(#payload.#field.as_deref()),
+            (Some(_), _) => syn::parse_quote!(#payload.#field),
         })
     }
 
@@ -238,7 +290,7 @@ impl PayloadRewriter<'_> {
         match (method.as_str(), call.args.len()) {
             ("has", 1) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
-                self.record(&key, None, false, span);
+                self.record(&key, None, span);
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field.is_some());
             }
@@ -250,17 +302,17 @@ impl PayloadRewriter<'_> {
                 let mut value = call.args[1].clone();
                 self.visit_expr_mut(&mut value);
                 let key_type = Self::written_type(&value);
-                self.record(&key, key_type, key_type.is_none(), span);
+                self.record(&key, key_type, span);
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field = Some(::core::convert::Into::into(#value)));
             }
             ("remove", 1) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
-                self.record(&key, None, false, span);
+                self.record(&key, None, span);
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field = None);
             }
-            ("get", _) => self.refuse(span, format!("A read with no type: `{}.get(..)`", self.payload), "Read a key with .and_then(Value::as_f64), .and_then(Value::as_bool) or .and_then(Value::as_str)"),
+            ("get", _) => self.refuse(span, format!("A read with no type: `{}.get(..)`", self.payload), "Read a key with .and_then(Value::as_f64), .and_then(Value::as_bool), .and_then(Value::as_str) or .cloned()"),
             _ => {
                 let shown = call.to_token_stream().to_string().replace(" . ", ".").replace(" (", "(").replace("( ", "(").replace(" )", ")");
                 self.refuse(span, format!("`{shown}` is not in plain data"), USE_ONLY);
@@ -268,7 +320,8 @@ impl PayloadRewriter<'_> {
         }
     }
 
-    /// The names that must not be left in the compiled function: the Payload, `self` and `Value`.
+    /// The names that must not be left in the compiled function: the Payload and `self`.
+    /// `Value` and `Map` stay: the module has its own when a step uses them.
     pub fn check_left(&mut self, tokens: TokenStream) {
         for tree in tokens {
             match tree {
@@ -278,7 +331,7 @@ impl PayloadRewriter<'_> {
                     "`self` used in another way",
                     "Use self only to read a setting: self.field",
                 ),
-                TokenTree::Ident(ident) if ident == "Value" || ident == "Payload" => self.refuse(
+                TokenTree::Ident(ident) if ident == "Payload" => self.refuse(
                     ident.span(),
                     format!("`{ident}` used in another way"),
                     USE_ONLY,

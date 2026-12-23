@@ -6,7 +6,10 @@ from .unsupported import Unsupported
 
 _AS = {"bool": "as_bool", "number": "as_f64", "text": "as_str"}
 _TRUTHY = {"bool": "{read}.unwrap_or(false)", "number": "{read}.unwrap_or(0.0) != 0.0",
-           "text": '!{read}.unwrap_or("").is_empty()'}
+           "text": '!{read}.unwrap_or("").is_empty()',
+           "any": ("match {read} {{ None | Some(Value::Null) => false, Some(Value::Bool(b)) => b, "
+                   "Some(Value::Number(n)) => n != 0.0, Some(Value::String(s)) => !s.is_empty(), "
+                   "Some(Value::List(l)) => !l.is_empty(), Some(Value::Map(m)) => !m.is_empty() }}")}
 
 
 # cup: allow-plain a writer that keeps the types and names of one case; WriteSourcesFilter is the step that uses it
@@ -23,14 +26,13 @@ class CaseSource:
     def write(self) -> str:
         self.learn_types(self.case["steps"])
         for key, value in self.case["input"].items():
-            if key in self.types and self.literal.kind(value) != self.types[key]:
-                raise Unsupported(f"the key {key!r} has two types")
-            self.types.setdefault(key, self.kind_or_none(value))
+            self.learn(key, self.literal.kind(value))
         self.pipeline("CasePipeline", self.case["steps"])
         return "use codeupipe::*;\n\n" + "\n".join(self.items)
 
-    def kind_or_none(self, value):
-        return None if value is None or isinstance(value, (list, dict)) else self.literal.kind(value)
+    def learn(self, key, kind):
+        """A key that the case gives two types is any value."""
+        self.types[key] = kind if self.types.get(key, kind) == kind else "any"
 
     def learn_types(self, steps):
         for step in steps:
@@ -40,27 +42,30 @@ class CaseSource:
             if step["kind"] == "valve":
                 when = step["when"]
                 if when["op"] == "equals":
-                    self.types[when["key"]] = self.literal.kind(when["value"])
+                    self.learn(when["key"], self.literal.kind(when["value"]))
                 step = {**step["filter"], "kind": "filter"}
             op = step["op"]
             if op in ("set", "mutate"):
-                self.types[step["key"]] = self.literal.kind(step["value"])
+                self.learn(step["key"], self.literal.kind(step["value"]))
             elif op == "add":
-                self.types[step["key"]] = "number"
+                self.learn(step["key"], "number")
+            elif op == "append":
+                self.learn(step["key"], "any")
             elif op == "has":
-                self.types[step["to"]] = "bool"
+                self.learn(step["to"], "bool")
             elif op == "merge":
                 for key, value in step["value"].items():
-                    self.types[key] = self.literal.kind(value)
+                    self.learn(key, self.literal.kind(value))
 
     def read(self, key) -> str:
-        """The typed read of a key; a key that the case never gives a value is only tested."""
-        kind = self.types.get(key) or self.kind_or_none(self.case["input"].get(key))
-        if kind is None:
-            if key in self.case["input"]:
-                raise Unsupported("the compiled struct has number, bool and text keys only")
-            return None
+        """The typed read of a key; any value, or a key that the case never gives a value, is read whole."""
+        kind = self.types.get(key, "any")
+        if kind == "any":
+            return f"payload.get({self.literal.text(key)}).cloned()"
         return f"payload.get({self.literal.text(key)}).and_then(Value::{_AS[kind]})"
+
+    def number(self, key) -> str:
+        return f"payload.get({self.literal.text(key)}).and_then(Value::as_f64)"
 
     def declare(self, name) -> str:
         made = f"Step{len(self.names)}"
@@ -74,11 +79,16 @@ class CaseSource:
         if op in ("set", "mutate"):
             body = f"payload.insert({text(spec['key'])}, {self.literal.of(spec['value'])});"
         elif op == "add":
-            read = self.read(spec["key"])
+            read = self.number(spec["key"])
             body = (f"let sum = {read}.unwrap_or(0.0) + {self.literal.of(spec['by'])};\n"
                     f"        payload.insert({text(spec['key'])}, sum);")
         elif op == "fail":
             body, result = "", f"Err({text(spec['message'])}.into())"
+        elif op == "append":
+            body = (f"let mut list = payload.get({text(spec['key'])}).and_then(Value::as_list)"
+                    f".map(<[Value]>::to_vec).unwrap_or_default();\n"
+                    f"        list.push({self.literal.any(spec['value'])});\n"
+                    f"        payload.insert({text(spec['key'])}, Value::List(list));")
         elif op == "remove":
             body = f"payload.remove({text(spec['key'])});"
         elif op == "has":
@@ -95,25 +105,21 @@ class CaseSource:
         return made
 
     def copy(self, source, target) -> str:
-        read = self.read(source)
-        if read is None:
-            raise Unsupported("a copy of a missing key writes null, and the compiled struct has no null")
-        default = {"as_bool": "false", "as_f64": "0.0", "as_str": '""'}[read.rsplit("::", 1)[1].rstrip(")")]
-        owned = ".to_string()" if "as_str" in read else ""
-        return (f"let copied = {read}.unwrap_or({default}){owned};\n"
+        kind = self.types.get(source, "any")
+        default = {"bool": "false", "number": "0.0", "text": '""', "any": "Value::Null"}[kind]
+        owned = ".to_string()" if kind == "text" else ""
+        return (f"let copied = {self.read(source)}.unwrap_or({default}){owned};\n"
                 f"        payload.insert({self.literal.text(target)}, copied);")
 
     def predicate(self, when, name) -> str:
         made = f"When{len(self.names)}"
-        read = self.read(when["key"])
-        if read is None:
-            test = f"payload.has({self.literal.text(when['key'])})"
-        elif when["op"] == "truthy":
-            test = _TRUTHY[self.types.get(when["key"]) or self.literal.kind(self.case["input"][when["key"]])]
-            test = test.format(read=read)
+        key = when["key"]
+        if when["op"] == "truthy":
+            test = _TRUTHY[self.types.get(key, "any")].format(read=self.read(key))
         elif when["op"] == "equals":
-            value = self.literal.of(when["value"])
-            test = f"{read} == Some({value})"
+            kind = self.types.get(key, "any")
+            value = self.literal.any(when["value"]) if kind == "any" else self.literal.of(when["value"])
+            test = f"{self.read(key)} == Some({value})"
         else:
             raise Unsupported(f"unknown valve op {when['op']!r}")
         self.items.append(f"pub struct {made};\nimpl Predicate for {made} {{\n    fn test(&self, payload: &Payload) "
@@ -125,11 +131,8 @@ class CaseSource:
         result = "Ok(())"
         if spec["op"] == "record":
             read = self.read(spec["key"])
-            if read is None:
-                body = "crate::sink::nothing();"
-            else:
-                kind = read.rsplit("::", 1)[1].rstrip(")")
-                body = f"crate::sink::{kind}({read});"
+            kind = _AS.get(self.types.get(spec["key"], "any"), "value")
+            body = f"crate::sink::{kind}({read});"
         elif spec["op"] == "fail":
             body, result = "", f"Err({self.literal.text(spec['message'])}.into())"
         elif spec["op"] == "noop":

@@ -16,9 +16,168 @@ pub struct SignupData {
     /// The key "message".
     pub message: Option<String>,
     /// The key "coupon".
-    pub coupon: Option<String>,
+    pub coupon: Option<Value>,
     /// The key "discount".
     pub discount: Option<f64>,
+}
+/// A value of any shape, as JSON has.
+#[allow(dead_code)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Value {
+    #[default]
+    Null,
+    Bool(bool),
+    Number(f64),
+    String(String),
+    List(Vec<Value>),
+    Map(Map),
+}
+/// A map that keeps the order of its keys.
+#[allow(dead_code)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Map {
+    entries: Vec<(String, Value)>,
+}
+#[allow(dead_code)]
+impl Map {
+    pub fn new() -> Self {
+        Map::default()
+    }
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+    pub fn insert(&mut self, key: impl AsRef<str>, value: impl Into<Value>) {
+        let key = key.as_ref();
+        match self.entries.iter_mut().find(|(k, _)| k == key) {
+            Some(entry) => entry.1 = value.into(),
+            None => self.entries.push((key.to_string(), value.into())),
+        }
+    }
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(|(k, _)| k.as_str())
+    }
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.entries.iter().map(|(k, v)| (k.as_str(), v))
+    }
+}
+impl<K: AsRef<str>, V: Into<Value>, const N: usize> From<[(K, V); N]> for Map {
+    fn from(pairs: [(K, V); N]) -> Self {
+        let mut map = Map::new();
+        for (key, value) in pairs {
+            map.insert(key, value);
+        }
+        map
+    }
+}
+#[allow(dead_code)]
+impl Value {
+    pub fn is_null(&self) -> bool {
+        matches!(self, Value::Null)
+    }
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Value::Bool(v) => Some(*v),
+            _ => None,
+        }
+    }
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Value::Number(v) => Some(*v),
+            _ => None,
+        }
+    }
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Value::String(v) => Some(v),
+            _ => None,
+        }
+    }
+    pub fn as_list(&self) -> Option<&[Value]> {
+        match self {
+            Value::List(v) => Some(v),
+            _ => None,
+        }
+    }
+    pub fn as_map(&self) -> Option<&Map> {
+        match self {
+            Value::Map(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+impl From<bool> for Value {
+    fn from(v: bool) -> Self {
+        Value::Bool(v)
+    }
+}
+impl From<f64> for Value {
+    fn from(v: f64) -> Self {
+        Value::Number(v)
+    }
+}
+impl From<f32> for Value {
+    fn from(v: f32) -> Self {
+        Value::Number(v.into())
+    }
+}
+impl From<i32> for Value {
+    fn from(v: i32) -> Self {
+        Value::Number(v.into())
+    }
+}
+impl From<u32> for Value {
+    fn from(v: u32) -> Self {
+        Value::Number(v.into())
+    }
+}
+impl From<i64> for Value {
+    fn from(v: i64) -> Self {
+        Value::Number(v as f64)
+    }
+}
+impl From<u64> for Value {
+    fn from(v: u64) -> Self {
+        Value::Number(v as f64)
+    }
+}
+impl From<usize> for Value {
+    fn from(v: usize) -> Self {
+        Value::Number(v as f64)
+    }
+}
+impl From<&str> for Value {
+    fn from(v: &str) -> Self {
+        Value::String(v.to_string())
+    }
+}
+impl From<String> for Value {
+    fn from(v: String) -> Self {
+        Value::String(v)
+    }
+}
+impl From<Vec<Value>> for Value {
+    fn from(v: Vec<Value>) -> Self {
+        Value::List(v)
+    }
+}
+impl From<Map> for Value {
+    fn from(v: Map) -> Self {
+        Value::Map(v)
+    }
+}
+impl<T: Into<Value>> From<Option<T>> for Value {
+    fn from(v: Option<T>) -> Self {
+        v.map_or(Value::Null, Into::into)
+    }
 }
 /// Watches a run: the Hooks of compiled code. Implement what you need. `()`
 /// watches nothing and costs nothing.
@@ -108,7 +267,7 @@ pub struct SignupWork<'a> {
     pub email: Option<::std::borrow::Cow<'a, str>>,
     pub welcome: Option<bool>,
     pub message: Option<::std::borrow::Cow<'a, str>>,
-    pub coupon: Option<::std::borrow::Cow<'a, str>>,
+    pub coupon: Option<::std::borrow::Cow<'a, Value>>,
     pub discount: Option<f64>,
 }
 /// The setting `text` of WelcomeFilter, made once and not at each run.
@@ -164,7 +323,7 @@ pub fn run_observed<O: for<'a> Observer<SignupWork<'a>>>(
         email: input.email.as_deref().map(::std::borrow::Cow::Borrowed),
         welcome: input.welcome,
         message: input.message.as_deref().map(::std::borrow::Cow::Borrowed),
-        coupon: input.coupon.as_deref().map(::std::borrow::Cow::Borrowed),
+        coupon: input.coupon.as_ref().map(::std::borrow::Cow::Borrowed),
         discount: input.discount,
     };
     observer.before(None, &payload);
