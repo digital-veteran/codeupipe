@@ -1,0 +1,69 @@
+# Roadmap (Digital Veteran fork)
+
+Last updated: 2026-12-23. This file lives on `dev`.
+
+## Goal
+
+1. Parity across Python, TypeScript, Rust and Go.
+2. Contracts in the spirit of Anthropic's Rattle.
+3. Stretch: C++ support, and a UI for new users.
+
+**Parity** (proposed definition): each language has the same runtime behavior,
+`codeupipe add`, a linter, and a compiler, each checked by shared tests.
+
+## Where we are
+
+| | Python | TypeScript | Rust | Go |
+|---|---|---|---|---|
+| Runtime (30 conformance cases) | yes | yes | yes, sync and async | yes |
+| `codeupipe add` | yes | yes | yes | yes |
+| Linter | yes | yes | yes | yes |
+| Compiler | yes | yes | partial | **none** |
+| State and Hooks in compiled code | yes | no | partial | n/a |
+| Async steps in compiled code | no | yes | no | n/a |
+| Compiler in conformance | yes | yes | **no** | n/a |
+
+## Phase 0: housekeeping
+
+- [x] CI runs on `dev` and passes
+- [ ] Change notices on modified files (Apache 2.0, section 4b)
+- [ ] `PipelineBuilder` in the Rust README
+- [ ] Fix stale docs: `conformance/API.md` says Go has no linter; the Rust
+      README says no compiler is planned
+- [ ] Confirm the definition of parity above
+
+## Phase 1: parity
+
+- [ ] Rust compiler: conformance target (do this first, to measure the rest)
+- [ ] Rust compiler: more data types (integers, lists, nested objects)
+- [ ] Rust compiler: timings
+- [ ] Rust compiler: async steps
+- [ ] Rust runtime: async Hooks
+- [ ] TypeScript compiler: State and Hooks
+- [ ] Python compiler: async steps (or decide that parity does not need it)
+- [ ] Go compiler, with a conformance target (largest item)
+
+Done when: every language passes the same cases, run and compiled.
+
+## Phase 2: contracts
+
+- [ ] Design: how a step states what it requires and guarantees
+- [ ] Add it to `conformance/API.md`, with cases
+- [ ] Check contracts at run time in one language, then the others
+- [ ] Explore checking before run time (linter or compiler)
+
+Run-time checks are not proofs. Rattle proves its guarantees; this would be a
+first step in that direction.
+
+## Stretch
+
+- [ ] C++: runtime and conformance runner first, then `add`, linter, compiler
+- [ ] UI to help new users adopt codeupipe
+
+## Decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-23 | Work stays in the fork; no pull requests to upstream for now |
+| 2026-12-23 | Async in Rust is a separate type, `AsyncPipeline` |
+| 2026-12-23 | Parity comes before contracts |
