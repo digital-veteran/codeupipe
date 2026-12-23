@@ -7,7 +7,7 @@ The Pipeline reads ``requires`` and ``ensures`` from a step. A step with
 * an attribute with a name that is nearly ``requires`` or ``ensures``, when
   its value has a Predicate: ``require = (KeyPredicate("n"),)``;
 * ``require`` or ``ensure`` on a Filter, a Tap or a Pipeline, when its value
-  is a name from another file, which this linter does not read;
+  is a name that the file imports, which this linter does not follow;
 * ``requires`` or ``ensures`` on a Predicate or a Hook: they have none.
 
 A setting such as ``required = ("name", "email")`` is not flagged: its value
@@ -38,13 +38,15 @@ class AnalyzeContractNamesFilter:
         for path, tree in payload.get("trees", {}).items():
             names = {target.id: node.value for node in tree.body for target in self.targets(node)
                      if isinstance(target, ast.Name)}
+            imported = {one.asname or one.name for node in tree.body if isinstance(node, ast.ImportFrom)
+                        for one in node.names}
             for node, name, value, kind in self.attributes(tree):
-                what = self.problem(name, value, kind, names)
+                what = self.problem(name, value, kind, names, imported)
                 if what:
                     findings.append(make_finding(path, node.lineno, node.col_offset + 1, CONTRACT_NOT_CHECKED, what))
         return payload.insert("findings", findings)
 
-    def problem(self, name, value, kind, names):
+    def problem(self, name, value, kind, names, imported):
         """What is wrong with this attribute, or None."""
         shown = self.has_predicate(value, names)
         if name in _SIDES:
@@ -54,7 +56,7 @@ class AnalyzeContractNamesFilter:
         near = difflib.get_close_matches(name.strip("_").lower(), _SIDES, n=1, cutoff=0.8)
         if not near:
             return None
-        from_elsewhere = (isinstance(value, ast.Name) and value.id not in names
+        from_elsewhere = (isinstance(value, ast.Name) and value.id in imported
                           and name in ("require", "ensure") and kind in ("Filter", "Tap", "Pipeline"))
         if shown or from_elsewhere:
             return "`%s` is not read, so this step contract is never checked. The name is `%s`" % (name, near[0])

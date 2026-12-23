@@ -146,6 +146,38 @@ nothing for it. The compiler reads Payload operations only, so it refuses a
 step that uses `Order`. See "A type of your own" in
 [conformance/API.md](../../conformance/API.md).
 
+## Step contracts
+
+A pipeline can say what its input must have, and a step what it needs and
+promises. Each run checks it:
+
+```ts
+import { KeyPredicate, Pipeline } from "codeupipe";
+
+export class CheckedPricingPipeline extends PricingPipeline {
+  override requires = [new KeyPredicate("price", "number"), new KeyPredicate("qty", "number")];
+}
+
+await new CheckedPricingPipeline().run(new Payload({ qty: 12 }));
+// StepContractError: CheckedPricingPipeline requires KeyPredicate(price, number)
+```
+
+- **`requires`** is asked before the step, and **`ensures`** after it. Both are lists
+  of Predicates, `KeyPredicate` or your own.
+- **Put them where data comes in:** `requires` on the pipeline, and `ensures` on a
+  step that loads data
+  ([why](../../docs/contracts-plan.md#where-to-put-one)).
+- **A condition about a setting** is made in the constructor:
+  `this.requires = [new KeyPredicate(key)]`.
+- **`KeyPredicate` takes the types of a Payload:** `"null"`, `"bool"`, `"number"`,
+  `"string"`, `"list"` and `"map"`. With none, the key is only there.
+- **The test must be sync.** A promise is never false, so a condition that gives one
+  fails the step with a `TypeError`.
+
+The rules are in [conformance/API.md](../../conformance/API.md), "Step
+contracts". The linter finds a misspelled `require`, and compiled code makes the
+same checks.
+
 ## Names
 
 The names are the names of the contract, in camelCase.

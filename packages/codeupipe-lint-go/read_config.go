@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 package codeupipelint
 
 import (
@@ -54,6 +55,8 @@ func ReadLintConfig(path string) (*LintConfig, error) {
 	for _, key := range keys {
 		var slot *[]string
 		switch key {
+		case "pipelines":
+			continue // for the wiring linter, which is in Python (docs/config.md)
 		case "paths":
 			slot = &out.Paths
 		case "exclude":

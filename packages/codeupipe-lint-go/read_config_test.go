@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 package codeupipelint
 
 import (
@@ -41,7 +42,7 @@ func TestAMissingFileGivesNoConfigAndNoError(t *testing.T) {
 }
 
 func TestTheLintSectionIsRead(t *testing.T) {
-	path := writeConfig(t, `{"lint": {"paths": ["."], "exclude": ["*/gen/*"], "disable": ["CUP-I006"]}, "deploy": {"anything": true}}`)
+	path := writeConfig(t, `{"lint": {"paths": ["."], "exclude": ["*/gen/*"], "disable": ["CUP-I006"], "pipelines": ["app:order"]}, "deploy": {"anything": true}}`)
 	config, err := ReadLintConfig(path)
 	if err != nil {
 		t.Fatal(err)

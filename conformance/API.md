@@ -310,7 +310,7 @@ map and fails the comparison.
 | Label of a step | `type(step).__name__` | `step.constructor.name` | The name of the step's type, from `std::any::type_name` | The name of the step's type, from `reflect` |
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key | `packages/codeupipe-compile-go`: a struct with one field for each key |
 | Linter | `packages/codeupipe-lint` | `packages/codeupipe-lint-ts` | `packages/codeupipe-lint-rs` | `packages/codeupipe-lint-go` |
-| Step contracts | `requires` and `ensures`, a tuple or a list | not yet | not yet | not yet |
+| Step contracts | `requires` and `ensures`, a tuple or a list | Properties `requires` and `ensures`, a list | not yet | not yet |
 | A type of your own | Any object with `copy()` | `class Order implements PipelineData<Order>`, then `new Pipeline<Order>()`, `Filter<Order>` | `impl PipelineData for Order {}`, then `Pipeline<Order>`, `Filter<Order>` | A type with `Copy() *Order`, then `NewPipelineOf[*Order]()`, `FilterOf[*Order]` |
 
 Notes on TypeScript:
@@ -320,6 +320,8 @@ Notes on TypeScript:
   Promise is not awaited.
 - **A function is not a step.** Every JavaScript function has a `call`
   method, so a step must be an object.
+- **Conditions of a step contract** must be sync. The type check says so, and a
+  `test` that gives a promise fails the step: a promise is never false.
 - **Labels in minified code.** A minifier changes class names. A label is
   then the changed name, unless the build keeps class names. A class with no
   name has the label `anonymous`.

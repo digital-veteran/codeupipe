@@ -9,7 +9,8 @@ import { observedCode } from "./observed-code.ts";
 import { realPath } from "./real-path.ts";
 import { importsOf, isCoreImport } from "./source-files.ts";
 import type { ImportBinding } from "./source-files.ts";
-import type { LoweredFunction, LoweredStep } from "./step-plan.ts";
+import { CONTRACT_ERROR, checkLines } from "./step-contract.ts";
+import type { LoweredContract, LoweredFunction, LoweredStep, PipelineContract } from "./step-plan.ts";
 
 const HELPERS: Record<string, string> = {
   cup_get: `function cup_get<T = unknown>(data: Map<string, unknown>, key: string): T | null;
@@ -30,9 +31,26 @@ function cup_get(data: Map<string, unknown>, key: string, fallback: unknown = nu
 /** The names that the module exports. A step cannot import something with one of them. */
 const EXPORTED = new Set(["run", "runObserved", "newState", "RunState", "RunHook", "RunOptions", "SOURCE_HOOKS"]);
 
-/** The steps with each nested pipeline in place. */
-function flat(steps: LoweredStep[]): Exclude<LoweredStep, { kind: "pipeline" }>[] {
-  return steps.flatMap((step) => (step.kind === "pipeline" ? flat(step.steps) : [step]));
+/** The functions of a step contract. */
+function functionsOfContract({ requires, ensures }: LoweredContract): LoweredFunction[] {
+  return [...requires, ...ensures].flatMap(({ code }) => (code === undefined ? [] : [code]));
+}
+
+/** The functions of the steps, with those of each nested pipeline in place. */
+function functionsOf(steps: LoweredStep[]): LoweredFunction[] {
+  return steps.flatMap((step) => {
+    if (step.kind === "pipeline") return [...functionsOfContract(step.contract.contract), ...functionsOf(step.steps)];
+    const own = step.kind === "filter" ? [step.filter] : step.kind === "tap" ? [step.tap] : [step.predicate, step.filter];
+    return [...own, ...functionsOfContract(step.contract)];
+  });
+}
+
+/** Whether a step or a nested pipeline has a step contract. */
+function hasContract(steps: LoweredStep[]): boolean {
+  return steps.some((step) => {
+    const { requires, ensures } = step.kind === "pipeline" ? step.contract.contract : step.contract;
+    return requires.length + ensures.length > 0 || (step.kind === "pipeline" && hasContract(step.steps));
+  });
 }
 
 /** The names that a file declares at its top level, without its imports. */
@@ -55,7 +73,7 @@ function topLevelNames(tree: ts.SourceFile): Set<string> {
  * and Hooks). A pipeline with a Hook has no `run`, so that the Hook is not
  * lost unseen.
  *
- * Input keys: `lowered`, `hooks`, `timing`, `file`, `className`, optional
+ * Input keys: `lowered`, `contract`, `hooks`, `timing`, `file`, `className`, optional
  * `outFile` (the place of the module, so that its imports are relative to it).
  * Output keys: `code`.
  */
@@ -63,12 +81,14 @@ export class EmitModuleFilter implements Filter {
   call(payload: Payload): Payload {
     const lowered = payload.get<LoweredStep[]>("lowered") ?? [];
     const outFile = payload.get<string>("outFile") ?? undefined;
-    const functions: LoweredFunction[] = flat(lowered).flatMap((step) =>
-      step.kind === "filter" ? [step.filter] : step.kind === "tap" ? [step.tap] : [step.predicate, step.filter]);
+    const own = payload.get<PipelineContract<LoweredContract>>("contract") ?? { owner: "", contract: { requires: [], ensures: [] } };
+    const functions = [...functionsOfContract(own.contract), ...functionsOf(lowered)];
+    const checks = own.contract.requires.length + own.contract.ensures.length > 0 || hasContract(lowered);
 
     const imports = new Map<string, ImportBinding>();
     const helpers = new Set<string>();
     for (const lower of functions) {
+      if (lower.source === undefined) continue; // a KeyPredicate uses nothing
       const bindings = importsOf(lower.source);
       const declared = topLevelNames(lower.source.tree);
       for (const name of lower.names) {
@@ -82,7 +102,7 @@ export class EmitModuleFilter implements Filter {
             throw new CompileRefusal(lower.name, `the step uses \`${name}\` from codeupipe`,
               "Compiled code has no import of codeupipe. Use only the operations of the Payload");
           }
-          if (EXPORTED.has(name)) {
+          if (EXPORTED.has(name) || (checks && name === "StepContractError")) {
             throw new CompileRefusal(lower.name, `the step imports \`${name}\`, and the compiled module exports that name`,
               "Give the import another name");
           }
@@ -114,14 +134,29 @@ export class EmitModuleFilter implements Filter {
     });
 
     const invoke = (lower: LoweredFunction) => `${lower.isAsync ? "await " : ""}${lower.name}(data)`;
-    const linesOf = (steps: LoweredStep[]) => flat(steps).map((step) => {
-      if (step.kind === "filter") return `  ${invoke(step.filter)};`;
-      if (step.kind === "valve") return `  if (${step.predicate.name}(data)) ${invoke(step.filter)};`;
+    const linesOf = (steps: LoweredStep[]): string[] => steps.flatMap((step) => {
+      if (step.kind === "pipeline") {
+        const { owner, contract } = step.contract;
+        return [...checkLines(contract.requires, owner, "requires", "  "), ...linesOf(step.steps),
+          ...checkLines(contract.ensures, owner, "ensures", "  ")];
+      }
+      const pad = step.kind === "filter" ? "  " : "    ";
+      const requires = checkLines(step.contract.requires, step.label, "requires", pad);
+      const ensures = checkLines(step.contract.ensures, step.label, "ensures", pad);
+      const plain = requires.length + ensures.length === 0;
+      if (step.kind === "filter") return [...requires, `  ${invoke(step.filter)};`, ...ensures];
+      if (step.kind === "valve") {
+        const when = `  if (${step.predicate.name}(data))`;
+        return plain ? [`${when} ${invoke(step.filter)};`]
+          : [`${when} {`, ...requires, `    ${invoke(step.filter)};`, ...ensures, "  }"];
+      }
       // A Tap failure never stops the run.
-      return `  try { ${invoke(step.tap)}; } catch { /* a Tap failure does not stop the run */ }`;
+      const ignore = "} catch { /* a Tap failure does not stop the run */ }";
+      return plain ? [`  try { ${invoke(step.tap)}; ${ignore}`] : ["  try {", ...requires, `    ${invoke(step.tap)};`, `  ${ignore}`];
     });
 
-    const runLines = linesOf(lowered);
+    const runLines = [...checkLines(own.contract.requires, own.owner, "requires", "  "), ...linesOf(lowered),
+      ...checkLines(own.contract.ensures, own.owner, "ensures", "  ")];
     const hooks = payload.get<string[]>("hooks") ?? [];
 
     const file = payload.get<string>("file") ?? "";
@@ -129,6 +164,7 @@ export class EmitModuleFilter implements Filter {
       `// Made by codeupipe-compile from ${basename(file)}:${payload.get<string>("className")}. Do not edit.\n`
       + "// This file has no import of codeupipe. It gives the same output as the pipeline.",
       ...(importLines.length > 0 ? [importLines.join("\n")] : []),
+      ...(checks ? [CONTRACT_ERROR] : []),
       ...[...helpers].sort().map((name) => HELPERS[name] ?? ""),
       ...functions.map((lower) => [...lower.consts, lower.code].join("\n")),
       ...(hooks.length > 0 ? [] : ["/** Runs the steps in order on a copy of `input`, and returns the result. */\n"
@@ -136,7 +172,7 @@ export class EmitModuleFilter implements Filter {
       + "  const data = new Map<string, unknown>(Object.entries(input));\n"
       + (runLines.length > 0 ? runLines.join("\n") + "\n" : "")
       + "  return Object.fromEntries(data);\n}"]),
-      observedCode(lowered, linesOf, hooks, payload.get<boolean>("timing") ?? false),
+      observedCode(lowered, linesOf, hooks, payload.get<boolean>("timing") ?? false, own),
     ];
     return payload.insert("code", parts.join("\n\n") + "\n");
   }

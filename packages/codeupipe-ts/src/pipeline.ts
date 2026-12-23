@@ -1,17 +1,22 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import type { Filter } from "./filter.ts";
 import type { Hook } from "./hook.ts";
 import type { Payload } from "./payload.ts";
 import type { PipelineData } from "./pipeline-data.ts";
 import type { Predicate } from "./predicate.ts";
 import { State } from "./state.ts";
+import { readContract } from "./step-contract.ts";
+import type { StepContract } from "./step-contract.ts";
 import { labelOf } from "./step-label.ts";
 import type { Tap } from "./tap.ts";
 import { Valve } from "./valve.ts";
 
+type Contract<P> = StepContract<P> | undefined;
+
 type Step<P extends PipelineData<P>> =
-  | { kind: "filter"; label: string; filter: Filter<P> }
-  | { kind: "valve"; label: string; valve: Valve<P> }
-  | { kind: "tap"; label: string; tap: Tap<P> }
+  | { kind: "filter"; label: string; filter: Filter<P>; contract: Contract<P> }
+  | { kind: "valve"; label: string; valve: Valve<P>; contract: Contract<P> }
+  | { kind: "tap"; label: string; tap: Tap<P>; contract: Contract<P> }
   | { kind: "pipeline"; label: string; pipeline: Pipeline<P> };
 
 // The clock of browsers and of Node. Declared here so that this file needs
@@ -49,7 +54,14 @@ function require(step: unknown, method: string, what: string): void { // cup: al
  * (`new Pipeline<Order>()`, see `PipelineData`).
  */
 export class Pipeline<P extends PipelineData<P> = Payload> {
+  /** What must be true of the input of a run. Each run checks it. */
+  requires: readonly Predicate<P>[] = [];
+  /** What a run promises of its result. Each run checks it. */
+  ensures: readonly Predicate<P>[] = [];
+
   #steps: Step<P>[] = [];
+  // The contract of this pipeline, and the two lists that it was read from.
+  #own: { requires: unknown; ensures: unknown; contract: Contract<P> } | undefined;
   #uses: Map<string, number> = new Map();
   #hooks: Hook<P>[] = [];
   #state: State = new State();
@@ -74,10 +86,20 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
     return count === 1 ? base : `${base}#${count}`;
   }
 
+  /** The contract of this pipeline. It is read again only when a list is set again. */
+  #ownContract(): Contract<P> {
+    const { requires, ensures } = this;
+    if (this.#own === undefined || this.#own.requires !== requires || this.#own.ensures !== ensures) {
+      this.#own = { requires, ensures, contract: readContract<P>(this) };
+    }
+    return this.#own.contract;
+  }
+
   /** Add a Filter. */
   addFilter(filter: Filter<P>): void {
     require(filter, "call", "A Filter");
-    this.#steps.push({ kind: "filter", label: this.#label(filter), filter });
+    const contract = readContract<P>(filter);
+    this.#steps.push({ kind: "filter", label: this.#label(filter), filter, contract });
   }
 
   /**
@@ -94,13 +116,19 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
     }
     require(predicate, "test", "A Predicate");
     require(filter, "call", "A Filter");
-    this.#steps.push({ kind: "valve", label: this.#label(filter), valve: new Valve(predicate, filter) });
+    const contract = readContract<P>(filter);
+    this.#steps.push({ kind: "valve", label: this.#label(filter), valve: new Valve(predicate, filter), contract });
   }
 
   /** Add a Tap. */
   addTap(tap: Tap<P>): void {
     require(tap, "observe", "A Tap");
-    this.#steps.push({ kind: "tap", label: this.#label(tap), tap });
+    const { ensures } = tap as { ensures?: unknown };
+    if (ensures !== undefined && !(Array.isArray(ensures) && ensures.length === 0)) {
+      throw new TypeError(`${labelOf(tap)} is a Tap, and a Tap has no ensures: it does not write.`);
+    }
+    const contract = readContract<P>(tap);
+    this.#steps.push({ kind: "tap", label: this.#label(tap), tap, contract });
   }
 
   /** Nest a Pipeline as one step of this Pipeline. */
@@ -108,6 +136,7 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
     if (!(pipeline instanceof Pipeline)) {
       throw new TypeError("addPipeline takes a Pipeline. The value that was given is not one.");
     }
+    pipeline.#ownContract(); // refuse a wrong one now. Its own run checks it
     this.#steps.push({ kind: "pipeline", label: this.#label(pipeline), pipeline });
   }
 
@@ -137,6 +166,7 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
    * run of this Pipeline at a time gives each run its own.
    */
   async run(initial: P, state: State = new State()): Promise<P> {
+    const own = this.#ownContract();
     // The State is a local of this call, so two runs at the same time do not mix.
     this.#state = state; // the State of the run that started last
     const hooks = this.#hooks;
@@ -151,6 +181,7 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
     let failing: string | null = null; // the step that is running when an error escapes
     let started: number | null = null;
     try {
+      own?.check("requires", labelOf(this), payload);
       for (const step of this.#steps) {
         const label = step.label;
         failing = null;
@@ -158,6 +189,7 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
 
         if (step.kind === "tap") {
           try {
+            step.contract?.check("requires", label, payload);
             const done = step.tap.observe(payload);
             if (isThenable(done)) await done;
           } catch (error) {
@@ -181,8 +213,10 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
           state.markSkipped(label);
         } else {
           const filter = step.kind === "valve" ? step.valve.filter : step.filter;
+          step.contract?.check("requires", label, payload);
           const result = filter.call(payload);
           payload = isThenable(result) ? await result : result;
+          step.contract?.check("ensures", label, payload);
           state.markExecuted(label);
         }
 
@@ -193,6 +227,9 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
         if (timed && started !== null) state.recordTiming(label, (performance.now() - started) / 1000);
         if (this.#lineage) payload._stamp?.(label);
       }
+      failing = null; // what is left to fail is the pipeline itself
+      started = null;
+      own?.check("ensures", labelOf(this), payload);
     } catch (error) {
       if (timed && started !== null && failing !== null) {
         state.recordTiming(failing, (performance.now() - started) / 1000);

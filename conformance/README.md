@@ -113,7 +113,7 @@ A step contract is `"requires"` and `"ensures"`, lists of conditions, on a
 filter, on the `filter` of a valve, on a tap (`requires` only), on a nested
 pipeline, or on the case itself for its pipeline. Such a case has `"needs":
 "step_contracts"`, and is played on the targets that check them: those of
-Python, live and compiled.
+Python and TypeScript, live and compiled.
 
 An async step is a filter step with `"async": true`, and an async Hook is
 `"hooks": "async"`. A case with

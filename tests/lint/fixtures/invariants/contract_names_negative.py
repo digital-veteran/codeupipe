@@ -15,8 +15,9 @@ class DiscountFilter:
     required_keys = REQUIRED
     condition = KeyPredicate("price")
 
-    def __init__(self, required):
+    def __init__(self, required, ensure):
         self.required = required
+        self.ensure = ensure  # a setting: nothing shows a Predicate
         self.requires = (KeyPredicate("qty"),)
 
     def call(self, payload):

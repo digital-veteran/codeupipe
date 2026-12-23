@@ -1,8 +1,8 @@
 <!-- Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe. -->
 # Step contracts: the design
 
-**Status: phases 1 to 3 are done: Python has all of it.** The other languages
-have none of it. The rules are in
+**Status: Python has all of it. TypeScript has the runtime, the compiler and
+the spelling rule.** Rust and Go have none of it. The rules are in
 [conformance/API.md](../conformance/API.md), "Step contracts". What the trials
 showed is below. It is Phase 2 of the [roadmap](../ROADMAP.md).
 
@@ -175,11 +175,12 @@ is small (below). Add a switch only if a real pipeline needs it.
 ### D9. Compiled code
 
 **The rule of every compiler: code that compiles does what the pipeline does.**
-So compiled code checks step contracts too. The Python compiler writes the checks
-in all its forms ([docs/compile.md](compile.md), "Step contracts in compiled code").
+So compiled code checks step contracts too. The compilers of Python
+([docs/compile.md](compile.md), "Step contracts in compiled code") and TypeScript
+write the checks in all their forms.
 
 **Until a compiler supports them, it must refuse a step that has one.** The
-other three need the refusal as soon as their runtime
+other two need the refusal as soon as their runtime
 checks step contracts; until then the pipeline and the compiled code both
 ignore them.
 
@@ -196,8 +197,8 @@ The Pipeline reads the lists **once, when the step is added**, and refuses a
 list with something that is not a sync Predicate.
 
 **A risk:** in Python, TypeScript and Go, a wrong spelling (`require`) is a
-contract that is never checked. The invariant linter of Python finds it (`CUP-I010`),
-and those of TypeScript and Go need the same rule.
+contract that is never checked. The linters of Python and TypeScript find it
+(`CUP-I010`), and that of Go needs the same rule.
 
 ### D11. Left out of version one
 
@@ -276,7 +277,8 @@ A target that does not have step contracts yet shows ➖.
 | 1 | **Done.** The rules and cases. Python: the runtime | The cases pass on `python:run` and `python:run_async` |
 | 2 | **Done.** Try it: the pricing example and one larger pipeline, with and without, and a rough wiring check | You decide: go on, change the design, or stop |
 | 3 | **Done.** Python: the compiler, and the linter (the wiring, and the spelling) | The compiled targets pass, and the linter finds a wrong pipeline |
-| 4 | TypeScript, Rust, Go: the runtime, the compiler, and the spelling rule where a wrong spelling compiles | Every target passes |
+| 4 | **Done.** TypeScript: the runtime, the compiler and the spelling rule | `typescript:run` and `typescript:static` pass the cases |
+| 5 | Rust and Go: the runtime, the compiler, and in Go the spelling rule | Every target passes |
 
 **Phase 2 could end it.** It looked at three things: did a contract find a mistake that
 a test did not, how many lines did it add, and would a new user understand the
@@ -366,5 +368,5 @@ make.
 
 ## To decide
 
-Phase 4: start with TypeScript? The wiring linter can stay in Python only until
+Phase 5: Rust or Go next? The wiring linter can stay in Python only until
 there is a need for it, because it needs a step contract on most steps.
