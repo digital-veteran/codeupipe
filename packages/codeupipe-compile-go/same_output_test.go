@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/expected/everything"
+	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/expected/ledger"
 	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/expected/pricing"
 	fixtureeverything "github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/fixtures/everything"
+	fixtureledger "github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/fixtures/ledger"
 	fixturepricing "github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/fixtures/pricing"
 	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-go"
 )
@@ -162,6 +164,35 @@ func BenchmarkPricingCompiled(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		if _, err := pricing.Run(context.Background(), input); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+func TestCompiledLedgerGivesTheMapsThatThePipelineMakes(t *testing.T) {
+	ctx := context.Background()
+	for _, total := range []float64{5, 50} {
+		pipeline := codeupipe.NewNamedPipeline(fixtureledger.LedgerPipeline{})
+		input := map[string]any{"total": total, "owner": "ada", "note": "no step names this key"}
+		live, err := pipeline.Run(ctx, codeupipe.NewPayload(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := ledger.LedgerData{
+			Total:    ledger.Some(total),
+			Owner:    ledger.Some("ada"),
+			CupOther: map[string]any{"note": "no step names this key"},
+		}
+		var state ledger.State
+		out, err := ledger.RunObserved(ctx, data, &state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := out.ToDict(), live.ToDict(); !reflect.DeepEqual(got, want) {
+			t.Errorf("total %v:\ncompiled %v\nlive     %v", total, got, want)
+		}
+		got, want := message(state.Errors[0].Err), message(pipeline.State().Errors()[0].Err)
+		if got != want {
+			t.Errorf("total %v: the Tap saw\ncompiled %v\nlive     %v", total, got, want)
 		}
 	}
 }

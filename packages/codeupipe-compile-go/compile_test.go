@@ -15,7 +15,7 @@ import (
 // The modules of tests/expected are what the compiler writes for the
 // fixtures. UPDATE_EXPECTED=1 writes them again.
 func TestTheCompilerWritesTheExpectedModules(t *testing.T) {
-	for fixture, pipeline := range map[string]string{"pricing": "PricingPipeline", "everything": "EverythingPipeline"} {
+	for fixture, pipeline := range map[string]string{"pricing": "PricingPipeline", "everything": "EverythingPipeline", "ledger": "LedgerPipeline"} {
 		module, err := codeupipecompile.Compile([]string{"tests/fixtures/" + fixture}, pipeline, fixture)
 		if err != nil {
 			t.Fatal(err)
@@ -62,13 +62,15 @@ func TestEachShapeThatIsNotPlainDataIsRefused(t *testing.T) {
 			"func (S) Call(context.Context, *codeupipe.Payload) error { return nil }\n"
 	}
 	cases := map[string]struct{ source, message string }{
-		"another method":  {filter("_ = payload.ToDict()"), "is not in plain data"},
-		"payload given":   {filter("keep(payload)") + "func keep(any) {}\n", "given to other code"},
-		"a chain":         {filter("payload.Insert(\"a\", 1).Insert(\"b\", 2)"), "not in a chain"},
-		"unknown key":     {filter("payload.Has(ctx.Err().Error())"), "not text in the code"},
-		"a setting write": {filter("s.Key = \"b\"\n_ = s"), "does not change its settings"},
-		"the step itself": {filter("_ = s"), "uses itself"},
-		"a variable":      {filter("payload.Insert(\"a\", count)") + "var count = 1\n", "variable of the package"},
+		"another method":         {filter("_ = payload.Lineage()"), "is not in plain data"},
+		"a copy not kept":        {filter("_ = payload.Copy().ToDict()"), "is kept in a name"},
+		"a merge from elsewhere": {filter("payload.Merge(other())") + "func other() *codeupipe.Payload { return nil }\n", "did not make"},
+		"payload given":          {filter("keep(payload)") + "func keep(any) {}\n", "given to other code"},
+		"a chain":                {filter("payload.Insert(\"a\", 1).Insert(\"b\", 2)"), "not in a chain"},
+		"unknown key":            {filter("payload.Has(ctx.Err().Error())"), "not text in the code"},
+		"a setting write":        {filter("s.Key = \"b\"\n_ = s"), "does not change its settings"},
+		"the step itself":        {filter("_ = s"), "uses itself"},
+		"a variable":             {filter("payload.Insert(\"a\", count)") + "var count = 1\n", "variable of the package"},
 		"a tap that writes": {"func (P) AddSteps(p *codeupipe.Pipeline) { p.AddTap(S{}) }\n" +
 			"func (S) Observe(_ context.Context, payload *codeupipe.Payload) error {\npayload.Remove(\"a\")\nreturn nil\n}\n",
 			"only read the Payload"},

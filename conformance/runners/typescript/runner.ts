@@ -27,6 +27,7 @@ import { CopyFilter } from "./cup-ops/copy-filter.ts";
 import { EqualsPredicate } from "./cup-ops/equals-predicate.ts";
 import { FailFilter } from "./cup-ops/fail-filter.ts";
 import { FailTap } from "./cup-ops/fail-tap.ts";
+import { ForkFilter } from "./cup-ops/fork-filter.ts";
 import { HasFilter } from "./cup-ops/has-filter.ts";
 import { MergeFilter } from "./cup-ops/merge-filter.ts";
 import { MutateFilter } from "./cup-ops/mutate-filter.ts";
@@ -37,6 +38,7 @@ import { RecordTap } from "./cup-ops/record-tap.ts";
 import { RemoveFilter } from "./cup-ops/remove-filter.ts";
 import { SetFilter } from "./cup-ops/set-filter.ts";
 import { RunAgainFilter } from "./cup-ops/run-again-filter.ts";
+import { ToDictFilter } from "./cup-ops/to-dict-filter.ts";
 import { INNER_STATES, RUN_AGAIN, TAPS } from "./cup-ops/sink.ts";
 import { TruthyPredicate } from "./cup-ops/truthy-predicate.ts";
 
@@ -57,6 +59,8 @@ function makeFilter(spec: Spec): Filter {
     case "mutate": return new MutateFilter(spec.key, spec.value);
     case "fail": return new FailFilter(spec.message);
     case "run_again": return new RunAgainFilter(spec.input);
+    case "to_dict": return new ToDictFilter(spec.to);
+    case "fork": return new ForkFilter(spec.key, spec.value, spec.to);
     default: throw new Unsupported(`unknown filter op '${spec.op}'`);
   }
 }
@@ -154,12 +158,12 @@ const CLASS_OF: Record<string, [string, string]> = {
   append: ["AppendFilter", "append-filter"], remove: ["RemoveFilter", "remove-filter"],
   merge: ["MergeFilter", "merge-filter"], has: ["HasFilter", "has-filter"], mutate: ["MutateFilter", "mutate-filter"],
   fail: ["FailFilter", "fail-filter"], run_again: ["RunAgainFilter", "run-again-filter"], record: ["RecordTap", "record-tap"], "tap:fail": ["FailTap", "fail-tap"],
-  noop: ["NoopTap", "noop-tap"], equals: ["EqualsPredicate", "equals-predicate"], truthy: ["TruthyPredicate", "truthy-predicate"],
+  noop: ["NoopTap", "noop-tap"], to_dict: ["ToDictFilter", "to-dict-filter"], fork: ["ForkFilter", "fork-filter"], equals: ["EqualsPredicate", "equals-predicate"], truthy: ["TruthyPredicate", "truthy-predicate"],
 };
 const ARGUMENTS: Record<string, string[]> = {
   set: ["key", "value"], copy: ["from", "to"], add: ["key", "by"], append: ["key", "value"], remove: ["key"],
   merge: ["value"], has: ["key", "to"], mutate: ["key", "value"], fail: ["message"], run_again: ["input"], record: ["key"],
-  "tap:fail": ["message"], noop: [], equals: ["key", "value"], truthy: ["key"],
+  "tap:fail": ["message"], noop: [], to_dict: ["to"], fork: ["key", "value", "to"], equals: ["key", "value"], truthy: ["key"],
 };
 
 /** The case as the source of a pipeline class: the form that the compiler reads. */

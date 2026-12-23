@@ -12,7 +12,7 @@ use crate::place::Place;
 use crate::refusal::Refusal;
 
 const USE_ONLY: &str =
-    "Use the Payload only through get(..).and_then(Value::as_...), get(..).cloned(), has, insert and remove";
+    "Use the Payload only through get(..).and_then(Value::as_...), get(..).cloned(), has, insert, remove, merge, copy and to_dict";
 
 /// Rewrites the body of a step for the compiled struct: a key of the Payload
 /// becomes a field, and `self.setting` becomes the literal that the pipeline
@@ -26,6 +26,14 @@ pub struct PayloadRewriter<'a> {
     pub function: &'a str,
     /// The name of the Payload parameter of the step.
     pub payload: String,
+    /// The names that hold a copy of the Payload, in the block that is read.
+    pub copies: Vec<String>,
+    /// Each name that held a copy, at any place in the step.
+    pub copied: Vec<String>,
+    /// True when the step takes the Payload as a map: `to_dict()`.
+    pub snapshot: bool,
+    /// True when the step merges a copy into a Payload.
+    pub merges: bool,
     pub settings: &'a [(String, Expr)],
     pub writes: bool,
     /// Each key with the type that the uses gave it, for the second pass. Empty in the first one.
@@ -105,6 +113,7 @@ impl PayloadRewriter<'_> {
                 Some(KeyType::Bool)
             }
             Expr::Macro(mac) if mac.mac.path.is_ident("vec") => Some(KeyType::Any),
+            Expr::MethodCall(call) if call.method == "to_dict" => Some(KeyType::Any),
             Expr::Call(call) if matches!(&*call.func, Expr::Path(p) if p.path.segments.len() == 2 && p.path.segments[0].ident == "Value") => {
                 Some(KeyType::Any)
             }
@@ -150,8 +159,15 @@ impl PayloadRewriter<'_> {
         }
     }
 
+    /// The name, when `expr` is the Payload parameter or a copy of it.
+    fn payload_name(&self, expr: &Expr) -> Option<syn::Ident> {
+        let Expr::Path(path) = expr else { return None };
+        let name = path.path.get_ident()?;
+        (name == &self.payload || self.copies.iter().any(|copy| name == copy)).then(|| name.clone())
+    }
+
     fn is_payload(&self, expr: &Expr) -> bool {
-        matches!(expr, Expr::Path(path) if path.path.is_ident(&self.payload))
+        self.payload_name(expr).is_some()
     }
 
     fn record(&mut self, key: &str, key_type: Option<KeyType>, span: proc_macro2::Span) {
@@ -230,14 +246,15 @@ impl PayloadRewriter<'_> {
     }
 
     /// The key of `payload.get(K)`.
-    fn get_key(&mut self, expr: &Expr) -> Option<(String, proc_macro2::Span)> {
+    fn get_key(&mut self, expr: &Expr) -> Option<(syn::Ident, String, proc_macro2::Span)> {
         let Expr::MethodCall(get) = expr else {
             return None;
         };
-        if get.method != "get" || get.args.len() != 1 || !self.is_payload(&get.receiver) {
+        if get.method != "get" || get.args.len() != 1 {
             return None;
         }
-        Some((self.key_of(&get.args[0])?, get.span()))
+        let name = self.payload_name(&get.receiver)?;
+        Some((name, self.key_of(&get.args[0])?, get.span()))
     }
 
     fn type_of(&self, key: &str) -> Option<KeyType> {
@@ -261,9 +278,8 @@ impl PayloadRewriter<'_> {
         } else {
             Some(Self::read_type(&outer.args[0])?)
         };
-        let (key, span) = self.get_key(&outer.receiver)?;
+        let (payload, key, span) = self.get_key(&outer.receiver)?;
         self.record(&key, read, span);
-        let payload = format_ident!("{}", self.payload);
         let field = format_ident!("{}", Self::field_of(&key));
         let known = self.type_of(&key);
         Some(match (read, known) {
@@ -286,7 +302,10 @@ impl PayloadRewriter<'_> {
         let Expr::MethodCall(call) = expr else { return };
         let method = call.method.to_string();
         let span = call.span();
-        let payload = format_ident!("{}", self.payload);
+        let Some(payload) = self.payload_name(&call.receiver) else {
+            return;
+        };
+        let read_only = !self.writes && payload == self.payload.as_str();
         match (method.as_str(), call.args.len()) {
             ("has", 1) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
@@ -294,8 +313,17 @@ impl PayloadRewriter<'_> {
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field.is_some());
             }
-            ("insert" | "remove", _) if !self.writes => {
+            ("insert" | "remove" | "merge", _) if read_only => {
                 self.refuse(span, format!("`{}.{method}(..)` in a step that only reads", self.payload), "Only a Filter writes");
+            }
+            // The compiled struct has a to_dict of its own.
+            ("to_dict", 0) => self.snapshot = true,
+            ("copy", 0) => self.refuse(span, "A copy of the Payload that is not kept in a name", "Write let copy = payload.copy();"),
+            ("merge", 1) => {
+                let arg = call.args[0].clone();
+                if let Some(merged) = self.merge(&payload, &arg, span) {
+                    *expr = merged;
+                }
             }
             ("insert", 2) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
@@ -317,6 +345,93 @@ impl PayloadRewriter<'_> {
                 let shown = call.to_token_stream().to_string().replace(" . ", ".").replace(" (", "(").replace("( ", "(").replace(" )", ")");
                 self.refuse(span, format!("`{shown}` is not in plain data"), USE_ONLY);
             }
+        }
+    }
+
+    /// `payload.merge(&copy)` stays a call: the struct has a merge of its
+    /// own. `payload.merge(&Payload::from_map(Map::from([..])))` becomes one
+    /// write for each key, with every value made before the first write.
+    fn merge(&mut self, payload: &syn::Ident, arg: &Expr, span: proc_macro2::Span) -> Option<Expr> {
+        let fix = "Write payload.merge(&copy), or payload.merge(&Payload::from_map(Map::from([(key, value), ..])))";
+        let Expr::Reference(reference) = arg else {
+            self.refuse(span, "A merge of a Payload that the step did not make", fix);
+            return None;
+        };
+        if self.payload_name(&reference.expr).is_some() {
+            self.merges = true;
+            return None;
+        }
+        let Some(pairs) = Self::literal_pairs(&reference.expr) else {
+            self.refuse(span, "A merge of a Payload that the step did not make", fix);
+            return None;
+        };
+        let mut values = Vec::new();
+        let mut writes = Vec::new();
+        for (at, (key, value)) in pairs.iter().enumerate() {
+            let key = self.key_of(key)?;
+            let mut value = value.clone();
+            self.visit_expr_mut(&mut value);
+            self.record(&key, Self::written_type(&value), span);
+            let field = format_ident!("{}", Self::field_of(&key));
+            let name = format_ident!("cup_value_{}", at);
+            values.push(quote::quote!(let #name = #value;));
+            writes.push(quote::quote!(#payload.#field = Some(::core::convert::Into::into(#name));));
+        }
+        Some(syn::parse_quote!({ #(#values)* #(#writes)* }))
+    }
+
+    /// The pairs of `Payload::from_map(Map::from([..]))`, of an empty map, or of `Payload::new()`.
+    fn literal_pairs(expr: &Expr) -> Option<Vec<(Expr, Expr)>> {
+        let is = |func: &Expr, ty: &str, name: &str| matches!(func, Expr::Path(p) if p.path.segments.len() == 2 && p.path.segments[0].ident == ty && p.path.segments[1].ident == name);
+        let Expr::Call(payload) = expr else {
+            return None;
+        };
+        if is(&payload.func, "Payload", "new") && payload.args.is_empty() {
+            return Some(Vec::new());
+        }
+        if !is(&payload.func, "Payload", "from_map") || payload.args.len() != 1 {
+            return None;
+        }
+        let Expr::Call(map) = &payload.args[0] else {
+            return None;
+        };
+        if is(&map.func, "Map", "new") && map.args.is_empty() {
+            return Some(Vec::new());
+        }
+        if !is(&map.func, "Map", "from") || map.args.len() != 1 {
+            return None;
+        }
+        let Expr::Array(array) = &map.args[0] else {
+            return None;
+        };
+        array
+            .elems
+            .iter()
+            .map(|pair| match pair {
+                Expr::Tuple(tuple) if tuple.elems.len() == 2 => {
+                    Some((tuple.elems[0].clone(), tuple.elems[1].clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The name that `let name = payload.copy();` keeps, and the Payload that it copies.
+    fn copy_of(&self, local: &syn::Local) -> Option<(syn::PatIdent, syn::Ident)> {
+        let Expr::MethodCall(call) = &*local.init.as_ref()?.expr else {
+            return None;
+        };
+        if call.method != "copy" || !call.args.is_empty() {
+            return None;
+        }
+        let source = self.payload_name(&call.receiver)?;
+        let pat = match &local.pat {
+            syn::Pat::Type(typed) => &*typed.pat,
+            pat => pat,
+        };
+        match pat {
+            syn::Pat::Ident(name) => Some((name.clone(), source)),
+            _ => None,
         }
     }
 
@@ -345,6 +460,30 @@ impl PayloadRewriter<'_> {
 
 // cup: allow-plain the rewrite of a step body: a walk of its syntax tree, called by LowerStepsFilter
 impl VisitMut for PayloadRewriter<'_> {
+    fn visit_block_mut(&mut self, block: &mut syn::Block) {
+        let outer = self.copies.clone();
+        visit_mut::visit_block_mut(self, block);
+        self.copies = outer;
+    }
+
+    fn visit_local_mut(&mut self, local: &mut syn::Local) {
+        if let Some((name, source)) = self.copy_of(local) {
+            let text = name.ident.to_string();
+            local.pat = syn::Pat::Ident(name);
+            if let Some(init) = &mut local.init {
+                *init.expr = syn::parse_quote!(#source.clone());
+            }
+            self.copied.push(text.clone());
+            self.copies.push(text);
+            return;
+        }
+        visit_mut::visit_local_mut(self, local);
+        // A name that is bound again holds something else.
+        if let syn::Pat::Ident(name) = &local.pat {
+            self.copies.retain(|copy| name.ident != copy);
+        }
+    }
+
     fn visit_expr_mut(&mut self, expr: &mut Expr) {
         if self.refusal.is_some() {
             return;
@@ -381,7 +520,7 @@ impl VisitMut for PayloadRewriter<'_> {
                 );
                 return;
             }
-            Expr::MethodCall(call) if matches!(&*call.receiver, Expr::MethodCall(inner) if self.is_payload(&inner.receiver) && (inner.method == "insert" || inner.method == "remove")) =>
+            Expr::MethodCall(call) if matches!(&*call.receiver, Expr::MethodCall(inner) if self.is_payload(&inner.receiver) && ["insert", "remove", "merge"].iter().any(|write| inner.method == write)) =>
             {
                 let span = call.span();
                 self.refuse(
@@ -395,8 +534,8 @@ impl VisitMut for PayloadRewriter<'_> {
                 self.payload_call(expr);
                 return;
             }
-            Expr::Path(path) if path.path.is_ident(&self.payload) => {
-                let span = path.span();
+            Expr::Path(_) if self.is_payload(expr) => {
+                let span = expr.span();
                 self.refuse(span, "The Payload given to other code", USE_ONLY);
                 return;
             }

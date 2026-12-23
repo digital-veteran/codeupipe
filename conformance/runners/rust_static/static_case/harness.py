@@ -171,6 +171,10 @@ class Harness:
                            f"sink::text({name}), {_SHOW[kind]}));\n            }}")
         inner = self.inner_input(case["steps"])
         again = [self.field(key, field, kind, inner[key]) for key, field, kind in fields if key in inner]
+        if "pub cup_other:" in module:
+            # The compiled to_dict gives the keys that no step names, so the input has them here.
+            values.append(self.others(fields, case["input"]))
+            again.append(self.others(fields, inner))
         has_value = "pub enum Value {" in module
         code = _CASE.format(index=index, data=data, values=" ".join(values), again=" ".join(again),
                             uses=f"use c{index}::{{Map, Value}};" if has_value else "",
@@ -188,6 +192,13 @@ class Harness:
         else:
             raise Unsupported(f"the compiler types the key {key!r} as {kind}, and the input gives another type")
         return f"{field}: Some({made}),"
+
+    def others(self, fields, given) -> str:
+        """The field of the input struct for the keys that no step names."""
+        named = {key for key, _field, _kind in fields}
+        pairs = ", ".join(f"({self.literal.text(key)}, {self.literal.any(value)})"
+                          for key, value in given.items() if key not in named)
+        return f"cup_other: Map::from([{pairs}])," if pairs else ""
 
     def inner_input(self, steps) -> dict:
         """The input of the run that a run_again step starts."""

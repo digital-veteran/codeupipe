@@ -63,6 +63,7 @@ the caller gives is not changed.
 | Nested pipeline | Its steps, in place |
 | A setting of an instance (`this.rate`) | A constant, from the literal that `new DiscountFilter(0.1)` gives |
 | `get`, `has`, `insert`, `remove`, `toDict`, `merge(new Payload(map))` | Operations on the `Map` |
+| `const copy = payload.copy()` | A new `Map`, with the same operations. `merge(copy)` writes it back |
 | An import of a step file | The same import, relative to the compiled file |
 
 A step is made in the call that adds it: `this.addFilter(new X(...))`. The
@@ -78,7 +79,8 @@ and objects of them.
 | An argument that is not a literal, or a setting that the constructor computes | Give literal settings, and compute in the method |
 | A step that assigns to `this`, calls its own helper method, or extends a class | Put the code of the step in one method of one class |
 | A Filter that returns something that is not the Payload it was given | Return the payload, or a write on it |
-| `copy`, `withTrace`, `traceId`, `lineage` | Plain data has none of these. Run the pipeline itself |
+| `withTrace`, `traceId`, `lineage` | Plain data has none of these. Run the pipeline itself |
+| `payload.copy()` that no name keeps | Write `const copy = payload.copy()` |
 | The Payload under another name, or given to other code | Use it only through its operations |
 | A Tap or a Predicate that writes, an async Predicate | Only a Filter writes |
 | A name that the step file declares beside the class | Move it to its own file and import it |

@@ -9,8 +9,8 @@ use syn::{Expr, Member, Token};
 /// key that is any value, borrows the caller's until a step writes it, so a
 /// read of an any-value field goes through the borrow too.
 pub struct TextWriteRewriter<'a> {
-    /// The name of the parameter of the step.
-    pub payload: String,
+    /// The name of the parameter of the step, and of each copy of it.
+    pub payloads: Vec<String>,
     /// The fields of the text keys.
     pub fields: &'a [String],
     /// The fields of the keys that are any value.
@@ -27,7 +27,7 @@ impl TextWriteRewriter<'_> {
         let Member::Named(name) = &field.member else {
             return false;
         };
-        matches!(&*field.base, Expr::Path(path) if path.path.is_ident(&self.payload))
+        matches!(&*field.base, Expr::Path(path) if self.payloads.iter().any(|name| path.path.is_ident(name)))
             && fields.iter().any(|known| name == known)
     }
 }

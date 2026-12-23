@@ -30,7 +30,11 @@ func (m *moduleWriter) write() (string, error) {
 	for _, key := range m.run.Keys.All {
 		out.WriteString("// The key " + strconv.Quote(key.Name) + ".\n" + key.Field + " Opt[" + key.Type + "]\n")
 	}
+	if m.run.Uses.Snapshot {
+		out.WriteString("// The keys that no step names: ToDict gives them too.\nCupOther map[string]any\n")
+	}
 	out.WriteString("}\n\n")
+	out.WriteString(m.payloadMethods(data))
 	out.WriteString(strings.ReplaceAll(support, "DATA", data))
 	if hooks := m.run.Plan.Hooks; len(hooks) > 0 {
 		quoted := make([]string, len(hooks))
@@ -49,6 +53,36 @@ func (m *moduleWriter) write() (string, error) {
 		}
 	}
 	return out.String(), nil
+}
+
+// payloadMethods writes ToDict, Copy and Merge on the struct, for the steps
+// that use them.
+// cup: allow-plain part of EmitModuleFilter
+func (m *moduleWriter) payloadMethods(data string) string {
+	out := ""
+	if m.run.Uses.Snapshot {
+		out += "// ToDict gives the keys that are present, as a new map.\n" +
+			"func (d *" + data + ") ToDict() map[string]any {\n" +
+			"out := map[string]any{}\n" +
+			"for key, value := range d.CupOther {\nout[key] = cupNumber(value)\n}\n"
+		for _, key := range m.run.Keys.All {
+			out += "delete(out, " + strconv.Quote(key.Name) + ")\n" +
+				"if d." + key.Field + ".Set {\nout[" + strconv.Quote(key.Name) + "] = d." + key.Field + ".Value\n}\n"
+		}
+		out += "return out\n}\n\n"
+	}
+	if m.run.Uses.Copies {
+		out += "// Copy gives the same keys and values in a struct of its own.\n" +
+			"func (d *" + data + ") Copy() *" + data + " {\ncopied := *d\nreturn &copied\n}\n\n"
+	}
+	if m.run.Uses.Merges {
+		out += "// Merge writes each key that other has.\nfunc (d *" + data + ") Merge(other *" + data + ") {\n"
+		for _, key := range m.run.Keys.All {
+			out += "if other." + key.Field + ".Set {\nd." + key.Field + " = other." + key.Field + "\n}\n"
+		}
+		out += "}\n\n"
+	}
+	return out
 }
 
 // cup: allow-plain part of EmitModuleFilter

@@ -5,6 +5,10 @@
 mod greet;
 #[path = "expected/greet.rs"]
 mod greet_compiled;
+#[path = "fixtures/ledger/mod.rs"]
+mod ledger;
+#[path = "expected/ledger.rs"]
+mod ledger_compiled;
 #[path = "fixtures/nested/mod.rs"]
 mod nested;
 #[path = "expected/nested.rs"]
@@ -355,4 +359,71 @@ fn the_compiled_greet_times_the_steps_that_the_pipeline_times() {
     let mut state = greet_compiled::RunState::default();
     greet_compiled::run_observed(&Default::default(), &mut state).unwrap();
     assert!(state.timings.is_empty());
+}
+
+#[test]
+fn the_compiled_ledger_gives_the_maps_that_the_pipeline_makes() {
+    let pipeline = Pipeline::named(ledger::ledger_pipeline::LedgerPipeline);
+    for total in [5.0, 50.0] {
+        let mut payload = Payload::new();
+        payload.insert("total", total);
+        payload.insert("owner", "ada");
+        payload.insert("note", "no step names this key");
+        let live = pipeline.run(&payload).unwrap();
+        let live_seen = pipeline.state().errors()[0].1.to_string();
+
+        let input = ledger_compiled::LedgerData {
+            total: Some(total),
+            owner: Some("ada".to_string()),
+            cup_other: ledger_compiled::Map::from([("note", "no step names this key")]),
+            ..Default::default()
+        };
+        let mut state = ledger_compiled::RunState::default();
+        let out = ledger_compiled::run_observed(&input, &mut state).unwrap();
+        assert_eq!(ledger_compiled::run(&input).unwrap(), out);
+
+        assert_eq!(
+            state.errors[0].1.to_string(),
+            sorted(&live_seen, &state.errors[0].1.to_string())
+        );
+        assert_eq!(out.total, live.get("total").and_then(Value::as_f64));
+        assert_eq!(out.owner, text(&live, "owner"));
+        assert_eq!(
+            format!("{:?}", out.stamp.unwrap()),
+            format!("{:?}", live.get("stamp").unwrap())
+        );
+        assert_eq!(
+            format!("{:?}", out.count.unwrap()),
+            format!("{:?}", live.get("count").unwrap())
+        );
+        let draft = out.draft.unwrap();
+        let draft = draft.as_map().unwrap();
+        let live_draft = live.get("draft").and_then(Value::as_map).unwrap();
+        assert_eq!(draft.len(), live_draft.len());
+        for (key, value) in draft.iter() {
+            assert_eq!(
+                format!("{value:?}"),
+                format!("{:?}", live_draft.get(key).unwrap()),
+                "{key}"
+            );
+        }
+    }
+}
+
+/// `live` in the order of `compiled`: the two maps hold the same entries, and only their order can differ.
+fn sorted(live: &str, compiled: &str) -> String {
+    let parts = |text: &str| -> Vec<String> {
+        let mut parts: Vec<String> = text
+            .trim_matches(['{', '}'])
+            .split(", ")
+            .map(String::from)
+            .collect();
+        parts.sort();
+        parts
+    };
+    if parts(live) == parts(compiled) {
+        compiled.to_string()
+    } else {
+        live.to_string()
+    }
 }

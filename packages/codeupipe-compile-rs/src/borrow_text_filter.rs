@@ -45,8 +45,10 @@ impl Filter<CompileRun> for BorrowTextFilter {
                 Role::Filter => syn::parse_quote!(&mut #work_type<'_>),
                 Role::Predicate | Role::Tap => syn::parse_quote!(&#work_type<'_>),
             };
+            let mut payloads = vec![payload];
+            payloads.extend(lowered.copies.iter().cloned());
             TextWriteRewriter {
-                payload,
+                payloads,
                 fields: &text,
                 values: &values,
             }

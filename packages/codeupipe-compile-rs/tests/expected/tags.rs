@@ -28,7 +28,7 @@ pub struct TagsData {
 }
 /// A value of any shape, as JSON has.
 #[allow(dead_code)]
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub enum Value {
     #[default]
     Null,
@@ -40,7 +40,7 @@ pub enum Value {
 }
 /// A map that keeps the order of its keys.
 #[allow(dead_code)]
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Map {
     entries: Vec<(String, Value)>,
 }
@@ -118,6 +118,27 @@ impl Value {
             Value::Map(v) => Some(v),
             _ => None,
         }
+    }
+}
+/// Printed as JSON is, as codeupipe prints it.
+impl std::fmt::Debug for Value {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Value::Null => f.write_str("null"),
+            Value::Bool(value) => write!(f, "{value}"),
+            Value::Number(value) if value.fract() == 0.0 && value.abs() < 1e15 => {
+                write!(f, "{}", *value as i64)
+            }
+            Value::Number(value) => write!(f, "{value}"),
+            Value::String(value) => write!(f, "{value:?}"),
+            Value::List(values) => f.debug_list().entries(values).finish(),
+            Value::Map(map) => write!(f, "{map:?}"),
+        }
+    }
+}
+impl std::fmt::Debug for Map {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_map().entries(self.iter()).finish()
     }
 }
 impl From<bool> for Value {

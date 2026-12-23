@@ -140,6 +140,12 @@ func filterOf(spec map[string]any) (codeupipe.Filter, error) {
 			return nil, err
 		}
 		return cup_ops.RunAgainFilter{Input: input}, nil
+	case "to_dict":
+		other = read("to")
+		return cup_ops.ToDictFilter{To: other}, problem
+	case "fork":
+		key, other = read("key"), read("to")
+		return cup_ops.ForkFilter{Key: key, Value: spec["value"], To: other}, problem
 	}
 	return nil, unsupported(fmt.Sprintf("unknown filter op '%s'", op))
 }

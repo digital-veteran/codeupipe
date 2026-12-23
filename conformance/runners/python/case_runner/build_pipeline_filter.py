@@ -18,6 +18,8 @@ _FILTERS = {
     "mutate": lambda spec: ops.MutateFilter(spec["key"], spec["value"]),
     "fail": lambda spec: ops.FailFilter(spec["message"]),
     "run_again": lambda spec: ops.RunAgainFilter(spec["input"]),
+    "to_dict": lambda spec: ops.ToDictFilter(spec["to"]),
+    "fork": lambda spec: ops.ForkFilter(spec["key"], spec["value"], spec["to"]),
 }
 _ASYNC_FILTERS = {**_FILTERS, "run_again": lambda spec: ops.AsyncRunAgainFilter(spec["input"])}
 _TAPS = {

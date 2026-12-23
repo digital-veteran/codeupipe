@@ -27,9 +27,6 @@ of the output's folder. Exit code: **0** the code is written, **1** the
 pipeline is refused, **2** the command could not run. Nothing is written on 1
 or 2.
 
-The runtime's own pricing example is refused: its Tap prints
-`payload.ToDict()`, which plain data has not.
-
 ## What you get
 
 ```go
@@ -79,12 +76,23 @@ on. Each field is an `Opt`, because a Payload can lack a key.
 | A step that writes its settings, or uses itself in another way | Keep what a run changes in the Payload |
 | A variable of the package | Use a constant |
 | A key that is not a constant or a setting | Write the key, or give it as a setting |
-| `Merge`, `ToDict`, `Copy` and other methods of the Payload, or the Payload given to other code | Use only Get, Has, Insert and Remove |
+| `payload.Copy()` that no name keeps | Write `copied := payload.Copy()` |
+| A merge of a Payload from elsewhere | Merge a copy, or `codeupipe.NewPayload(map[string]any{..})` |
+| Another method of the Payload (`TraceID`, `Lineage`...), or the Payload given to other code | Use only Get, Has, Insert, Remove, Merge, Copy and ToDict |
 | A chain of writes | Write one key in each statement |
 | `Insert` or `Remove` in a Predicate or a Tap | Write in a Filter |
 | A step with no source in the paths | Give the file of each step |
 
 The tests for the refusals are in [compile_test.go](compile_test.go).
+
+## The Payload as a whole
+
+`ToDict`, `Copy` and `Merge` compile.
+
+- When a step calls `ToDict`, the struct has one more field, `CupOther`, for
+  the keys that no step names. Give them there to have them in the map.
+- A field has one type. A key that the steps only write takes the type that
+  they write, so the caller cannot give it a value of another type.
 
 ## What the compiled code does not have
 

@@ -55,6 +55,10 @@ class CaseSource:
                 self.learn(step["key"], "any")
             elif op == "has":
                 self.learn(step["to"], "bool")
+            elif op in ("to_dict", "fork"):
+                if op == "fork":
+                    self.learn(step["key"], self.literal.kind(step["value"]))
+                self.learn(step["to"], "any")
             elif op == "merge":
                 for key, value in step["value"].items():
                     self.learn(key, self.literal.kind(value))
@@ -98,8 +102,14 @@ class CaseSource:
         elif op == "has":
             body = f"payload.insert({text(spec['to'])}, payload.has({text(spec['key'])}));"
         elif op == "merge":
-            body = "\n        ".join(f"payload.insert({text(key)}, {self.literal.of(value)});"
-                                     for key, value in spec["value"].items())
+            body = self.merge(spec["value"])
+        elif op == "to_dict":
+            body = (f"let snapshot = payload.to_dict();\n"
+                    f"        payload.insert({text(spec['to'])}, snapshot);")
+        elif op == "fork":
+            body = (f"let mut forked = payload.copy();\n"
+                    f"        forked.insert({text(spec['key'])}, {self.literal.of(spec['value'])});\n"
+                    f"        payload.insert({text(spec['to'])}, forked.to_dict());")
         elif op == "copy":
             body = self.copy(spec["from"], spec["to"])
         else:
@@ -107,6 +117,13 @@ class CaseSource:
         self.items.append(f"impl Filter for {made} {{\n    fn call(&self, payload: &mut Payload) -> "
                           f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n}}\n")
         return made
+
+    def merge(self, values) -> str:
+        """One merge of a map. The values of a Map are of one type, so two types are written as ``Value``."""
+        kinds = {self.literal.kind(value) for value in values.values()}
+        write = self.literal.of if len(kinds) == 1 and "any" not in kinds else self.literal.any
+        pairs = ", ".join(f"({self.literal.text(key)}, {write(value)})" for key, value in values.items())
+        return f"payload.merge(&Payload::from_map(Map::from([{pairs}])));"
 
     def copy(self, source, target) -> str:
         kind = self.types.get(source, "any")

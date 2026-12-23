@@ -36,6 +36,10 @@ function and has no such object. See
 | `payload/merge-right-side-wins` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/has-reports-presence-even-for-null` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/mutable-escape-hatch-sets-in-place` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `payload/to-dict-gives-every-key-as-it-is-then` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `payload/a-copy-is-separate` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `payload/a-key-can-change-type` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `payload/merge-writes-values-of-several-types` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `pipeline/empty-returns-input` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `pipeline/steps-run-in-order` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `pipeline/filter-error-halts-the-run` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -56,17 +60,17 @@ function and has no such object. See
 | `valve/sees-upstream-changes` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `valve/independent-gates` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-- **python:run**: 33 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:run_async**: 30 pass, 0 pass*, 0 fail, 3 unsupported
-- **python:static-steps**: 11 pass, 19 pass*, 0 fail, 3 unsupported
-- **python:static-inline**: 11 pass, 19 pass*, 0 fail, 3 unsupported
-- **python:static-observe**: 29 pass, 1 pass*, 0 fail, 3 unsupported
-- **typescript:run**: 30 pass, 0 pass*, 0 fail, 3 unsupported
-- **typescript:static**: 11 pass, 19 pass*, 0 fail, 3 unsupported
-- **rust:run**: 33 pass, 0 pass*, 0 fail, 0 unsupported
-- **rust:run_async**: 30 pass, 0 pass*, 0 fail, 3 unsupported
-- **rust:static**: 29 pass, 0 pass*, 0 fail, 4 unsupported
-- **go:run**: 30 pass, 0 pass*, 0 fail, 3 unsupported
-- **go:static**: 29 pass, 0 pass*, 0 fail, 4 unsupported
+- **python:run**: 37 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run_async**: 34 pass, 0 pass*, 0 fail, 3 unsupported
+- **python:static-steps**: 15 pass, 19 pass*, 0 fail, 3 unsupported
+- **python:static-inline**: 15 pass, 19 pass*, 0 fail, 3 unsupported
+- **python:static-observe**: 33 pass, 1 pass*, 0 fail, 3 unsupported
+- **typescript:run**: 34 pass, 0 pass*, 0 fail, 3 unsupported
+- **typescript:static**: 15 pass, 19 pass*, 0 fail, 3 unsupported
+- **rust:run**: 37 pass, 0 pass*, 0 fail, 0 unsupported
+- **rust:run_async**: 34 pass, 0 pass*, 0 fail, 3 unsupported
+- **rust:static**: 33 pass, 0 pass*, 0 fail, 4 unsupported
+- **go:run**: 34 pass, 0 pass*, 0 fail, 3 unsupported
+- **go:static**: 33 pass, 0 pass*, 0 fail, 4 unsupported
 
 ✅* passed everything the target can observe; it does not expose State or Hooks (the fast mode). ➖ the target cannot express the case.

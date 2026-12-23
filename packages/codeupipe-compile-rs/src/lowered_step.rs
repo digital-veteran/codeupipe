@@ -7,4 +7,6 @@ pub struct LoweredStep {
     pub name: String,
     pub type_name: String,
     pub item: syn::ItemFn,
+    /// The names in it that hold a copy of the Payload.
+    pub copies: Vec<String>,
 }
