@@ -100,8 +100,12 @@ jobs:
       - name: Install the Python package, for the judge
         # conformance/run.py is a codeupipe pipeline (conformance/judging/).
         run: python -m pip install -e packages/codeupipe
+      - name: Build the compiler, for the compiled target
+        # A workspace of its own: it downloads syn and prettyplease from
+        # crates.io, at the versions in its Cargo.lock.
+        run: cargo build --release --locked --manifest-path packages/codeupipe-compile-rs/Cargo.toml
       - name: Conformance
-        run: python conformance/run.py rust:run rust:run_async
+        run: python conformance/run.py rust:run rust:run_async rust:static
       - name: The oldest Rust that the crate supports (rust-version)
         run: |
           rustup toolchain install 1.75 --profile minimal

@@ -25,7 +25,7 @@ documented there.
 | Compiler | yes | yes | partial | **none** |
 | State and Hooks in compiled code | yes | no | partial | n/a |
 | Async steps in compiled code | no | yes | no | n/a |
-| Compiler in conformance | yes | yes | **no** | n/a |
+| Compiler in conformance | yes | yes | yes (22 of 32 cases) | n/a |
 
 ## Phase 0: housekeeping
 
@@ -38,19 +38,38 @@ documented there.
 
 ## Phase 1: parity
 
+Python is the yardstick in practice; `conformance/API.md` is the reference.
+In this order:
+
+**Done**
+
 - [x] Rust: one `Pipeline` with `run` and `run_async`, as in the contract
 - [x] Conformance cases: `run` refuses an async step, also in a nested
       pipeline (Python and Rust)
-- [ ] Go compiler, with a conformance target (largest item)
-- [ ] Rust compiler: conformance target (do this first, to measure the rest)
-- [ ] Rust compiler: more data types (integers, lists, nested objects)
-- [ ] Rust compiler: timings
-- [ ] Rust compiler: async steps
-- [ ] Rust runtime: async Hooks
-- [ ] TypeScript compiler: State and Hooks
-- [ ] Python compiler: async steps (or decide that parity does not need it)
+
+**1. Rust**
+
+- [x] Compiler conformance target, `rust:static`
+- [ ] Compiler: more data types (integers, lists, nested objects, and the
+      type of a key from `has` or from another key)
+- [ ] Compiler: State and Hooks complete
+- [ ] Compiler: timings
+- [ ] Runtime: async Hooks
+
+**2. Go**
+
+- [ ] Compiler, with its conformance target
+
+**3. TypeScript**
+
+- [ ] Compiler: State and Hooks
 
 Done when: every language passes the same cases, run and compiled.
+
+## Later (not needed for parity)
+
+- Async steps in compiled Python and Rust. TypeScript has them; the compiled
+  form of Python refuses them by design.
 
 ## Phase 2: contracts
 
@@ -77,5 +96,7 @@ first step in that direction.
 | 2026-12-23 | Rust has one `Pipeline` with `run` and `run_async`; `AsyncPipeline` and `PipelineBuilder` are removed |
 | 2026-12-23 | Parity comes before contracts |
 | 2026-12-23 | Parity includes a compiler for every language we use |
-| 2026-12-23 | The Go compiler is next |
+| 2026-12-23 | ~~The Go compiler is next~~ (replaced) |
 | 2026-12-23 | Branches are named `type/short-description`, not by phase |
+| 2026-12-23 | Rust parity work comes before the Go compiler |
+| 2026-12-23 | Async steps in compiled code are not needed for parity |

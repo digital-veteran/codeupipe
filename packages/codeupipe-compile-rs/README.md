@@ -163,10 +163,16 @@ steps. Before the compiled code borrowed the caller's text, signup ran in
   (the code is compared, not its layout; `UPDATE_EXPECTED=1` writes them
   again), and refuses each shape above with its place.
 
+## Conformance
+
+`python conformance/run.py rust:static` compiles each shared case and judges
+the plain code (build the compiler first: `cargo build --release`). The
+cases that show ➖ are what the compiler cannot express yet.
+
 ## Not yet
 
-- A conformance target `rust:static`, judged by the cases of
-  `conformance/cases/` as `typescript:static` is.
+- Keys that are lists, nested objects or integers.
+- A type for a key from `has(..)`, or from a value read from another key.
 - A `from_map`/`to_map` for a caller that has a Payload.
 - `--keep`, to compute only the keys that the caller keeps
   ([#25](https://github.com/orchestrate-solutions/codeupipe/issues/25)).
