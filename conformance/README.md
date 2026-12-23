@@ -67,6 +67,7 @@ load a number can leave the band.
 | `rust:run_async` | `packages/codeupipe-rs` `run_async`, with async and sync steps in turn. Built as `rust:run` is |
 | `rust:static` | `packages/codeupipe-compile-rs`: each case is written as Rust with a type for each step, compiled, and run as plain code. It shows State and Hooks through `run_observed`; the case that asks a Pipeline object for its last State shows ➖. A case that the compiler cannot express shows ➖, with the reason in `results/latest.json`. Needs the compiler built (`cargo build --release` in that package); `run.py` leaves it out when it is not there |
 | `go:run` | `packages/codeupipe-go` Pipeline. `go run` builds the runner with `GOPROXY=off`: its `go.mod` points at the package with a `replace`, and it reads JSON with `encoding/json`, so it has nothing to download. With no arguments, `run.py` leaves this target out when the machine has no `go` |
+| `go:static` | `packages/codeupipe-compile-go`: each case is written as Go with a type for each step, compiled, and run as plain code. It shows State and Hooks through `RunObserved`; the case that asks a Pipeline object for its last State shows ➖. The runner builds the compiler itself |
 
 ## Statuses
 

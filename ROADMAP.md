@@ -22,10 +22,10 @@ documented there.
 | Runtime (conformance cases) | yes | yes | yes, sync and async | yes |
 | `codeupipe add` | yes | yes | yes | yes |
 | Linter | yes | yes | yes | yes |
-| Compiler | yes | yes | partial | **none** |
-| State and Hooks in compiled code | yes | no | yes | n/a |
-| Async steps in compiled code | no | yes | no | n/a |
-| Compiler in conformance | yes | yes | yes (29 of 33 cases) | n/a |
+| Compiler | yes | yes | yes | yes |
+| State and Hooks in compiled code | yes | no | yes | yes |
+| Async steps in compiled code | no | yes | no | not needed |
+| Compiler in conformance | yes | yes | yes (29 of 33 cases) | yes (29 of 33 cases) |
 
 ## Phase 0: housekeeping
 
@@ -58,7 +58,7 @@ In this order:
 
 **2. Go**
 
-- [ ] Compiler, with its conformance target
+- [x] Compiler, with its conformance target, `go:static`
 
 **3. TypeScript**
 
@@ -100,3 +100,4 @@ first step in that direction.
 | 2026-12-23 | Branches are named `type/short-description`, not by phase |
 | 2026-12-23 | Rust parity work comes before the Go compiler |
 | 2026-12-23 | Async steps in compiled code are not needed for parity |
+| 2026-12-23 | A key used as two types compiles to `any` in Go (Rust refuses it) |

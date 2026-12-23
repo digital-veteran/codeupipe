@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # codeupipe for Go
 
 codeupipe is a library for writing a program as a pipeline of small steps.
@@ -6,8 +7,8 @@ This is the Go runtime. It has no dependencies.
 It implements the same contract as the Python, TypeScript and Rust packages:
 [conformance/API.md](../../conformance/API.md), and passes all its
 conformance cases (`python conformance/run.py go:run`). Its linter is
-[codeupipe-lint for Go](../codeupipe-lint-go/README.md). There is no
-compiler for Go yet ([docs/go-plan.md](../../docs/go-plan.md)).
+[codeupipe-lint for Go](../codeupipe-lint-go/README.md), and its compiler
+is [codeupipe-compile for Go](../codeupipe-compile-go/README.md).
 
 The version is below 1.0: the package is not stable yet, and a new version
 can change in a way that is not compatible.
