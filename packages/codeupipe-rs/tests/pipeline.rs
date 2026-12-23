@@ -1,5 +1,5 @@
-use std::cell::RefCell;
-use std::rc::Rc;
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+use std::sync::{Arc, Mutex};
 
 use codeupipe::{
     Filter, Hook, Map, NamedPipeline, Payload, Pipeline, Predicate, StepError, Tap, Value,
@@ -54,12 +54,12 @@ impl Predicate for IsOnPredicate {
 }
 
 struct SeeTap {
-    seen: Rc<RefCell<Vec<Option<Value>>>>,
+    seen: Arc<Mutex<Vec<Option<Value>>>>,
 }
 
 impl Tap for SeeTap {
     fn observe(&self, payload: &Payload) -> Result<(), StepError> {
-        self.seen.borrow_mut().push(payload.get("n").cloned());
+        self.seen.lock().unwrap().push(payload.get("n").cloned());
         Ok(())
     }
 }
@@ -91,29 +91,32 @@ impl NamedPipeline for InnerPipeline {
 
 #[derive(Clone, Default)]
 struct RecordHook {
-    events: Rc<RefCell<Vec<String>>>,
+    events: Arc<Mutex<Vec<String>>>,
 }
 
 impl RecordHook {
     fn events(&self) -> Vec<String> {
-        self.events.borrow().clone()
+        self.events.lock().unwrap().clone()
     }
 }
 
 impl Hook for RecordHook {
     fn before(&self, step: Option<&str>, _payload: &Payload) {
         self.events
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .push(format!("before:{}", step.unwrap_or("")));
     }
     fn after(&self, step: Option<&str>, _payload: &Payload) {
         self.events
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .push(format!("after:{}", step.unwrap_or("")));
     }
     fn on_error(&self, step: Option<&str>, _error: &StepError, _payload: &Payload) {
         self.events
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .push(format!("error:{}", step.unwrap_or("")));
     }
 }
@@ -194,12 +197,12 @@ fn a_filter_failure_stops_the_run_and_state_keeps_the_steps_before_it() {
 
 #[test]
 fn a_tap_reads_the_payload_and_counts_as_executed() {
-    let seen = Rc::new(RefCell::new(Vec::new()));
+    let seen = Arc::new(Mutex::new(Vec::new()));
     let mut pipeline = Pipeline::new();
     pipeline.add_filter(AddFilter);
     pipeline.add_tap(SeeTap { seen: seen.clone() });
     pipeline.run(&Payload::new()).unwrap();
-    assert_eq!(*seen.borrow(), [Some(Value::from(1))]);
+    assert_eq!(*seen.lock().unwrap(), [Some(Value::from(1))]);
     assert_eq!(pipeline.state().executed(), ["AddFilter", "SeeTap"]);
 }
 
@@ -242,7 +245,7 @@ fn hooks_see_the_pipeline_and_each_filter_or_valve_in_order() {
     pipeline.add_filter(AddFilter);
     pipeline.add_valve(IsOnPredicate, AddOtherFilter);
     pipeline.add_tap(SeeTap {
-        seen: Rc::default(),
+        seen: Arc::default(),
     });
     pipeline.use_hook(hook.clone());
     pipeline.run(&Payload::new()).unwrap();
@@ -284,11 +287,11 @@ fn on_a_filter_failure_a_hook_gets_the_step_then_the_pipeline_and_no_after() {
 fn a_hook_gets_the_error_itself() {
     #[derive(Clone, Default)]
     struct KeepErrorHook {
-        seen: Rc<RefCell<Vec<usize>>>,
+        seen: Arc<Mutex<Vec<usize>>>,
     }
     impl Hook for KeepErrorHook {
         fn on_error(&self, _step: Option<&str>, error: &StepError, _payload: &Payload) {
-            self.seen.borrow_mut().push(address(error));
+            self.seen.lock().unwrap().push(address(error));
         }
     }
     fn address(error: &StepError) -> usize {
@@ -301,18 +304,21 @@ fn a_hook_gets_the_error_itself() {
     pipeline.use_hook(hook.clone());
     let error = pipeline.run(&Payload::new()).unwrap_err();
     // Both calls get the error that run returns: the same value, not a copy.
-    assert_eq!(*hook.seen.borrow(), [address(&error), address(&error)]);
+    assert_eq!(
+        *hook.seen.lock().unwrap(),
+        [address(&error), address(&error)]
+    );
 }
 
 #[test]
 fn on_error_gets_the_payload_as_the_failing_step_left_it() {
     #[derive(Clone, Default)]
     struct KeepPayloadHook {
-        seen: Rc<RefCell<Vec<Map>>>,
+        seen: Arc<Mutex<Vec<Map>>>,
     }
     impl Hook for KeepPayloadHook {
         fn on_error(&self, _step: Option<&str>, _error: &StepError, payload: &Payload) {
-            self.seen.borrow_mut().push(payload.to_dict());
+            self.seen.lock().unwrap().push(payload.to_dict());
         }
     }
 
@@ -323,7 +329,7 @@ fn on_error_gets_the_payload_as_the_failing_step_left_it() {
     pipeline.use_hook(hook.clone());
     assert!(pipeline.run(&Payload::new()).is_err());
     let expected = Map::from([("n", Value::from(1)), ("half", Value::from(true))]);
-    assert_eq!(*hook.seen.borrow(), [expected.clone(), expected]);
+    assert_eq!(*hook.seen.lock().unwrap(), [expected.clone(), expected]);
 }
 
 #[test]
@@ -340,7 +346,7 @@ fn observe_turns_timing_on_and_lineage_when_asked() {
     let mut pipeline = Pipeline::new();
     pipeline.add_filter(AddFilter);
     pipeline.add_tap(SeeTap {
-        seen: Rc::default(),
+        seen: Arc::default(),
     });
     pipeline.add_valve(IsOnPredicate, AddOtherFilter);
     pipeline.observe(true, true);

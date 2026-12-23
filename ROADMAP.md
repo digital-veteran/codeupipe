@@ -8,6 +8,10 @@ Last updated: 2026-12-23. This file lives on `dev`.
 2. Contracts in the spirit of Anthropic's Rattle.
 3. Stretch: C++ support, and a UI for new users.
 
+**Contract first:** `conformance/API.md` is the reference, not any one
+language. A language differs from it only when it must, and the difference is
+documented there.
+
 **Parity:** each language we use has the same runtime behavior,
 `codeupipe add`, a linter, and a compiler, each checked by shared tests.
 
@@ -27,13 +31,16 @@ Last updated: 2026-12-23. This file lives on `dev`.
 
 - [x] CI runs on `dev` and passes
 - [x] Change notices on modified files (Apache 2.0, section 4b)
-- [x] `PipelineBuilder` in the Rust README
+- [x] `PipelineBuilder` in the Rust README (the builder was removed later)
 - [x] Fix stale docs: `conformance/API.md` says Go has no linter; the Rust
       README says no compiler is planned
 - [x] Confirm the definition of parity above
 
 ## Phase 1: parity
 
+- [x] Rust: one `Pipeline` with `run` and `run_async`, as in the contract
+- [ ] Conformance case: `run` refuses an async step (Python and Rust have
+      their own tests; no shared case)
 - [ ] Go compiler, with a conformance target (largest item)
 - [ ] Rust compiler: conformance target (do this first, to measure the rest)
 - [ ] Rust compiler: more data types (integers, lists, nested objects)
@@ -65,7 +72,9 @@ first step in that direction.
 | Date | Decision |
 |---|---|
 | 2026-12-23 | Work stays in the fork; no pull requests to upstream for now |
-| 2026-12-23 | Async in Rust is a separate type, `AsyncPipeline` |
+| 2026-12-23 | ~~Async in Rust is a separate type, `AsyncPipeline`~~ (replaced) |
+| 2026-12-23 | The contract is the reference, not any one language |
+| 2026-12-23 | Rust has one `Pipeline` with `run` and `run_async`; `AsyncPipeline` and `PipelineBuilder` are removed |
 | 2026-12-23 | Parity comes before contracts |
 | 2026-12-23 | Parity includes a compiler for every language we use |
 | 2026-12-23 | The Go compiler is next |

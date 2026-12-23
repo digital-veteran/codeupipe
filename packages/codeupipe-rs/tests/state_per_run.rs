@@ -1,9 +1,9 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // A State belongs to one run, not to the Pipeline (conformance/API.md,
 // "State"): the caller can give the State, each run writes into its own, a
 // step can run its own pipeline again while it runs, and state() is the
 // State of the run that started last.
-use std::cell::RefCell;
-use std::rc::{Rc, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
 use codeupipe::{Filter, Map, Payload, Pipeline, Predicate, State, StepError, Tap, Value};
 
@@ -45,8 +45,8 @@ impl Tap for FailTap {
 /// State of its own. The pipeline is given to it after it is made.
 #[derive(Clone, Default)]
 struct RunAgainFilter {
-    pipeline: Rc<RefCell<Weak<Pipeline>>>,
-    inner_states: Rc<RefCell<Vec<State>>>,
+    pipeline: Arc<Mutex<Weak<Pipeline>>>,
+    inner_states: Arc<Mutex<Vec<State>>>,
 }
 
 impl Filter for RunAgainFilter {
@@ -56,25 +56,26 @@ impl Filter for RunAgainFilter {
         }
         let pipeline = self
             .pipeline
-            .borrow()
+            .lock()
+            .unwrap()
             .upgrade()
             .expect("the pipeline is there");
         let mut state = State::new();
         pipeline.run_with_state(&Payload::from_map(Map::from([("inner", true)])), &mut state)?;
-        self.inner_states.borrow_mut().push(state);
+        self.inner_states.lock().unwrap().push(state);
         Ok(())
     }
 }
 
 /// first, again (a run inside the run), gate (only for the inner run).
-fn pipeline_that_runs_again() -> (Rc<Pipeline>, RunAgainFilter) {
+fn pipeline_that_runs_again() -> (Arc<Pipeline>, RunAgainFilter) {
     let again = RunAgainFilter::default();
     let mut pipeline = Pipeline::new();
     pipeline.add_filter(SetFilter);
     pipeline.add_filter(again.clone());
     pipeline.add_valve(IsInnerPredicate, MarkFilter);
-    let pipeline = Rc::new(pipeline);
-    *again.pipeline.borrow_mut() = Rc::downgrade(&pipeline);
+    let pipeline = Arc::new(pipeline);
+    *again.pipeline.lock().unwrap() = Arc::downgrade(&pipeline);
     (pipeline, again)
 }
 
@@ -106,7 +107,7 @@ fn a_run_that_starts_inside_another_run_has_its_own_state() {
         .unwrap();
     assert_eq!(outer.executed(), ["SetFilter", "RunAgainFilter"]);
     assert_eq!(outer.skipped(), ["MarkFilter"]);
-    let inner = again.inner_states.borrow();
+    let inner = again.inner_states.lock().unwrap();
     assert_eq!(inner.len(), 1);
     assert_eq!(
         inner[0].executed(),

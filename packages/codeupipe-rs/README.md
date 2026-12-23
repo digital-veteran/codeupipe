@@ -17,7 +17,7 @@ The crate is not on crates.io yet. Use it from this repository:
 
 ```toml
 [dependencies]
-codeupipe = { git = "https://github.com/orchestrate-solutions/codeupipe", branch = "main" }
+codeupipe = { git = "https://github.com/digital-veteran/codeupipe", branch = "dev" }
 ```
 
 ## The eight primitives
@@ -175,26 +175,25 @@ impl AsyncFilter for FetchPriceFilter {
 }
 ```
 
-`PipelineBuilder` chooses the pipeline type from the steps. With sync steps
-only, `build()` gives a `Pipeline`. After `async_filter` or `async_tap`, it
-gives an `AsyncPipeline`. `DiscountFilter` here is a sync Filter:
+It goes into the same `Pipeline`, with the same methods as a sync step. Run
+it with `run_async`. `DiscountFilter` here is a sync Filter:
 
 ```rust
-use codeupipe::{AsyncPipeline, PipelineBuilder};
+use codeupipe::{Payload, Pipeline};
 
-let pipeline: AsyncPipeline = PipelineBuilder::new()
-    .async_filter(FetchPriceFilter)
-    .filter(DiscountFilter::new(0.1))
-    .build();
+let mut pipeline = Pipeline::new();
+pipeline.add_filter(FetchPriceFilter);
+pipeline.add_filter(DiscountFilter::new(0.1));
 
 let result = pipeline.run_async(&Payload::new()).await?;
 ```
 
-- The crate brings no async runtime. Your executor drives `run_async`.
-- A step added to the builder must be `Send` and `Sync`.
-- The builder has no method for Hooks or nested pipelines. Call `use_hook` and
-  `add_pipeline` on the pipeline that `build()` gives (declare it `mut`).
-- Hooks are sync, also on an `AsyncPipeline`.
+- `run` is for sync steps. With an async step, also in a nested pipeline, it
+  runs nothing and fails with `AsyncStepInSyncRun`.
+- `run_async` runs sync and async steps. The crate brings no async runtime:
+  your executor drives it.
+- With the caller's State it is `run_async_with_state(&input, &mut state)`.
+- Hooks are sync.
 
 ## Names
 
@@ -202,7 +201,8 @@ The names are the names of the contract.
 
 | Contract | Rust |
 |---|---|
-| `add_filter`, `add_valve`, `add_tap`, `add_pipeline`, `use_hook` | the same |
+| `add_filter`, `add_valve`, `add_tap`, `add_pipeline`, `use_hook` | the same, for sync and async steps |
+| `run_async(p)`, `run_async(p, state)` | `run_async(&p)`, `run_async_with_state(&p, &mut state)` |
 | `run(p)`, `run(p, state)`, `state`, `labels` | `run(&p)`, `run_with_state(&p, &mut state)`, `state()`, `labels()` |
 | `observe(timing, lineage)` | `observe(timing, lineage)`, two `bool`s |
 | `get`, `has`, `insert`, `remove`, `merge`, `copy`, `to_dict`, `with_trace` | the same |
@@ -225,14 +225,17 @@ nothing unless you implement them.
 - **`get` gives `Option<&Value>`.** Absent is `None`. A default is
   `.unwrap_or(...)`. `Value` is JSON-shaped, with one number type: `1` and
   `1.0` are the same value.
-- **`run` is sync. Async steps go in `AsyncPipeline`**, a separate,
-  thread-safe type ([Async steps](#async-steps)). A sync `Pipeline` cannot
-  hold an async step.
+- **An async step implements its own trait** (`AsyncFilter`, `AsyncTap`), as
+  Rust has no way to tell from `call` alone. A type implements one of the two,
+  not both.
+- **Steps and Hooks are `Send` and `Sync`**, so that one pipeline can serve
+  many threads. Use `Arc` and `Mutex` to share a value, not `Rc` and
+  `RefCell`. `run_async` also needs the payload type to be `Send` and `Sync`.
 - **A step can run its own pipeline again.** `Pipeline::run` takes `&self`,
-  so a step can hold the pipeline that it is in (an `Rc`), and each run writes
+  so a step can hold the pipeline that it is in (an `Arc`), and each run writes
   into a State of its own. Rust has no optional argument, so the run with the
   caller's State is `run_with_state(&input, &mut state)`.
-- **`state()` gives an `Rc<State>`**: the State of the run that started last,
+- **`state()` gives an `Arc<State>`**: the State of the run that started last,
   as a snapshot that a later run does not change. Keep it in a variable to
   borrow from it (`let state = pipeline.state();`). Its errors are
   `Arc<dyn Error>` (`SharedError`), so that a State can be cloned.
