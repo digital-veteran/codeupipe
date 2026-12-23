@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 use codeupipe::{Filter, StepError};
 use syn::spanned::Spanned;
 use syn::{Expr, Fields, ImplItem, Item, ItemImpl, Lit, Member, Stmt, Type, UnOp};

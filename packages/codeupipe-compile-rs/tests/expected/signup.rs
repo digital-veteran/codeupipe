@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 //! Written by codeupipe-compile from SignupPipeline. Do not edit it: compile again.
 //!
 //! Plain Rust, with no codeupipe: a struct with one field for each key that

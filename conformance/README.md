@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # Conformance suite
 
 The rules are in **[API.md](API.md)**, the CUP API contract. This suite

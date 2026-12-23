@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // The compiler writes the modules of tests/expected/ from the pipelines of
 // tests/fixtures/, and refuses each shape that it cannot keep the same, with
 // the place. UPDATE_EXPECTED=1 writes the expected files again; review them.
@@ -11,7 +12,13 @@ fn expect_module(fixture: &str, pipeline: &str, expected: &str) {
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     let path = format!("tests/expected/{expected}");
     if std::env::var("UPDATE_EXPECTED").is_ok() {
-        fs::write(&path, &written).unwrap();
+        let old = fs::read_to_string(&path).unwrap_or_default();
+        let notice: String = old
+            .lines()
+            .take_while(|line| line.starts_with("// Modified by"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        fs::write(&path, notice + &written).unwrap();
     }
     // The code is compared, not its layout: cargo fmt can format the expected file in its own way.
     let same_layout = |text: &str| prettyplease::unparse(&syn::parse_file(text).unwrap());

@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # codeupipe for Rust
 
 codeupipe is a library for writing a program as a pipeline of small steps.
@@ -6,8 +7,8 @@ This is the Rust runtime. It has no dependencies.
 It implements the same contract as the Python and TypeScript packages:
 [conformance/API.md](../../conformance/API.md), and passes all its
 conformance cases (`python conformance/run.py rust:run`). The linter for
-Rust is [packages/codeupipe-lint-rs/](../codeupipe-lint-rs/); a compiler is
-not planned yet ([docs/rust-plan.md](../../docs/rust-plan.md)).
+Rust is [packages/codeupipe-lint-rs/](../codeupipe-lint-rs/), and the
+compiler is [packages/codeupipe-compile-rs/](../codeupipe-compile-rs/).
 
 The version is below 1.0: the package is not stable yet, and a new version
 can change in a way that is not compatible.
@@ -153,6 +154,48 @@ A typed pipeline has no map to look keys up in, so it is faster: on the
 pricing pipeline 0.024 µs a run against 0.18 µs with a Payload, and for 50
 writes 0.46 µs against 4.3 µs (Apple Silicon, release build).
 
+## Async steps
+
+A step that waits, such as one that calls a service, implements `AsyncFilter`
+or `AsyncTap`, and returns a boxed future:
+
+```rust
+use codeupipe::{AsyncFilter, Payload, StepFuture};
+
+pub struct FetchPriceFilter;
+
+impl AsyncFilter for FetchPriceFilter {
+    fn call<'a>(&'a self, payload: &'a mut Payload) -> StepFuture<'a> {
+        Box::pin(async move {
+            // Await your own I/O here.
+            payload.insert("price", 100.0);
+            Ok(())
+        })
+    }
+}
+```
+
+`PipelineBuilder` chooses the pipeline type from the steps. With sync steps
+only, `build()` gives a `Pipeline`. After `async_filter` or `async_tap`, it
+gives an `AsyncPipeline`. `DiscountFilter` here is a sync Filter:
+
+```rust
+use codeupipe::{AsyncPipeline, PipelineBuilder};
+
+let pipeline: AsyncPipeline = PipelineBuilder::new()
+    .async_filter(FetchPriceFilter)
+    .filter(DiscountFilter::new(0.1))
+    .build();
+
+let result = pipeline.run_async(&Payload::new()).await?;
+```
+
+- The crate brings no async runtime. Your executor drives `run_async`.
+- A step added to the builder must be `Send` and `Sync`.
+- The builder has no method for Hooks or nested pipelines. Call `use_hook` and
+  `add_pipeline` on the pipeline that `build()` gives (declare it `mut`).
+- Hooks are sync, also on an `AsyncPipeline`.
+
 ## Names
 
 The names are the names of the contract.
@@ -182,10 +225,13 @@ nothing unless you implement them.
 - **`get` gives `Option<&Value>`.** Absent is `None`. A default is
   `.unwrap_or(...)`. `Value` is JSON-shaped, with one number type: `1` and
   `1.0` are the same value.
-- **`run` is sync. Async steps go in `AsyncPipeline`**, a separate, thread-safe type with `run_async`, which takes sync steps too and brings no runtime. So a sync `Pipeline` cannot hold an async step. In `Pipeline`, `run` It takes `&self`, so a
-  step can hold the pipeline that it is in (an `Rc`) and run it again; each
-  run writes into a State of its own. Rust has no optional argument, so the
-  run with the caller's State is `run_with_state(&input, &mut state)`.
+- **`run` is sync. Async steps go in `AsyncPipeline`**, a separate,
+  thread-safe type ([Async steps](#async-steps)). A sync `Pipeline` cannot
+  hold an async step.
+- **A step can run its own pipeline again.** `Pipeline::run` takes `&self`,
+  so a step can hold the pipeline that it is in (an `Rc`), and each run writes
+  into a State of its own. Rust has no optional argument, so the run with the
+  caller's State is `run_with_state(&input, &mut state)`.
 - **`state()` gives an `Rc<State>`**: the State of the run that started last,
   as a snapshot that a later run does not change. Keep it in a variable to
   borrow from it (`let state = pipeline.state();`). Its errors are

@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 use std::sync::{Arc, Mutex};
 
 use codeupipe::{Hook, Payload, StepError};

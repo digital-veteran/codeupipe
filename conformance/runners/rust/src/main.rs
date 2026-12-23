@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 //! Rust conformance runner: runs the cases and reports what happened.
 //!
 //!     runner <target> < cases.json > results.json
