@@ -83,12 +83,16 @@
 //! }
 //! ```
 
+mod async_filter;
+mod async_pipeline;
+mod async_tap;
 mod filter;
 mod hook;
 mod map;
 mod named_pipeline;
 mod payload;
 mod pipeline;
+mod pipeline_builder;
 mod pipeline_data;
 mod predicate;
 mod state;
@@ -98,12 +102,16 @@ mod tap;
 mod value;
 mod valve;
 
+pub use async_filter::{AsyncFilter, StepFuture};
+pub use async_pipeline::AsyncPipeline;
+pub use async_tap::AsyncTap;
 pub use filter::Filter;
 pub use hook::Hook;
 pub use map::Map;
 pub use named_pipeline::NamedPipeline;
 pub use payload::Payload;
 pub use pipeline::Pipeline;
+pub use pipeline_builder::{AsyncPipelineBuilder, PipelineBuilder};
 pub use pipeline_data::PipelineData;
 pub use predicate::Predicate;
 pub use state::{SharedError, State};
