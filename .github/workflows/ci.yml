@@ -100,7 +100,7 @@ jobs:
         # conformance/run.py is a codeupipe pipeline (conformance/judging/).
         run: python -m pip install -e packages/codeupipe
       - name: Conformance
-        run: python conformance/run.py rust:run
+        run: python conformance/run.py rust:run rust:run_async
       - name: The oldest Rust that the crate supports (rust-version)
         run: |
           rustup toolchain install 1.75 --profile minimal
