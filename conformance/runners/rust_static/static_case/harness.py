@@ -43,6 +43,23 @@ pub mod sink {
     pub fn as_str(value: Option<&str>) {
         push(value.map_or("null".into(), text));
     }
+    thread_local!(static AGAIN: std::cell::Cell<Option<fn()>> = std::cell::Cell::new(None));
+    thread_local!(static INNER: RefCell<Vec<String>> = RefCell::new(Vec::new()));
+    pub fn set_run_again(run: Option<fn()>) {
+        AGAIN.with(|again| again.set(run));
+    }
+    /// Runs the pipeline of the case again, once: the inner run does not run it a third time.
+    pub fn run_again() {
+        if let Some(run) = AGAIN.with(|again| again.take()) {
+            run();
+        }
+    }
+    pub fn inner(state: String) {
+        INNER.with(|inner| inner.borrow_mut().push(state));
+    }
+    pub fn take_inner() -> Vec<String> {
+        INNER.with(|inner| std::mem::take(&mut *inner.borrow_mut()))
+    }
     pub fn take() -> Vec<String> {
         TAPS.with(|taps| std::mem::take(&mut *taps.borrow_mut()))
     }
@@ -70,12 +87,26 @@ impl<D> c{index}::Observer<D> for Log {{
         self.0.push(format!("error:{{}}", step.unwrap_or("")));
     }}
 }}
+fn again_{index}() {{
+    {uses}
+    let input = c{index}::{data} {{ {again} ..Default::default() }};
+    let mut state = c{index}::RunState::default();
+    let _ = c{index}::run_observed(&input, &mut state);
+    sink::inner(format!(
+        "{{{{\"executed\":{{}},\"skipped\":{{}},\"errors\":{{}}}}}}",
+        texts(state.executed.iter()),
+        texts(state.skipped.iter()),
+        texts(state.errors.iter().map(|(step, _)| step)),
+    ));
+}}
 fn case_{index}() {{
     {uses}
     let input = c{index}::{data} {{ {values} ..Default::default() }};
     let before = input.clone();
     let mut seen = (c{index}::RunState::default(), Log(Vec::new()));
+    sink::set_run_again(Some(again_{index}));
     let ran = c{index}::run_observed(&input, &mut seen);
+    sink::set_run_again(None);
     let mut fields: Vec<String> = Vec::new();
     let error = match &ran {{
         Ok(out) => {{
@@ -85,7 +116,7 @@ fn case_{index}() {{
         Err(error) => sink::text(&error.to_string()),
     }};
     println!(
-        "{{{{\"index\":{index},\"error\":{{}},\"fields\":{{{{{{}}}}}},\"executed\":{{}},\"skipped\":{{}},\"errors\":{{}},\"hooks\":{{}},\"taps\":{{}},\"same\":{{}}}}}}",
+        "{{{{\"index\":{index},\"error\":{{}},\"fields\":{{{{{{}}}}}},\"executed\":{{}},\"skipped\":{{}},\"errors\":{{}},\"hooks\":{{}},\"taps\":{{}},\"same\":{{}},\"inner\":{{}}}}}}",
         error,
         fields.join(","),
         texts(seen.0.executed.iter()),
@@ -94,6 +125,7 @@ fn case_{index}() {{
         texts(seen.1 .0.iter()),
         list(&sink::take()),
         input == before,
+        list(&sink::take_inner()),
     );
 }}
 '''
@@ -133,24 +165,33 @@ class Harness:
         values, outputs = [], []
         for key, field, kind in fields:
             if key in case["input"]:
-                value = case["input"][key]
-                if kind == "Value":
-                    made = self.literal.any(value)
-                elif {"bool": "bool", "number": "f64", "text": "String"}.get(self.literal.kind(value)) == kind:
-                    made = self.literal.of(value) + (".to_string()" if kind == "String" else "")
-                else:
-                    raise Unsupported(f"the compiler types the key {key!r} as {kind}, and the input gives another type")
-                values.append(f"{field}: Some({made}),")
+                values.append(self.field(key, field, kind, case["input"][key]))
             name = self.literal.text(key)
             outputs.append(f"if let Some(v) = &out.{field} {{\n                fields.push(format!(\"{{}}:{{}}\", "
                            f"sink::text({name}), {_SHOW[kind]}));\n            }}")
+        inner = self.inner_input(case["steps"])
+        again = [self.field(key, field, kind, inner[key]) for key, field, kind in fields if key in inner]
         has_value = "pub enum Value {" in module
-        code = _CASE.format(index=index, data=data, values=" ".join(values),
+        code = _CASE.format(index=index, data=data, values=" ".join(values), again=" ".join(again),
                             uses=f"use c{index}::{{Map, Value}};" if has_value else "",
                             outputs="\n            ".join(outputs))
         if has_value:
             code += _SHOW_VALUE.format(index=index)
         return code, [key for key, _field, _kind in fields]
+
+    def field(self, key, field, kind, value) -> str:
+        """One field of the input struct."""
+        if kind == "Value":
+            made = self.literal.any(value)
+        elif {"bool": "bool", "number": "f64", "text": "String"}.get(self.literal.kind(value)) == kind:
+            made = self.literal.of(value) + (".to_string()" if kind == "String" else "")
+        else:
+            raise Unsupported(f"the compiler types the key {key!r} as {kind}, and the input gives another type")
+        return f"{field}: Some({made}),"
+
+    def inner_input(self, steps) -> dict:
+        """The input of the run that a run_again step starts."""
+        return next((step["input"] for step in steps if step.get("op") == "run_again"), {})
 
     def program(self, codes) -> str:
         calls = "".join(f"    case_{index}();\n" for index in codes)

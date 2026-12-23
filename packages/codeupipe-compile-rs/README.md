@@ -85,6 +85,8 @@ made once, by a function of its own, and not at each run. See
 | Tap (`observe`) | `let _ = tap(&payload);`: a failure does not stop the run |
 | A step made as `T`, `T { field: literal }` or `T::new(literal, ...)` | Each field of the step is a constant, from the literal; a `String` field is made once. `new` may keep a parameter as it is, or with `.to_string()`, `.into()`, `.to_owned()` or `String::from(..)` |
 | `payload.get(K).and_then(Value::as_f64)` (or `as_bool`, `as_str`, or a closure `\|v\| v.as_f64()`) | `payload.k` (`payload.k.as_deref()` for text) |
+| `payload.get(K).cloned()`, or `.and_then(Value::as_list)` / `as_map` | The field as a `Value` |
+| `use_hook(H)` on the outer pipeline | `pub const SOURCE_HOOKS`, and `run_observed` only: there is no `run`, so a Hook is not lost unseen |
 | `payload.has(K)` | `payload.k.is_some()` |
 | `payload.insert(K, v)` | `payload.k = Some(v.into())` |
 | `payload.remove(K)` | `payload.k = None` |
@@ -95,28 +97,30 @@ A key `K` is text in the code: a literal, or a setting that the pipeline
 gives as text. Its field has the name of the key; a character that a Rust
 name cannot have becomes `_`.
 
-**The type of a key** comes from the reads and the writes that show one:
-`as_f64` or a number is `f64`, `as_bool` or `true`/`false` is `bool`,
-`as_str`, text, `format!`, `String::from` or `.to_string()` is `String`. A
-key that the steps only test (`has`) or remove is text. Each field is an
+**The type of a key.** A key is a number (`f64`), true or false (`bool`) or text (`String`) when the
+code shows that type: a read with `as_f64`, `as_bool` or `as_str`, or a write of
+a literal, a `format!`, a comparison or `has(..)`. Each other key is a `Value`,
+which the module defines itself: a list, a nested object, null, or a key that
+the code reads with `.cloned()`, only tests with `has`, or writes from a value
+whose type the code does not show. An integer is a number, as in the Payload.
+A `Value` key borrows the caller's value until a step writes it, as text does. Each field is an
 `Option`, because a Payload can lack a key.
 
 ## What is refused
 
 | Shape | What to do |
 |---|---|
-| A Hook added in `add_steps`, or `observe(...)` | Give an `Observer` to `run_observed`; for timing and lineage, run the pipeline itself |
+| `observe(...)` | For timing and lineage, run the pipeline itself |
+| A Hook on a nested pipeline | Add it to the outer pipeline: the inner steps are compiled in place |
 | A nested pipeline made in another way than `Pipeline::named(T)`, or nested in itself | Make it as `Pipeline::named(T)` |
 | A pipeline of a type of your own (`NamedPipeline<Order>`) | It is plain data already |
 | A setting that is not a literal, or that the constructor computes | Give each setting as a literal, and compute in the method of the step |
 | A key that is not text in the code | Write the key, or give it as a setting |
 | A key with two types | Give each key one type |
-| A key whose type no use shows (only written with an expression) | Read it once with `.and_then(Value::as_...)`, or write a literal |
-| `payload.get(K)` with no `.and_then(Value::as_...)` | Read the key with its type |
+| `payload.get(K)` with neither `.and_then(Value::as_...)` nor `.cloned()` | Read the key with its type, or clone it |
 | Another method of the Payload (`to_dict`, `copy`, `merge`...), or the Payload given to other code | Use the Payload only through get, has, insert and remove |
 | A chain of writes (`payload.insert(..).insert(..)`) | Write one key in each statement |
 | `self.method()`, or `self` used in another way | Put the code of the step in its method |
-| A `Value` used in another way | Read the key with its type |
 | A step with no source in the paths | Give the file of each step |
 
 The tests for each refusal are in [tests/compile.rs](tests/compile.rs). The
@@ -130,7 +134,14 @@ runtime's own pricing example is refused, because its Tap prints
 ## What the compiled code does not have
 
 - **Timings and lineage.**
-- **Your `Hook` types.** A pipeline with a Hook is refused. `run_observed(input, &mut observer)` takes an `Observer`, which reads the compiled struct. `RunState` is the Observer that records `executed`, `skipped` and Tap errors. `run` watches nothing and costs nothing extra.
+- **Your `Hook` types.** A Hook reads a Payload, which compiled code does not
+  have, so write what it does as an `Observer`, which reads the compiled
+  struct: `run_observed(input, &mut observer)`. A pipeline with Hooks has no
+  `run`; `run_observed(input, &mut ())` runs it with none, on purpose.
+- **A State object on the pipeline.** `RunState` is the Observer that records
+  `executed`, `skipped` and Tap errors, with a `trace_id` of the caller's. Each
+  run empties it first, and two Observers are one as `(a, b)`. `run` watches
+  nothing and costs nothing extra.
 - **A Payload.** The caller gives and gets the struct.
 
 ## How fast
@@ -168,16 +179,6 @@ steps. Before the compiled code borrowed the caller's text, signup ran in
 `python conformance/run.py rust:static` compiles each shared case and judges
 the plain code (build the compiler first: `cargo build --release`). The
 cases that show ➖ are what the compiler cannot express yet.
-
-## Types of keys
-
-A key is a number (`f64`), true or false (`bool`) or text (`String`) when the
-code shows that type: a read with `as_f64`, `as_bool` or `as_str`, or a write of
-a literal, a `format!`, a comparison or `has(..)`. Each other key is a `Value`,
-which the module defines itself: a list, a nested object, null, or a key that
-the code reads with `.cloned()`, only tests with `has`, or writes from a value
-whose type the code does not show. An integer is a number, as in the Payload.
-A `Value` key borrows the caller's value until a step writes it, as text does.
 
 ## Not yet
 

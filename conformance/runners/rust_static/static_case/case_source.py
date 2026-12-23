@@ -24,6 +24,8 @@ class CaseSource:
         self.items = []
 
     def write(self) -> str:
+        if "pipeline_state" in self.case.get("expect", {}) and not self.case.get("given_state"):
+            raise Unsupported("compiled code has no Pipeline object to ask for the State of its last run")
         self.learn_types(self.case["steps"])
         for key, value in self.case["input"].items():
             self.learn(key, self.literal.kind(value))
@@ -89,6 +91,8 @@ class CaseSource:
                     f".map(<[Value]>::to_vec).unwrap_or_default();\n"
                     f"        list.push({self.literal.any(spec['value'])});\n"
                     f"        payload.insert({text(spec['key'])}, Value::List(list));")
+        elif op == "run_again":
+            body = "crate::sink::run_again();"
         elif op == "remove":
             body = f"payload.remove({text(spec['key'])});"
         elif op == "has":
@@ -161,6 +165,9 @@ class CaseSource:
                 calls.append(f"pipeline.add_pipeline(Pipeline::named({inner}));")
             else:
                 raise Unsupported(f"unknown step kind {kind!r}")
+        if type_name == "CasePipeline" and self.case.get("hooks"):
+            # The compiler reads the name only; the harness gives the Observer.
+            calls.insert(0, "pipeline.use_hook(CaseHook);")
         body = "\n        ".join(calls)
         self.items.append(f"pub struct {type_name};\nimpl NamedPipeline for {type_name} {{\n    fn add_steps(&self, "
                           f"pipeline: &mut Pipeline) {{\n        {body}\n    }}\n}}\n")

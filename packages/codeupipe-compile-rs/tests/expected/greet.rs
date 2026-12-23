@@ -199,16 +199,25 @@ pub trait Observer<D> {
 impl<D> Observer<D> for () {
     const READS_DATA: bool = false;
 }
-/// What happened in one run.
+/// What happened in one run. It is emptied when a run starts.
 #[allow(dead_code)]
 #[derive(Debug, Default)]
 pub struct RunState {
     pub executed: Vec<&'static str>,
     pub skipped: Vec<&'static str>,
     pub errors: Vec<(&'static str, StepError)>,
+    /// The caller's name for the run. A run does not change it.
+    pub trace_id: Option<String>,
 }
 impl<D> Observer<D> for RunState {
     const READS_DATA: bool = false;
+    fn before(&mut self, step: Option<&'static str>, _data: &D) {
+        if step.is_none() {
+            self.executed.clear();
+            self.skipped.clear();
+            self.errors.clear();
+        }
+    }
     fn executed(&mut self, step: &'static str) {
         self.executed.push(step);
     }
