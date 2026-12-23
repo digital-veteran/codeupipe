@@ -1,3 +1,5 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 // The command: its exit codes, arguments, config file, and --exclude. The
 // tests run the built command, as a user does.
 package main
@@ -9,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -35,6 +38,7 @@ CUP-I006  primitive-file-name
 CUP-I007  primitive-role-suffix
 CUP-I008  logic-outside-primitive
 CUP-I009  marker-allows-nothing
+CUP-I010  contract-not-checked
 `
 
 // TestMain builds the command once, and runs the tests.
@@ -45,6 +49,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	binary = filepath.Join(dir, "codeupipe-lint")
+	if runtime.GOOS == "windows" {
+		binary += ".exe" // Windows runs no file without it
+	}
 	build := exec.Command("go", "build", "-o", binary, ".")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
