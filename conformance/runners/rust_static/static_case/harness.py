@@ -1,0 +1,127 @@
+# Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
+"""Harness: the Rust program that runs the compiled modules and prints what happened, one JSON line for each case."""
+
+import re
+
+from .rust_literal import RustLiteral
+from .unsupported import Unsupported
+
+_PRELUDE = r'''#![allow(warnings)]
+pub mod sink {
+    use std::cell::RefCell;
+    thread_local!(static TAPS: RefCell<Vec<String>> = RefCell::new(Vec::new()));
+    fn push(value: String) {
+        TAPS.with(|taps| taps.borrow_mut().push(value));
+    }
+    pub fn text(value: &str) -> String {
+        let mut out = String::from("\"");
+        for c in value.chars() {
+            match c {
+                '"' | '\\' => {
+                    out.push('\\');
+                    out.push(c);
+                }
+                c if (c as u32) < 32 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    }
+    pub fn nothing() {
+        push("null".into());
+    }
+    pub fn as_f64(value: Option<f64>) {
+        push(value.map_or("null".into(), |v| v.to_string()));
+    }
+    pub fn as_bool(value: Option<bool>) {
+        push(value.map_or("null".into(), |v| v.to_string()));
+    }
+    pub fn as_str(value: Option<&str>) {
+        push(value.map_or("null".into(), text));
+    }
+    pub fn take() -> Vec<String> {
+        TAPS.with(|taps| std::mem::take(&mut *taps.borrow_mut()))
+    }
+}
+fn list(items: &[String]) -> String {
+    format!("[{}]", items.join(","))
+}
+fn texts<S: AsRef<str>>(items: impl Iterator<Item = S>) -> String {
+    list(&items.map(|item| sink::text(item.as_ref())).collect::<Vec<_>>())
+}
+struct Log(Vec<String>);
+'''
+
+_CASE = r'''
+#[path = "case_{index}_compiled.rs"]
+mod c{index};
+impl<D> c{index}::Observer<D> for Log {{
+    fn before(&mut self, step: Option<&'static str>, _: &D) {{
+        self.0.push(format!("before:{{}}", step.unwrap_or("")));
+    }}
+    fn after(&mut self, step: Option<&'static str>, _: &D) {{
+        self.0.push(format!("after:{{}}", step.unwrap_or("")));
+    }}
+    fn on_error(&mut self, step: Option<&'static str>, _: &c{index}::StepError, _: &D) {{
+        self.0.push(format!("error:{{}}", step.unwrap_or("")));
+    }}
+}}
+fn case_{index}() {{
+    let input = c{index}::{data} {{ {values} ..Default::default() }};
+    let before = input.clone();
+    let mut seen = (c{index}::RunState::default(), Log(Vec::new()));
+    let ran = c{index}::run_observed(&input, &mut seen);
+    let mut fields: Vec<String> = Vec::new();
+    let error = match &ran {{
+        Ok(out) => {{
+            {outputs}
+            "null".to_string()
+        }}
+        Err(error) => sink::text(&error.to_string()),
+    }};
+    println!(
+        "{{{{\"index\":{index},\"error\":{{}},\"fields\":{{{{{{}}}}}},\"executed\":{{}},\"skipped\":{{}},\"errors\":{{}},\"hooks\":{{}},\"taps\":{{}},\"same\":{{}}}}}}",
+        error,
+        fields.join(","),
+        texts(seen.0.executed.iter()),
+        texts(seen.0.skipped.iter()),
+        texts(seen.0.errors.iter().map(|(step, _)| step)),
+        texts(seen.1 .0.iter()),
+        list(&sink::take()),
+        input == before,
+    );
+}}
+'''
+
+_SHOW = {"f64": "v.to_string()", "bool": "v.to_string()", "String": "sink::text(v)"}
+
+
+# cup: allow-plain text of the Rust program; BuildAndRunFilter is the step that uses it
+class Harness:
+    def __init__(self):
+        self.literal = RustLiteral()
+
+    def case(self, index, case, module) -> tuple:
+        """The code that runs one module, and the keys that its struct has."""
+        data = re.search(r"pub struct (\w+Data) \{", module).group(1)
+        body = module.split(f"pub struct {data} {{", 1)[1].split("\n}", 1)[0]
+        fields = re.findall(r'/// The key "(.*?)"\.\s+pub (\w+): Option<(\w+)>,', body)
+        values, outputs = [], []
+        for key, field, kind in fields:
+            if key in case["input"]:
+                value = case["input"][key]
+                if {"bool": "bool", "number": "f64", "text": "String"}[self.literal.kind(value)] != kind:
+                    raise Unsupported(f"the compiler types the key {key!r} as {kind}, and the input gives another type")
+                made = self.literal.of(value) + (".to_string()" if kind == "String" else "")
+                values.append(f"{field}: Some({made}),")
+            name = self.literal.text(key)
+            outputs.append(f"if let Some(v) = &out.{field} {{\n                fields.push(format!(\"{{}}:{{}}\", "
+                           f"sink::text({name}), {_SHOW[kind]}));\n            }}")
+        code = _CASE.format(index=index, data=data, values=" ".join(values),
+                            outputs="\n            ".join(outputs))
+        return code, [key for key, _field, _kind in fields]
+
+    def program(self, codes) -> str:
+        calls = "".join(f"    case_{index}();\n" for index in codes)
+        return _PRELUDE + "".join(codes.values()) + f"\nfn main() {{\n{calls}}}\n"

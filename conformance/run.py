@@ -24,6 +24,7 @@ Result per case and target:
                  nested pipeline); reported, never counted as a pass
 """
 
+import os
 import pathlib
 import sys
 
@@ -74,6 +75,12 @@ def _rust(target):
     }
 
 
+def _rust_static():
+    # The compiled modules are built offline, with the compiler already built (see _NEEDS).
+    return {"cmd": [sys.executable, str(HERE / "runners/rust_static/runner.py")], "env": _python("run")["env"],
+            "cwd": REPO}
+
+
 def _go(target):
     # Built from the repository: the runner's go.mod points at the runtime
     # with a replace, and GOPROXY=off makes sure that nothing is downloaded.
@@ -94,13 +101,16 @@ TARGETS = {
     "typescript:static": _typescript("static"),
     "rust:run": _rust("run"),
     "rust:run_async": _rust("run_async"),
+    "rust:static": _rust_static(),
     "go:run": _go("run"),
 }
 
-# The static target runs the compile package. Its dependencies must be
-# installed (npm ci at the repository root), and it uses the built core
-# package.
-_TYPESCRIPT_NEEDS = {
+# A static target runs a compile package, which must be there. TypeScript: its
+# dependencies installed (npm ci at the repository root) and the built core
+# package. Rust: the compiler built (cargo build --release in its directory).
+_TYPESCRIPT_NEEDS = {  # cup: allow-plain a table of the paths that a target needs
+    "rust:static": [REPO / "packages/codeupipe-compile-rs/target/release"
+                    / ("codeupipe-compile.exe" if os.name == "nt" else "codeupipe-compile")],
     "typescript:static": [REPO / "node_modules/typescript",
                           REPO / "packages/codeupipe-ts/dist/index.js"],
 }

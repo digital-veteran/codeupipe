@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """This repo's own Python keeps the invariants it lints for."""
 
 import os
@@ -8,7 +9,7 @@ from codeupipe_lint.invariants.lint_pipeline import lint_paths
 from ._support import REPO
 
 # The places with a `cup: allow-plain` comment.
-PLAIN_BY_DESIGN = 65
+PLAIN_BY_DESIGN = 70
 
 CHECKED = ["packages/codeupipe/codeupipe", "conformance", "scorecard", "packages/codeupipe-lint/codeupipe_lint",
            "packages/codeupipe-add/codeupipe_add", "tests", "examples"]
