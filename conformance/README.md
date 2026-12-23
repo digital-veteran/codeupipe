@@ -78,9 +78,9 @@ load a number can leave the band.
 | | meaning |
 |---|---|
 | ✅ | every expectation matched |
-| ✅* | everything the target *can observe* matched. Static code has no State or Hooks, so those checks cannot run |
+| ✅* | everything the target *can observe* matched. The fast modes of compiled Python have no State or Hooks, and no compiled form has a Pipeline object, so those checks cannot run |
 | ❌ | something observable differed |
-| ➖ | the target cannot express the case (e.g. the compiler refuses a nested pipeline). Never counted as a pass |
+| ➖ | the target cannot express the case (e.g. a case about a sync `run` that refuses async work, on a target that has no such `run`). Never counted as a pass |
 
 ## Case format (`cases/*.json`)
 

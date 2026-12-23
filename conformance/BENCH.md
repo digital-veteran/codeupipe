@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # Benchmark
 
 A snapshot of `python conformance/bench.py`. Scenarios:
@@ -27,11 +28,6 @@ run of the Go package, which does the same.
 | `taps` | 13 | 5.03 | 0.895 | 0.626 | 2.03 | 0.293 | 0.567 |
 | `hook` | 10 | 5.41 | — | — | 2.98 | 0.286 | 0.626 |
 | `heavy-allocation` | 50 | 15.03 | 2.87 | 1.51 | 7.21 | 2.31 | 2.15 |
-
-`rust:run` on `heavy-allocation` was 4.40 µs before the change for
-[#20](https://github.com/orchestrate-solutions/codeupipe/issues/20): a new
-key no longer allocates when it is short, and the index no longer copies
-the key. The other Rust numbers did not change.
 
 Not measured (the target refuses the scenario):
 - python:static-steps hook: UnsupportedFilterShape: <pipeline>.call at line 0:0 — cannot lower Hook. Hint: Hooks do not run in the fast static export. Export with observe=True (top-level Hooks only), or remove them.

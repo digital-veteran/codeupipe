@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # cup.config.json
 
 One optional file, in the directory the tools are run from. It holds what
@@ -49,8 +50,7 @@ That is all of them.
 - **A key no tool reads is an error.** So is a wrong value. The message names
   the key and the keys there are. A setting that does nothing cannot sit in
   the file.
-- **The file is optional.** With no file the tools behave as before and need
-  their arguments.
+- **The file is optional.** With no file the tools need their arguments.
 - `--config FILE` reads another file. Unlike the default, a named file that
   does not exist is an error.
 - Compile tries every pipeline listed and exits with the worst result: 1 if
