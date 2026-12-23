@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import { basename } from "node:path";
 
 import type { Filter, Payload } from "codeupipe";
@@ -13,26 +14,49 @@ function extendsPipeline(node: ts.ClassDeclaration): boolean {
     && clause.types.some((type) => type.expression.getText() === "Pipeline"));
 }
 
+/** The options of `this.observe(...)`, as the pipeline reads them. */
+function observeOptions(argument: ts.Expression | undefined, where: string): { timing: boolean; lineage: boolean } {
+  const options = { timing: true, lineage: false };
+  if (argument === undefined) return options;
+  const properties = ts.isObjectLiteralExpression(argument) ? [...argument.properties] : [undefined];
+  for (const property of properties) {
+    const name = property !== undefined && ts.isPropertyAssignment(property) ? property.name.getText() : undefined;
+    const value = property !== undefined && ts.isPropertyAssignment(property) ? property.initializer.kind : undefined;
+    if ((name !== "timing" && name !== "lineage") || (value !== ts.SyntaxKind.TrueKeyword && value !== ts.SyntaxKind.FalseKeyword)) {
+      throw new CompileRefusal(where, `the options of observe are not literals (\`${argument.getText()}\`)`,
+        "Write this.observe({ timing: true }), with true or false");
+    }
+    options[name] = value === ts.SyntaxKind.TrueKeyword;
+  }
+  return options;
+}
+
+/** What the pipeline class says besides its steps. */
+type Outer = { hooks: string[]; timing: boolean };
+
 /**
  * Reads a pipeline class and lists its steps.
  *
  * The class extends `Pipeline`. Its constructor calls `super()` and then
  * only adds steps: `this.addFilter(new X(...))`, `this.addValve(new P(...),
  * new F(...))`, `this.addTap(new T(...))`, `this.addPipeline(new Inner())`.
- * A nested pipeline is flattened in place.
+ * `this.useHook(new H(...))` and `this.observe({ timing })` are read too.
  *
  * Input keys: `file`, `className`.
- * Output keys: `steps` (a list of StepPlan).
+ * Output keys: `steps` (a list of StepPlan), `hooks` (the class names of the
+ * Hooks), `timing` (whether the pipeline turns timing on).
  */
 export class ResolvePipelineFilter implements Filter {
   call(payload: Payload): Payload {
     const file = payload.get<string>("file") ?? "";
     const className = payload.get<string>("className") ?? "";
     const pipeline = findClass(loadSource(file), className, `${basename(file)}:${className}`);
-    return payload.insert("steps", this.stepsOf(pipeline, []));
+    const outer: Outer = { hooks: [], timing: false };
+    payload.insert("steps", this.stepsOf(pipeline, [], outer));
+    return payload.insert("hooks", outer.hooks).insert("timing", outer.timing);
   }
 
-  private stepsOf(pipeline: ClassRef, outer: string[]): StepPlan[] {
+  private stepsOf(pipeline: ClassRef, outer: string[], told: Outer): StepPlan[] {
     const where = pipeline.name;
     if (outer.includes(where)) {
       throw new CompileRefusal(where, "the pipeline is nested in itself", "Remove the cycle");
@@ -52,6 +76,15 @@ export class ResolvePipelineFilter implements Filter {
       return { ref, args: expression.arguments ?? [], argSource: pipeline.source };
     };
 
+    // The label is the class name, with a number from its second use in this pipeline.
+    const uses = new Map<string, number>();
+    const labelOf = (step: Made): string => {
+      const base = step.ref.node.name?.text ?? "default"; // the name that JavaScript gives a default class
+      const count = (uses.get(base) ?? 0) + 1;
+      uses.set(base, count);
+      return count === 1 ? base : `${base}#${count}`;
+    };
+
     const steps: StepPlan[] = [];
     const constructor = pipeline.node.members.find(ts.isConstructorDeclaration);
     for (const statement of constructor?.body?.statements ?? []) {
@@ -65,24 +98,39 @@ export class ResolvePipelineFilter implements Filter {
           "Keep only super() and the calls that add steps");
       }
       if (method === "addFilter") {
-        steps.push({ kind: "filter", filter: made(call.arguments[0], "Filter") });
+        const filter = made(call.arguments[0], "Filter");
+        steps.push({ kind: "filter", label: labelOf(filter), filter });
       } else if (method === "addValve") {
-        steps.push({ kind: "valve", predicate: made(call.arguments[0], "Predicate"), filter: made(call.arguments[1], "Filter") });
+        const predicate = made(call.arguments[0], "Predicate");
+        const filter = made(call.arguments[1], "Filter");
+        steps.push({ kind: "valve", label: labelOf(filter), predicate, filter });
       } else if (method === "addTap") {
-        steps.push({ kind: "tap", tap: made(call.arguments[0], "Tap") });
+        const tap = made(call.arguments[0], "Tap");
+        steps.push({ kind: "tap", label: labelOf(tap), tap });
       } else if (method === "addPipeline") {
         const inner = made(call.arguments[0], "nested pipeline");
         if (inner.args.length > 0) {
           throw new CompileRefusal(where, `the nested pipeline \`${inner.ref.name}\` takes arguments`,
             "Give the nested pipeline no arguments");
         }
-        steps.push(...this.stepsOf(inner.ref, [...outer, where]));
+        steps.push({ kind: "pipeline", label: labelOf(inner), steps: this.stepsOf(inner.ref, [...outer, where], told) });
       } else if (method === "useHook") {
-        throw new CompileRefusal(where, "the pipeline has a Hook",
-          "The compiled code has no lifecycle. Remove the Hook, or run the pipeline itself");
+        if (outer.length > 0) {
+          throw new CompileRefusal(where, "the nested pipeline has a Hook", "Add the Hook to the outer pipeline");
+        }
+        const hook = call.arguments[0];
+        if (hook === undefined || !ts.isNewExpression(hook) || !ts.isIdentifier(hook.expression)) {
+          throw new CompileRefusal(where, "the Hook is not `new ClassName(...)`", "Make the Hook in the call that adds it, so that it has a name");
+        }
+        told.hooks.push(hook.expression.text);
       } else if (method === "observe") {
-        throw new CompileRefusal(where, "the pipeline turns on timing or lineage",
-          "The compiled code has no State. Remove the call, or run the pipeline itself");
+        const options = observeOptions(call.arguments[0], where);
+        if (options.lineage) {
+          throw new CompileRefusal(where, "the pipeline turns on lineage",
+            "There is no Payload to label. Turn lineage off, or run the pipeline itself");
+        }
+        // The timings of a nested pipeline are in its own State, which nobody sees.
+        if (outer.length === 0) told.timing = options.timing;
       } else {
         throw new CompileRefusal(where, `the constructor calls \`this.${method}\``,
           "Keep only super() and the calls that add steps");

@@ -1,6 +1,8 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
@@ -17,11 +19,11 @@ test("the pricing example compiles, and the code has no import", async () => {
 });
 
 test("the compiled pricing example gives the same output as the pipeline", async () => {
-  const { PricingPipeline } = await import(PRICING);
+  const { PricingPipeline } = await import(pathToFileURL(PRICING).href);
   const { Payload } = await import("../../codeupipe-ts/src/index.ts");
   const file = join(project({}), "pricing.ts");
   await compile(PRICING, "PricingPipeline", { outFile: file });
-  const compiled: { run(input: Record<string, unknown>): Promise<Record<string, unknown>> } = await import(file);
+  const compiled: { run(input: Record<string, unknown>): Promise<Record<string, unknown>> } = await import(pathToFileURL(file).href);
   for (const input of [{ price: 100.0, qty: 12 }, { price: 19.99, qty: 2 }, {}, { qty: 10 }]) {
     const given = structuredClone(input);
     const dynamic = (await new PricingPipeline().run(new Payload(input))).toDict();

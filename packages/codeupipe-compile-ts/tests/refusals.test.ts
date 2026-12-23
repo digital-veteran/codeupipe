@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -30,8 +31,9 @@ const FILTER = "this.addFilter(new Step());";
 const filter = (body: string) => `export class Step { call(payload) { ${body} } }\n`;
 
 const CASES: Array<[string, string, string, RegExp]> = [
-  ["a Hook", filter("return payload;"), FILTER + " this.useHook(new Step());", /the pipeline has a Hook/],
-  ["timing", filter("return payload;"), FILTER + " this.observe();", /timing or lineage/],
+  ["a Hook that is not made in the call", filter("return payload;"), FILTER + " this.useHook(globalThis.hook);", /the Hook is not/],
+  ["lineage", filter("return payload;"), FILTER + " this.observe({ timing: true, lineage: true });", /turns on lineage/],
+  ["options of observe that are not literals", filter("return payload;"), FILTER + " this.observe({ timing: !!globalThis.on });", /options of observe/],
   ["other code in the constructor", filter("return payload;"), FILTER + " console.log(1);", /does not add a step/],
   ["a step that is not made in the call", filter("return payload;"), "const step = new Step(); this.addFilter(step);", /does not add a step/],
   ["an argument that is not a literal", `export class Step { key; constructor(key) { this.key = key; } call(payload) { return payload; } }\n`,
@@ -71,6 +73,21 @@ for (const [name, step, add, message] of CASES) {
     assert.ok(error.hint.length > 0);
   });
 }
+
+test("refused: a Hook on a nested pipeline", async () => {
+  const root = project({
+    "pipeline.ts": PIPELINE_IMPORT + `class InnerPipeline extends Pipeline { constructor() { super(); this.useHook(new AnyHook()); } }
+export class MainPipeline extends Pipeline { constructor() { super(); this.addPipeline(new InnerPipeline()); } }
+`,
+  });
+  await assert.rejects(compile(join(root, "pipeline.ts"), "MainPipeline"), /the nested pipeline has a Hook/);
+});
+
+test("refused: an import with a name that the module exports", async () => {
+  const error = await refusal(`import { run } from "./other.ts";\nexport class Step { call(payload) { return payload.insert("a", run()); } }\n`,
+    FILTER, { "other.ts": "export const run = () => 1;\n" });
+  assert.match(error.message, /imports `run`/);
+});
 
 test("refused: a step from a package", async () => {
   const root = project({

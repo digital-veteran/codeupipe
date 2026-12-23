@@ -30,7 +30,7 @@ fixed, and the cases and CI now check them.
 | `codeupipe add` | yes | yes | yes | yes |
 | Linter | yes | yes | yes | yes |
 | Compiler | yes | yes | yes | yes |
-| State and Hooks in compiled code | yes | no | yes | yes |
+| State and Hooks in compiled code | yes | yes | yes | yes |
 | Async steps in compiled code | no | yes | no | not needed |
 | Compiled code: `to_dict`, `merge`, `copy` | yes | yes | yes | yes |
 | Compiled pricing example prints what the live one does | yes | yes | yes | yes |
@@ -79,10 +79,15 @@ In this order:
 
 **3. TypeScript**
 
-- [ ] Compiler: State and Hooks
+- [x] Compiler: State and Hooks
 
-Done when: every language passes the same cases, run and compiled, and its
-pricing example compiles.
+Done when: the pricing example of every language compiles, and every language
+passes every shared case, run and compiled, but for these:
+
+- The three `run/` cases are about a sync `run` that refuses async work. Only
+  Python and Rust have one, and compiled code has none.
+- The case that asks a Pipeline object for its last State. Compiled code is a
+  function and has no such object.
 
 ## Later (not needed for parity)
 
