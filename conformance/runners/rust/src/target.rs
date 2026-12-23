@@ -1,10 +1,10 @@
 //! What the runner asks of a pipeline, so that one builder and one report
-//! serve `Pipeline` and `AsyncPipeline`.
+//! serve `run` and `run_async`.
 use std::future::Future;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
-use codeupipe::{AsyncPipeline, Filter, Hook, Payload, Pipeline, Predicate, State, StepError, Tap};
+use codeupipe::{Filter, Hook, Payload, Pipeline, Predicate, State, StepError, Tap};
 
 use crate::cup_ops::{AwaitedFilter, AwaitedTap, NestedPipeline};
 
@@ -65,10 +65,10 @@ impl Target for Pipeline {
     }
 }
 
-/// An `AsyncPipeline` with async and sync steps in turn, the first one async,
+/// A `Pipeline` with async and sync steps in turn, the first one async,
 /// so that the cases cover both and their mix.
 pub struct Mixed {
-    pipeline: AsyncPipeline,
+    pipeline: Pipeline,
     added: usize,
 }
 
@@ -79,23 +79,23 @@ impl Mixed {
     }
 }
 
-// cup: allow-plain an edge of the runner: it hands each call to the AsyncPipeline
+// cup: allow-plain an edge of the runner: it hands each call to run_async
 impl Target for Mixed {
     fn root() -> Self {
         Mixed {
-            pipeline: AsyncPipeline::new(),
+            pipeline: Pipeline::new(),
             added: 0,
         }
     }
     fn nested() -> Self {
         Mixed {
-            pipeline: AsyncPipeline::labeled::<NestedPipeline>(),
+            pipeline: Pipeline::named(NestedPipeline),
             added: 0,
         }
     }
     fn filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F) {
         if self.next_waits() {
-            self.pipeline.add_async_filter(AwaitedFilter(filter));
+            self.pipeline.add_filter(AwaitedFilter(filter));
         } else {
             self.pipeline.add_filter(filter);
         }
@@ -106,15 +106,14 @@ impl Target for Mixed {
         F: Filter + Send + Sync + 'static,
     {
         if self.next_waits() {
-            self.pipeline
-                .add_async_valve(predicate, AwaitedFilter(filter));
+            self.pipeline.add_valve(predicate, AwaitedFilter(filter));
         } else {
             self.pipeline.add_valve(predicate, filter);
         }
     }
     fn tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T) {
         if self.next_waits() {
-            self.pipeline.add_async_tap(AwaitedTap(tap));
+            self.pipeline.add_tap(AwaitedTap(tap));
         } else {
             self.pipeline.add_tap(tap);
         }

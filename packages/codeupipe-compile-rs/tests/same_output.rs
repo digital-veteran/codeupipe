@@ -182,25 +182,28 @@ fn the_compiled_nested_pipeline_gives_the_output_of_the_pipeline_and_the_same_er
 
 type Events = Vec<String>;
 
-struct RecordHook(std::rc::Rc<std::cell::RefCell<Events>>);
+struct RecordHook(std::sync::Arc<std::sync::Mutex<Events>>);
 
 impl codeupipe::Hook for RecordHook {
     fn before(&self, step: Option<&str>, payload: &Payload) {
         let price = payload.get("price").and_then(Value::as_f64);
         self.0
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .push(format!("before {step:?} {price:?}"));
     }
     fn after(&self, step: Option<&str>, payload: &Payload) {
         let price = payload.get("price").and_then(Value::as_f64);
         self.0
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .push(format!("after {step:?} {price:?}"));
     }
     fn on_error(&self, step: Option<&str>, _error: &codeupipe::StepError, payload: &Payload) {
         let price = payload.get("price").and_then(Value::as_f64);
         self.0
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .push(format!("error {step:?} {price:?}"));
     }
 }
@@ -229,7 +232,7 @@ impl nested_compiled::Observer<nested_compiled::CheckoutData> for RecordObserver
 fn a_compiled_run_tells_an_observer_what_the_pipeline_tells_a_hook_and_state() {
     // -8 fails inside the nested pipeline, after its first step has written.
     for price in [Some(100.0), Some(-8.0), None] {
-        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let mut pipeline = Pipeline::named(nested::checkout_pipeline::CheckoutPipeline);
         pipeline.use_hook(RecordHook(events.clone()));
         let mut payload = Payload::new();
@@ -247,7 +250,7 @@ fn a_compiled_run_tells_an_observer_what_the_pipeline_tells_a_hook_and_state() {
         let compiled_failed = nested_compiled::run_observed(&data, &mut observer).is_err();
 
         assert_eq!(compiled_failed, dynamic_failed, "price {price:?}");
-        assert_eq!(observer.1 .0, *events.borrow(), "price {price:?}");
+        assert_eq!(observer.1 .0, *events.lock().unwrap(), "price {price:?}");
         assert_eq!(observer.0.executed, state.executed(), "price {price:?}");
         assert_eq!(observer.0.skipped, state.skipped(), "price {price:?}");
     }

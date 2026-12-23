@@ -1,4 +1,4 @@
-// AsyncPipeline gives the output, State and Hook events of Pipeline.
+// Async steps in a Pipeline: run_async, and what run refuses.
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -85,13 +85,13 @@ impl Hook for RecordHook {
     }
 }
 
-fn build() -> (AsyncPipeline, Arc<Mutex<Vec<String>>>) {
+fn build() -> (Pipeline, Arc<Mutex<Vec<String>>>) {
     let events = Arc::new(Mutex::new(Vec::new()));
-    let mut pipeline = AsyncPipeline::new();
+    let mut pipeline = Pipeline::new();
     pipeline.add_filter(AddFilter);
-    pipeline.add_async_filter(SlowAddFilter);
-    pipeline.add_async_valve(NeverPredicate, SlowAddFilter);
-    pipeline.add_async_tap(FailTap);
+    pipeline.add_filter(SlowAddFilter);
+    pipeline.add_valve(NeverPredicate, SlowAddFilter);
+    pipeline.add_tap(FailTap);
     pipeline.add_filter(AddFilter);
     pipeline.use_hook(RecordHook(events.clone()));
     (pipeline, events)
@@ -131,14 +131,18 @@ fn a_failure_stops_the_run_and_reaches_the_hooks() {
     assert!(pipeline.state().executed().is_empty());
 }
 
+struct InnerPipeline;
+impl NamedPipeline for InnerPipeline {
+    fn add_steps(&self, _pipeline: &mut Pipeline) {}
+}
+
 #[test]
 fn a_failure_in_a_nested_pipeline_leaves_the_outer_payload() {
-    struct InnerPipeline;
     let events = Arc::new(Mutex::new(Vec::new()));
-    let mut inner = AsyncPipeline::labeled::<InnerPipeline>();
+    let mut inner = Pipeline::named(InnerPipeline);
     inner.add_filter(AddFilter);
-    inner.add_async_filter(SlowAddFilter);
-    let mut outer = AsyncPipeline::new();
+    inner.add_filter(SlowAddFilter);
+    let mut outer = Pipeline::new();
     outer.add_pipeline(inner);
     outer.use_hook(RecordHook(events.clone()));
     assert_eq!(outer.labels(), ["InnerPipeline"]);
@@ -171,31 +175,36 @@ fn one_pipeline_serves_many_threads() {
     }
 }
 
-#[derive(Clone)]
-struct CloneAddFilter;
-impl Filter for CloneAddFilter {
-    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {
-        Filter::call(&AddFilter, payload)
-    }
+#[test]
+fn run_refuses_an_async_step_before_any_step_runs() {
+    let (pipeline, events) = build();
+    let error = pipeline.run(&input(0.0)).unwrap_err();
+    let refused = error.downcast_ref::<AsyncStepInSyncRun>().unwrap();
+    assert_eq!(refused.step, "SlowAddFilter");
+    assert!(events.lock().unwrap().is_empty());
+    assert!(pipeline.state().executed().is_empty());
 }
 
 #[test]
-fn the_builder_gives_the_type_that_the_steps_need() {
-    let sync: Pipeline = PipelineBuilder::new().filter(CloneAddFilter).build();
-    assert_eq!(
-        sync.run(&input(0.0)).unwrap().get("n"),
-        Some(&Value::from(1.0))
-    );
+fn run_refuses_an_async_step_in_a_nested_pipeline() {
+    let mut inner = Pipeline::named(InnerPipeline);
+    inner.add_tap(FailTap);
+    let mut outer = Pipeline::new();
+    outer.add_filter(AddFilter);
+    outer.add_pipeline(inner);
+    assert!(outer
+        .run_with_state(&input(0.0), &mut State::new())
+        .is_err());
+    assert!(block_on(outer.run_async(&input(0.0))).is_ok());
+}
 
-    let mixed: AsyncPipeline = PipelineBuilder::new()
-        .filter(CloneAddFilter)
-        .async_filter(SlowAddFilter)
-        .filter(AddFilter)
-        .build();
+#[test]
+fn run_async_runs_a_pipeline_of_sync_steps() {
+    let mut pipeline = Pipeline::new();
+    pipeline.add_filter(AddFilter);
+    let out = block_on(pipeline.run_async(&input(0.0))).unwrap();
     assert_eq!(
-        mixed.labels(),
-        ["CloneAddFilter", "SlowAddFilter", "AddFilter"]
+        out.get("value"),
+        pipeline.run(&input(0.0)).unwrap().get("value")
     );
-    let out = block_on(mixed.run_async(&input(0.0))).unwrap();
-    assert_eq!(out.get("n"), Some(&Value::from(3.0)));
 }

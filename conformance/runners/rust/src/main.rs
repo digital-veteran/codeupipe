@@ -5,7 +5,7 @@
 //!
 //! Targets
 //!     run         the Pipeline of packages/codeupipe-rs
-//!     run_async   its AsyncPipeline, with async and sync steps in turn
+//!     run_async   its run_async, with async and sync steps in turn
 //!     bench:run   the same, timed on the scenarios of conformance/bench
 //!
 //! The runner never judges; conformance/run.py compares the results of every
@@ -239,8 +239,8 @@ fn run_case<T: Target>(spec: &Map) -> Result<Value, Unsupported> {
     }
 
     // A run_again step runs this pipeline again, as the TypeScript runner does.
-    let pipeline = Rc::new(pipeline);
-    let again = Rc::downgrade(&pipeline);
+    let pipeline = Arc::new(pipeline);
+    let again = Arc::downgrade(&pipeline);
     sink::set_run_again(Some(Rc::new(move |input: Map| {
         let pipeline = again.upgrade().ok_or("the pipeline is gone")?;
         let mut state = State::new();

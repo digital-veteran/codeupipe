@@ -22,6 +22,10 @@ TypeScript, Rust and Go names and differences are in "Runtimes".
 
 ## Principles
 
+This contract is the reference, not any one language. A language differs from
+it only when the language requires it, and the difference is written down in
+"Runtimes".
+
 1. **Uniform semantics, uniform vocabulary.** A concept has one name. There
    is no second way to do the same thing.
 2. **Native idioms are deferred, not rejected.** Indexers, operators and map
@@ -240,7 +244,7 @@ map and fails the comparison.
 |---|---|---|---|---|
 | Package | `packages/codeupipe` | `packages/codeupipe-ts` | `packages/codeupipe-rs` (crate `codeupipe`) | `packages/codeupipe-go` (package `codeupipe`) |
 | Names | snake_case | camelCase: `addFilter`, `addValve`, `toDict`, `withTrace`, `traceId`, `onError` | snake_case, as Python | PascalCase: `AddFilter`, `AddValve`, `ToDict`, `WithTrace`, `TraceID`, `OnError` |
-| Run | `run` is sync. `run_async` is opt-in | One `run`. It returns a Promise. A step can be sync or async | `run` is sync, and `run_with_state` for the caller's State. Async steps go in `AsyncPipeline`, with `run_async` | `Run(ctx, p)` is sync, and `RunWithState(ctx, p, state)` for the caller's State. Go needs no async run |
+| Run | `run` is sync. `run_async` is opt-in | One `run`. It returns a Promise. A step can be sync or async | `run` is sync, and `run_with_state` for the caller's State. `run_async` is opt-in and runs both kinds of step. An async step implements `AsyncFilter` or `AsyncTap`. Steps and Hooks are `Send` and `Sync` | `Run(ctx, p)` is sync, and `RunWithState(ctx, p, state)` for the caller's State. Go needs no async run |
 | Absent | `None` | `null` | `None` from `get`; `Value::Null` is a JSON null | `nil` from `Get`, for an absent key and for a JSON null; `Has` tells them apart |
 | Label of a step | `type(step).__name__` | `step.constructor.name` | The name of the step's type, from `std::any::type_name` | The name of the step's type, from `reflect` |
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key. No conformance target yet | None yet |
@@ -272,9 +276,9 @@ Notes on Rust:
 - **Values.** A value is a `Value`: null, a bool, a number (`f64`), a string,
   a list or a map that keeps the order of its keys, as JSON has.
 - **A State for each run.** `run(&self, …)` takes the pipeline by shared
-  reference, so a step can hold the pipeline that it is in (an `Rc`) and run
+  reference, so a step can hold the pipeline that it is in (an `Arc`) and run
   it again. The run with the caller's State is
-  `run_with_state(&input, &mut state)`. `state()` gives an `Rc<State>`: the
+  `run_with_state(&input, &mut state)`. `state()` gives an `Arc<State>`: the
   State of the run that started last, once it has ended, as a snapshot.
   [docs/rust-plan.md](../docs/rust-plan.md) has the plan.
 - **A type of your own** is a type parameter of each primitive, with
