@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """
 EmitOrchestratorFilter — the ``def run(data): ...`` glue.
 
@@ -22,6 +23,8 @@ from itertools import groupby
 from typing import List
 
 from codeupipe.core import Payload
+
+from .emit_contracts_filter import contract_imports, contract_lines, package_init
 
 
 __all__ = ["EmitOrchestratorFilter"]
@@ -73,7 +76,7 @@ class EmitOrchestratorFilter:
         })
         files.append({
             "path": os.path.join(base, step_dir, "__init__.py"),
-            "content": "from .pipeline import run\n\n__all__ = [\"run\"]\n",
+            "content": package_init(pipeline_ir.steps),
         })
         return payload.insert("files", files)
 
@@ -84,8 +87,10 @@ class EmitOrchestratorFilter:
         # from shadowing top-level modules on the customer's sys.path.
         # Code uses each step's generated identifier (``step_03_validate``), never
         # its label, reported in State and to Hooks.
-        lines = []
+        lines = contract_imports(steps)
         for step in steps:
+            if step.kind == "check":
+                continue
             names = [step.ident]
             if step.kind == "valve":
                 names.append(f"{step.ident}_predicate")
@@ -97,13 +102,18 @@ class EmitOrchestratorFilter:
         """One step, no bookkeeping: the fast form, and a nested pipeline's body
         (which works on its own variable, ``var``)."""
         fn = step.ident
+        inner = f"{pad}    "
+        if step.kind == "check":
+            return contract_lines((*step.requires, *step.ensures), pad, var)
         if step.kind == "valve":
-            return [f"{pad}if {fn}_predicate({var}):", f"{pad}    {var} = {fn}({var})"]
+            return [f"{pad}if {fn}_predicate({var}):", *contract_lines(step.requires, inner, var),
+                    f"{inner}{var} = {fn}({var})", *contract_lines(step.ensures, inner, var)]
         if step.kind == "tap":
             # Plane B: a Tap failure never halts the run, matching the dynamic
             # runtime. Exception only; KeyboardInterrupt etc. pass.
-            return [f"{pad}try:", f"{pad}    {fn}({var})", f"{pad}except Exception:", f"{pad}    pass"]
-        return [f"{pad}{var} = {fn}({var})"]
+            return [f"{pad}try:", *contract_lines(step.requires, inner, var), f"{pad}    {fn}({var})", f"{pad}except Exception:", f"{pad}    pass"]
+        return [*contract_lines(step.requires, pad, var), f"{pad}{var} = {fn}({var})",
+                *contract_lines(step.ensures, pad, var)]
 
     @staticmethod
     def _fast_run(steps) -> List[str]:
@@ -131,10 +141,14 @@ class EmitOrchestratorFilter:
                 continue
             for step in members:
                 name, fn = step.name, step.ident
-                if step.kind == "tap":
+                if step.kind == "check":
+                    # The contract of the pipeline itself: a failure is not that of a step.
+                    body.extend([f"{pad}_step = None", *contract_lines((*step.requires, *step.ensures), pad)])
+                elif step.kind == "tap":
                     body.extend([
                         f"{pad}_step = None",
                         f"{pad}try:",
+                        *contract_lines(step.requires, f"{pad}    "),
                         f"{pad}    {fn}(data)",
                         f"{pad}except Exception as _error:",
                         f"{pad}    errors.append(({name!r}, _error))",
@@ -143,14 +157,18 @@ class EmitOrchestratorFilter:
                 elif step.kind == "valve":
                     body.extend(_observed_step(name, [
                         f"{pad}if {fn}_predicate(data):",
+                        *contract_lines(step.requires, f"{pad}    "),
                         f"{pad}    data = {fn}(data)",
+                        *contract_lines(step.ensures, f"{pad}    "),
                         f"{pad}    executed.append({name!r})",
                         f"{pad}else:",
                         f"{pad}    skipped.append({name!r})",
                     ], pad))
                 else:
                     body.extend(_observed_step(name, [
+                        *contract_lines(step.requires, pad),
                         f"{pad}data = {fn}(data)",
+                        *contract_lines(step.ensures, pad),
                         f"{pad}executed.append({name!r})",
                     ], pad))
         return [

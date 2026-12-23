@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """The invariant linter, built as a CUP pipeline (dogfooding). Python only.
 
 Steps:
@@ -9,13 +10,15 @@ Steps:
     6. AnalyzePrimitivesPerFileFilter CUP-I005
     7. AnalyzePrimitiveNamesFilter    CUP-I006, CUP-I007
     8. AnalyzePlainLogicFilter        CUP-I008, a warning
-    9. ApplySuppressionsFilter        ``cup: allow-mutation``, ``cup: allow-state-read``,
+    9. AnalyzeContractNamesFilter     CUP-I010
+   10. ApplySuppressionsFilter        ``cup: allow-mutation``, ``cup: allow-state-read``,
                                       ``cup: allow-outside-write``, ``cup: allow-shared-file``,
-                                      ``cup: allow-name``, ``cup: allow-plain``
-   10. AnalyzeStaleMarkersFilter      CUP-I009, a warning
-   11. DropDisabledFilter             rules switched off for the project. Last, so that a
+                                      ``cup: allow-name``, ``cup: allow-plain``,
+                                      ``cup: allow-unchecked-contract``
+   11. AnalyzeStaleMarkersFilter      CUP-I009, a warning
+   12. DropDisabledFilter             rules switched off for the project. Last, so that a
                                       comment for a rule that is off is not stale
-   12. FormatReportFilter             report lines + exit code
+   13. FormatReportFilter             report lines + exit code
 """
 
 import re
@@ -27,6 +30,7 @@ from codeupipe_lint.anonymous_steps.collect_files_filter import CollectFilesFilt
 from codeupipe_lint.anonymous_steps.drop_disabled_filter import DropDisabledFilter
 from codeupipe_lint.anonymous_steps.format_report_filter import FormatReportFilter
 
+from .analyze_contract_names_filter import AnalyzeContractNamesFilter
 from .analyze_outside_writes_filter import AnalyzeOutsideWritesFilter
 from .analyze_primitive_names_filter import AnalyzePrimitiveNamesFilter
 from .analyze_payload_mutation_filter import AnalyzePayloadMutationFilter
@@ -36,7 +40,7 @@ from .analyze_primitives_per_file_filter import AnalyzePrimitivesPerFileFilter
 from .analyze_state_reads_filter import AnalyzeStateReadsFilter
 from .parse_python_filter import ParsePythonFilter
 
-MARKER = re.compile(r"cup:\s*allow-(mutation|state-read|outside-write|shared-file|name|plain)\b")
+MARKER = re.compile(r"cup:\s*allow-(mutation|state-read|outside-write|shared-file|name|plain|unchecked-contract)\b")
 
 
 def build_lint_pipeline() -> Pipeline:
@@ -49,6 +53,7 @@ def build_lint_pipeline() -> Pipeline:
     pipeline.add_filter(AnalyzePrimitivesPerFileFilter())
     pipeline.add_filter(AnalyzePrimitiveNamesFilter())
     pipeline.add_filter(AnalyzePlainLogicFilter())
+    pipeline.add_filter(AnalyzeContractNamesFilter())
     pipeline.add_filter(ApplySuppressionsFilter(MARKER))
     pipeline.add_filter(AnalyzeStaleMarkersFilter())
     pipeline.add_filter(DropDisabledFilter())

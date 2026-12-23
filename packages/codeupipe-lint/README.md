@@ -1,7 +1,8 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # codeupipe-lint
 
-Two linters for codeupipe pipelines, in Python: anonymous steps, and
-invariants. Standard library only; depends on `codeupipe`.
+Three linters for codeupipe pipelines, in Python: anonymous steps,
+invariants, and wiring. Standard library only; depends on `codeupipe`.
 
 ```bash
 pip install codeupipe-lint
@@ -13,7 +14,7 @@ Each rule can be switched off. There are three ways.
 
 | For | How |
 |---|---|
-| One line | A comment on the line: `# cup: allow-anonymous`, `# cup: allow-mutation`, `# cup: allow-state-read`, `# cup: allow-outside-write`, `# cup: allow-shared-file`, `# cup: allow-name`, `# cup: allow-plain`. A comment that allows no finding is itself a finding (CUP-I009) |
+| One line | A comment on the line: `# cup: allow-anonymous`, `# cup: allow-mutation`, `# cup: allow-state-read`, `# cup: allow-outside-write`, `# cup: allow-shared-file`, `# cup: allow-name`, `# cup: allow-plain`, `# cup: allow-unchecked-contract`, `# cup: allow-wiring`. A comment that allows no finding is itself a finding (CUP-I009) |
 | Some files | `--exclude GLOB`, or `lint.exclude` in `cup.config.json` |
 | The whole project | `--disable RULE`, or `lint.disable` in `cup.config.json` |
 
@@ -21,7 +22,7 @@ Each rule can be switched off. There are three ways.
 python -m codeupipe_lint.invariants --disable CUP-I005 src
 ```
 
-A rule id that does not exist is an error. A rule of the other linter can be
+A rule id that does not exist is an error. A rule of another linter can be
 in the list: each linter uses the ids that are its own.
 
 ## Anonymous-step linter
@@ -43,7 +44,7 @@ Each finding is one line, and the message names the fix:
 path:line:col  CUP-A001 lambda-step  Valve predicate is a lambda. Define it at module level (...) so it has a name in State and can be tested on its own.
 ```
 
-With no paths, both linters read them from `cup.config.json`
+With no paths, this linter and the invariant linter read them from `cup.config.json`
 ([docs/config.md](https://github.com/orchestrate-solutions/codeupipe/blob/main/docs/config.md)).
 
 Exit code: **0** no anonymous steps, **1** anonymous steps found, **2** a
@@ -98,6 +99,43 @@ Tests mirror the source under `tests/lint/anonymous_steps/`; fixtures, each
 marking its expected findings with `expect: CUP-A00N` comments, are under
 `tests/lint/fixtures/python/`.
 
+## Wiring linter
+
+Does each step get the keys that it requires? This linter follows the keys of a
+pipeline through its step contracts (conformance/API.md, "Step contracts"),
+from the first step to the last, and runs no step. It **imports** each pipeline,
+as the compiler does. Python only.
+
+```bash
+python -m codeupipe_lint.wiring app.pipelines:CheckoutPipeline
+python -m codeupipe_lint.wiring --strict        # lint.pipelines in cup.config.json
+python -m codeupipe_lint.wiring --rules
+```
+
+| Rule | Slug | What it flags |
+|---|---|---|
+| CUP-W001 | key-not-given | a step requires a key that nothing before it is sure to give, or a pipeline ensures one |
+| CUP-W002 | key-of-another-type | a step requires a key as one type, and before that it has another |
+| CUP-W003 | pipeline-not-checked | the pipeline has no `requires`, so any key can come from the caller and nothing can be said |
+
+Each finding has the path and line of the class of the step, or of what
+`module:name` names. A comment on that line allows it: `# cup: allow-wiring`.
+
+**All three are warnings.** A step with no step contract can write a key, and the
+linter cannot see that. So the exit code is **0**, or **1** with `--strict` when
+there is a warning, or **2** when a pipeline could not be loaded.
+
+- **It reads `KeyPredicate` only**, on a step or in a Valve. The last line of
+  the report says how many conditions it did not read.
+- **What a Filter in a Valve ensures does not count** for later steps, because
+  the Filter can be skipped.
+- **A Filter in a Valve has the key that the Valve asks for:**
+  `add_valve(KeyPredicate("qty", "number"), ShippingFilter())`.
+- **No warning is not a promise.** The linter believes what a step ensures, and
+  a step can remove a key.
+
+From Python: `from codeupipe_lint.wiring import lint_pipelines`.
+
 ## Invariant linter
 
 The runtime cannot enforce every rule a pipeline depends on. This linter
@@ -126,6 +164,7 @@ a path could not be read. From Python:
 | CUP-I007 | primitive-role-suffix | the class name of a primitive does not end with its role: `Filter`, `Tap`, `Hook`, `Predicate` or `Pipeline` |
 | CUP-I008 | logic-outside-primitive | **a warning.** A function, a class or the code at module level has logic (`if`, `a if c else b`, `match`, a loop, `try`) and is not a primitive |
 | CUP-I009 | marker-allows-nothing | **a warning.** A `# cup: allow-...` comment that allowed no finding: the code that it was for is gone or has moved, or its kind has a spelling error |
+| CUP-I010 | contract-not-checked | a step contract that no run checks: a name that is nearly `requires` or `ensures` (`require = (KeyPredicate("n"),)`), or a contract on a Predicate or a Hook, which have none |
 
 **Why CUP-I002.** A Payload owns its keys, not its values.
 `payload.get("items")` returns the live list, shared with every copy of the
@@ -178,8 +217,15 @@ does.
 
 **Why CUP-I009.** A comment that allows nothing says that the code has an
 exception that it does not have. Only a comment that starts with the marker
-counts. A `cup: allow-anonymous` comment is for the anonymous-step linter and
-is not looked at.
+counts. A `cup: allow-anonymous` or `cup: allow-wiring` comment is for another
+linter and is not looked at.
+
+**Why CUP-I010.** The Pipeline reads `requires` and `ensures` from a step. A step
+with `require` runs with no check and no message, so nothing else shows the
+mistake. A name is flagged when its value has a Predicate, so a setting such as
+`required = ("name", "email")` is not. A value that is a name from another file
+cannot be read: only `require` and `ensure` are flagged then. Suppress with
+`cup: allow-unchecked-contract`.
 
 **Why CUP-I003.** A Filter's result and a Valve's decision must depend only
 on the Payload. A step is never handed State, so the only way to read it is

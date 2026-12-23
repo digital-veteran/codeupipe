@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """
 ParseFilterSourceFilter — extract each Filter's ``call`` method as an AST.
 
@@ -37,6 +38,9 @@ class ParseFilterSourceFilter:
         rewritten_steps = []
 
         for step, instance, predicate in zip(pipeline_ir.steps, step_instances, step_predicates):
+            if step.kind == "check":  # it runs no step, so it has no source
+                rewritten_steps.append(step)
+                continue
             method_name = "observe" if step.kind == "tap" else "call"
             method = getattr(instance, method_name, None)
             if method is None:

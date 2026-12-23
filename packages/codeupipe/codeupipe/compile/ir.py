@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """
 Pipeline IR — the shared intermediate representation for converter v2.
 
@@ -29,6 +30,7 @@ __all__ = [
     "ContractPrimitive",
     "DataFlowEventKind",
     "PipelineMeta",
+    "ConditionIR",
     "PrimitiveContractIR",
     "DataFlowEventIR",
     "SymbolFlowShapeIR",
@@ -38,7 +40,7 @@ __all__ = [
 ]
 
 
-StepKind = Literal["filter", "valve", "tap"]
+StepKind = Literal["filter", "valve", "tap", "check"]
 ContractPrimitive = Literal["payload", "filter", "valve", "tap", "hook", "pipeline", "state", "unknown"]
 DataFlowEventKind = Literal["set", "read"]
 SourceHint = Literal["cup", "standard"]
@@ -92,12 +94,46 @@ class SymbolFlowShapeIR:
 
 
 @dataclass(frozen=True)
+class ConditionIR:  # cup: allow-plain a record of data: it can write its test for another name
+    """One condition of a step contract, as plain Python.
+
+    Attributes:
+        label: The step that has it, as the error names it.
+        side: ``"requires"`` | ``"ensures"``.
+        name: The condition, as the error names it.
+        test: An expression on the dict ``data``.
+        ident: The module and the function of a Predicate of your own. Empty
+            for a KeyPredicate, whose test is only the expression.
+        source: The text of that module.
+    """
+
+    label: str
+    side: str
+    name: str
+    test: str
+    ident: str = ""
+    source: str = ""
+
+    def on(self, variable: str) -> str:
+        """The test on a dict that has another name (a nested pipeline works on its own)."""
+        tree = ast.parse(self.test, mode="eval")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == "data":
+                node.id = variable
+        return ast.unparse(tree)
+
+
+@dataclass(frozen=True)
 class StepIR:  # cup: allow-plain a record of data: it checks its own fields when it is made
     """A single pipeline step in canonical form.
 
     Attributes:
         name: The step's name as it appears in ``Pipeline.add_filter(name=...)``.
-        kind: ``"filter"`` | ``"valve"`` | ``"tap"``.
+        kind: ``"filter"`` | ``"valve"`` | ``"tap"`` | ``"check"``. A check runs
+            no step: it is one side of the contract of a Pipeline, before
+            its first step or after its last.
+        requires: The conditions to ask before the step (ConditionIR).
+        ensures: The conditions to ask after it.
         call_ast: The rewritten body as an ``ast.FunctionDef`` whose parameter
             is named ``data`` (never ``payload``). This is the canonical shape
             emitters lower to plain Python.
@@ -135,6 +171,8 @@ class StepIR:  # cup: allow-plain a record of data: it checks its own fields whe
     test_spec: Dict[str, Any] = field(default_factory=dict)
     group: Optional[str] = None
     ident: str = ""
+    requires: tuple = ()
+    ensures: tuple = ()
 
     def __post_init__(self):
         # IR built by hand (tests, the import direction) names steps with

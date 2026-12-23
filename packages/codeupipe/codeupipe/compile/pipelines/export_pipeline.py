@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """
 Export pipeline: CUP Pipeline instance -> plain-Python package on disk.
 
@@ -12,6 +13,8 @@ from ..filters.load_pipeline_filter import LoadPipelineFilter
 from ..filters.parse_filter_source_filter import ParseFilterSourceFilter
 from ..filters.rewrite_payload_ops_filter import RewritePayloadOpsFilter
 from ..filters.lower_control_flow_filter import LowerControlFlowFilter
+from ..filters.lower_contracts_filter import LowerContractsFilter
+from ..filters.emit_contracts_filter import EmitContractsFilter
 from ..filters.emit_plain_files_filter import EmitPlainFilesFilter
 from ..filters.emit_orchestrator_filter import EmitOrchestratorFilter
 from ..filters.emit_inline_module_filter import EmitInlineModuleFilter
@@ -55,9 +58,11 @@ class ExportPipeline(Pipeline):
         self.add_filter(ParseFilterSourceFilter())
         self.add_filter(RewritePayloadOpsFilter())
         self.add_filter(LowerControlFlowFilter())
+        self.add_filter(LowerContractsFilter())
         self.add_valve(LoweringModePredicate(inline=False), EmitPlainFilesFilter())
         self.add_valve(LoweringModePredicate(inline=False), EmitOrchestratorFilter())
         self.add_valve(LoweringModePredicate(inline=True), EmitInlineModuleFilter())
+        self.add_filter(EmitContractsFilter())
         if write:
             self.add_tap(WriteFilesTap())
 

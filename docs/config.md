@@ -11,7 +11,8 @@ every time.
   "lint": {
     "paths": ["src"],
     "exclude": ["*/generated/*"],
-    "disable": ["CUP-I005"]
+    "disable": ["CUP-I005"],
+    "pipelines": ["app.pipelines:checkout"]
   },
   "compile": [
     {"target": "app.pipelines:checkout", "out": "build/checkout"},
@@ -23,6 +24,7 @@ every time.
 ```bash
 python -m codeupipe_lint.invariants          # lint.paths, minus lint.exclude
 python -m codeupipe_lint.anonymous_steps     # the same
+python -m codeupipe_lint.wiring              # lint.pipelines
 python -m codeupipe.compile          # every pipeline under compile
 ```
 
@@ -30,9 +32,10 @@ python -m codeupipe.compile          # every pipeline under compile
 
 | Key | Read by | Meaning |
 |---|---|---|
-| `lint.paths` | both linters | files or directories to check |
-| `lint.exclude` | both linters | fnmatch globs for files to skip |
-| `lint.disable` | both linters | rule ids to switch off for the whole project |
+| `lint.paths` | the anonymous-step and invariant linters | files or directories to check |
+| `lint.exclude` | the same two | fnmatch globs for files to skip |
+| `lint.disable` | all three linters | rule ids to switch off for the whole project |
+| `lint.pipelines` | the wiring linter | the pipelines to check, each as `module:name` |
 | `compile[].target` | Compile | the pipeline, as `module:name` |
 | `compile[].out` | Compile | the directory to write its package into |
 | `compile[].lowering` | Compile | `steps` (default) or `inline` |

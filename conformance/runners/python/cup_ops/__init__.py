@@ -12,7 +12,9 @@ from .awaited_filter import AwaitedFilter
 from .awaited_hook import AwaitedHook
 from .append_filter import AppendFilter
 from .copy_filter import CopyFilter
+from .equals_predicate import EqualsPredicate
 from .fail_filter import FailFilter
+from .fail_predicate import FailPredicate
 from .fail_tap import FailTap
 from .fork_filter import ForkFilter
 from .has_filter import HasFilter
@@ -35,7 +37,9 @@ __all__ = [
     "AwaitedHook",
     "AwaitedFilter",
     "CopyFilter",
+    "EqualsPredicate",
     "FailFilter",
+    "FailPredicate",
     "FailTap",
     "ForkFilter",
     "HasFilter",

@@ -29,7 +29,7 @@ shared cases and CI check this.
 | Async steps in compiled code | no | yes | no | not needed |
 | Compiled code: `to_dict`, `merge`, `copy` | yes | yes | yes | yes |
 | Compiled pricing example prints what the live one does | yes | yes | yes | yes |
-| Cases that the compiled form passes, of 37 | 34 | 34 | 33 | 33 |
+| Cases that the compiled form passes, of the 37 with no step contract | 34 | 34 | 33 | 33 |
 
 ## Phase 0: housekeeping
 
@@ -89,11 +89,14 @@ passes every shared case, run and compiled, but for these:
 
 ## Phase 2: contracts
 
-- [ ] Design: how a step states what it requires and guarantees. Draft:
+- [x] Design: how a step states what it requires and guarantees:
       [docs/contracts-plan.md](docs/contracts-plan.md)
-- [ ] Add it to `conformance/API.md`, with cases
-- [ ] Check contracts at run time in one language, then the others
-- [ ] Explore checking before run time (linter or compiler)
+- [x] Add it to `conformance/API.md`, with cases
+- [x] Check contracts at run time in Python, and try them on two pipelines
+- [x] Decide from the trial: go on
+- [x] Python: compiled code checks them, and the linter finds a misspelled one
+- [x] Explore checking before run time: the wiring linter, in Python
+- [ ] TypeScript, Rust and Go: the runtime, the compiler and the linter of each
 
 Run-time checks are not proofs. Rattle proves its guarantees; this would be a
 first step in that direction.

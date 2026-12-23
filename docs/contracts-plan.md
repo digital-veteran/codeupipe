@@ -1,8 +1,10 @@
 <!-- Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe. -->
 # Step contracts: the design
 
-**Status: a draft to review.** Nothing in it is built. It is Phase 2 of the
-[roadmap](../ROADMAP.md).
+**Status: phases 1 to 3 are done: Python has all of it.** The other languages
+have none of it. The rules are in
+[conformance/API.md](../conformance/API.md), "Step contracts". What the trial
+showed is in "The trial", below. It is Phase 2 of the [roadmap](../ROADMAP.md).
 
 A step says what it needs and what it promises, and each run checks both.
 
@@ -35,7 +37,7 @@ Both stop the run with an error that names the step and the condition.
 1. **A fault shows where it starts.** Today `payload.get("price", 0)` turns a
    missing price into 0, and the wrong answer appears steps later.
 2. **What a step needs is written on it**, and a run checks that it is true.
-3. **The linter can check the wiring** before anything runs (phase 3).
+3. **The linter can check the wiring** before anything runs.
 
 **It is not proof.** Rattle proves a contract for every input. These checks see
 only the data of the runs that happen. A contract that is wrong or weak passes
@@ -49,7 +51,7 @@ or time.
 **The question.** This project already calls [conformance/API.md](../conformance/API.md)
 "the contract", and its first principle is one name for one concept.
 
-**Recommendation.** Say **step contract** for this feature, always with the
+**Decided.** Say **step contract** for this feature, always with the
 word "step". The code has only `requires`, `ensures` and `StepContractError`.
 
 ### D2. Where it is declared
@@ -71,7 +73,9 @@ A condition about a setting (`self.key`) is set in `__init__`:
 | Pipeline | yes: the input of the run | yes: its result |
 | Predicate, Hook | no | no |
 
-A nested pipeline needs no rule of its own: its run checks its contract.
+**Decided:** a Pipeline has one in version one, because the wiring check needs
+its `requires`. A nested pipeline needs no rule of its own: its run checks its
+contract.
 
 ### D4. When it is checked, and what a failure does
 
@@ -124,23 +128,40 @@ your project.
 missing: `payload.get("price", 0) >= 0` is true with no price. Put a
 `KeyPredicate` before it.
 
-### D7. No off switch in version one
+### D7. No optional keys
 
-A run always checks. A switch means that the tests check and production does
+**Decided.** `requires` says what must be there, and a `KeyPredicate` is false
+when the key is not there. There is no "optional". codeupipe already has a way
+for each case:
+
+| The case | What to write |
+|---|---|
+| The step works without the key | `payload.get("qty", 0)`, and no `requires` for it |
+| The step runs only when the key is there | A Valve: `add_valve(KeyPredicate("qty", "number"), ShippingFilter())` |
+| Later steps need a value | A Filter that writes the default and `ensures` it |
+
+**What this gives up:** a key that can be missing and has the wrong type when it
+is there is not found. A Predicate of your own can ask for that, and the wiring
+check cannot read it.
+
+### D8. No off switch in version one
+
+**Decided.** A run always checks. A switch means that the tests check and production does
 not, and then the first bad data that nobody tested passes. The measured cost
 is small (below). Add a switch only if a real pipeline needs it.
 
-### D8. Compiled code
+### D9. Compiled code
 
 **The rule of every compiler: code that compiles does what the pipeline does.**
-So compiled code checks step contracts too, in both of its forms.
+So compiled code checks step contracts too. The Python compiler writes the checks
+in all its forms ([docs/compile.md](compile.md), "Step contracts in compiled code").
 
-**Until a compiler supports them, it must refuse a step that has one.** Today
-the Python compiler does not: a step with `requires` compiles, and the check is
-gone with no message. That refusal is part of phase 1, before anything else
-ships.
+**Until a compiler supports them, it must refuse a step that has one.** The
+other three need the refusal as soon as their runtime
+checks step contracts; until then the pipeline and the compiled code both
+ignore them.
 
-### D9. Each language
+### D10. Each language
 
 | | How a step declares it |
 |---|---|
@@ -153,9 +174,10 @@ The Pipeline reads the lists **once, when the step is added**, and refuses a
 list with something that is not a sync Predicate.
 
 **A risk:** in Python, TypeScript and Go, a wrong spelling (`require`) is a
-contract that is never checked. The linter must find it.
+contract that is never checked. The invariant linter of Python finds it (`CUP-I010`),
+and those of TypeScript and Go need the same rule.
 
-### D10. Left out of version one
+### D11. Left out of version one
 
 - **Before and after** ("the price does not go up"). It needs a copy of the
   data at each step.
@@ -165,35 +187,38 @@ contract that is never checked. The linter must find it.
 
 ## The wiring check
 
-The linter reads a named pipeline from the top. It starts with the keys that
+`python -m codeupipe_lint.wiring` ([its rules](../packages/codeupipe-lint/README.md#wiring-linter)) reads a named pipeline from the top. It starts with the keys that
 the pipeline `requires`, adds the keys that each step `ensures`, and reports a
 step that requires a key that nothing before it gives:
 
 ```
-MarkBulkFilter requires "qty". No earlier step ensures it, and PricingPipeline does not require it.
+app/steps.py:12:1  CUP-W001 key-not-given  warning: MarkBulkFilter requires "qty", and nothing before that in app.pipelines:pricing is sure to give it.
 ```
 
-- **It runs only for a pipeline that declares `requires`.** Without that, any
-  key can come from the caller.
-- **The keys of a Filter in a Valve do not count**, because it can be skipped.
+- **It follows only a pipeline that declares `requires`.** Without that, any
+  key can come from the caller, and the report says that the pipeline is not checked.
+- **The keys that a Filter in a Valve ensures do not count** for later steps,
+  because it can be skipped.
+- **A Filter in a Valve has the key that the Valve asks for**, when the Valve has
+  a `KeyPredicate`. Later steps do not.
 - **It is a warning.** A step with no contract can also write the key. And a
   step can remove a key, which a contract cannot say yet, so no warning is not
   a promise.
 
 ## What it costs
 
-**In speed.** Measured with a changed copy of the Python `run`, 10 Filters, on
-one Windows PC. "Checked" is one `requires` and one `ensures`, each a
+**In speed.** Measured on the Python runtime, 10 Filters, on one Windows PC. "Checked" is one `requires` and one `ensures`, each a
 `KeyPredicate`, on every step:
 
 | µs for a run | Without the feature | With it, no step has a contract | Checked |
 |---|---|---|---|
-| Steps that only add 1 | 1.40 | 1.53 | 2.99 |
-| Steps with a little work | 5.46 | 5.65 | 7.09 |
+| Steps that only add 1 | 1.41 | 1.54 | 3.91 |
+| Steps with a little work | 5.42 | 5.62 | 8.09 |
 
-So about 0.08 µs for each check, and about 0.01 to 0.02 µs for each step that
-has none. It doubles a run of trivial steps and hardly shows in a step of real
-work. The other languages are not measured. Compiled Rust and Go will feel it
+So about 0.12 µs for each check, and about 0.01 to 0.02 µs for each step that
+has none. Compiled Python takes about 0.04 µs for each
+check. It makes a run of trivial steps almost three times as long, and hardly shows
+in a step of real work. The other languages are not measured. Compiled Rust and Go will feel it
 most in proportion, since a whole run there takes nanoseconds.
 
 **For the developer.** One or two lines for a step, and one more thing to
@@ -225,19 +250,56 @@ A target that does not have step contracts yet shows ➖.
 
 | Phase | What | Done when |
 |---|---|---|
-| 1 | The rules and cases. Python: the runtime, and a compiler that refuses | The cases pass on `python:run` and `python:run_async`, and no compiler drops a contract |
-| 2 | **Try it.** The pricing example and one larger pipeline, with and without | You decide: go on, change the design, or stop |
-| 3 | Python: the compiler, and the linter (the wiring and the spelling) | The compiled targets pass, and the linter finds a wrong pipeline |
+| 1 | **Done.** The rules and cases. Python: the runtime | The cases pass on `python:run` and `python:run_async` |
+| 2 | **Done.** Try it: the pricing example and one larger pipeline, with and without, and a rough wiring check | You decide: go on, change the design, or stop |
+| 3 | **Done.** Python: the compiler, and the linter (the wiring, and the spelling) | The compiled targets pass, and the linter finds a wrong pipeline |
 | 4 | TypeScript, Rust, Go: the runtime, the compiler and the linter of each | Every target passes |
 
-**Phase 2 can end it.** Look at three things: did a contract find a mistake that
+**Phase 2 could end it.** It looked at three things: did a contract find a mistake that
 a test did not, how many lines did it add, and would a new user understand the
 error with no help? It is much cheaper to change the design in one language
 than in four.
 
+## The trial
+
+Two pipelines, in Python: the pricing example, and the invariant linter of this
+repository (12 steps). The step contracts were put on copies. The linter's own
+code does not have them.
+
+**Nine faults were put in the linter pipeline**, one at a time:
+
+| Fault | With no step contracts | Step contracts | Wiring check |
+|---|---|---|---|
+| The parse step is left out | "0 findings", exit 0 | found | found |
+| The parse step writes `tree`, not `trees` | "0 findings", exit 0 | found | no |
+| The caller writes `path`, not `paths` | "0 findings", exit 0 | found | no |
+| The parse step comes after an analysis | findings are missing | found | found |
+| The suppressions step is left out | findings are wrong | found | found |
+| The caller gives one path as text | scans the whole drive | found | no |
+| `files` is a list, not a map | `AttributeError` in the next step | found, at the step that wrote it | no |
+| The suppressions step comes first | findings are wrong | **not found** | no |
+| A step throws earlier findings away | findings are missing | **not found** | no |
+
+- **Step contracts found 7 of 9.** The other two write the right keys with the
+  right types and the wrong content.
+- **The tests of the linter found all nine.** So here step contracts found
+  nothing that the tests did not. They say which step is at fault, where
+  the tests only say that the result is wrong, and they work on data that no test has.
+- **The wiring check found 3, with nothing run**: the faults in the order of the
+  steps. It believes what a step says that it ensures.
+
+**In the pricing example**, an order with no price gives a price of 0.0 and no
+error. With step contracts it is refused. A price of -5 passes both: a type is
+not a range. An order with no `qty` passes: only the Valve reads `qty`, so no step
+requires it.
+
+**The cost.** 38 lines for the 12 steps and their pipeline, most of them
+`requires` and `ensures` lines that repeat what the docstring says. The
+pricing run went from 0.84 to 1.4 µs.
+
+**What it showed about the design:** the same conditions are written again and
+again. Seven steps of the linter have the same `requires`.
+
 ## To decide
 
-1. **D1:** is "step contract" the right name?
-2. **D7:** is it right to have no off switch in version one?
-3. **D3:** should a Pipeline have a contract in version one? The wiring check
-   needs its `requires`.
+Phase 4: which language is next, or is Python enough for now?
