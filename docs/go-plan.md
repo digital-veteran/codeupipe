@@ -1,10 +1,16 @@
 <!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # Plan: codeupipe for Go
 
-This is a plan, not a reference. It says how the fourth runtime is added: a
-Go runtime with the same contract ([conformance/API.md](../conformance/API.md)),
-judged by the same conformance cases, in the same layout as TypeScript and
-Rust.
+**This plan is finished.** It is kept as the record of the decisions and of what
+was measured. A part with a date says what was true on that date. For what the
+packages do, read their READMEs:
+[runtime](../packages/codeupipe-go/README.md),
+[linter](../packages/codeupipe-lint-go/README.md) and
+[compiler](../packages/codeupipe-compile-go/README.md).
+
+The plan was for a Go runtime with the same contract
+([conformance/API.md](../conformance/API.md)), judged by the same conformance
+cases, in the same layout as TypeScript and Rust.
 
 **How it is built: from the contract, tests first.** Each behaviour starts as
 a failing test that comes from a rule of the contract or from a test of the
@@ -441,12 +447,10 @@ not reading a marker on the line above failed 8. CI has a `go-lint` job.
 
 ## Phase 3: compile
 
-Built: see
-[packages/codeupipe-compile-go](../packages/codeupipe-compile-go/README.md).
-Both use only the
-standard library (`go/parser`, `go/ast`, `go/types`, `go/format`). The compiler
-starts only after phase 2 measures `go:run`, as the Rust compiler waited for
-`rust:run`: it is worth writing only if the number leaves room for a gain.
+**Done** (2026-12-23):
+[packages/codeupipe-compile-go](../packages/codeupipe-compile-go/README.md). It
+uses only the standard library (`go/parser`, `go/ast`, `go/types`,
+`go/format`).
 
 ## Order and size
 

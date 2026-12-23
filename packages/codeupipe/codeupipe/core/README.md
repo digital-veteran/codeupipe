@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # core
 
 This package holds the eight primitives: `Payload`, `Filter`, `Predicate`,
@@ -28,13 +29,19 @@ library only.
 - `predicate.py` — `Predicate`: a yes-or-no question about the payload, an
   object with `test(payload) -> bool`. It reads the payload and does not
   write to it.
+- `step_contract.py` — `read_contract(step)`: what a step `requires` and
+  `ensures`. The Pipeline checks it at each run. See conformance/API.md, "Step
+  contracts".
+- `step_contract_error.py` — `StepContractError`: a condition was false.
+- `key_predicate.py` — `KeyPredicate(key, type)`: is the key there, with this
+  type? The one Predicate that the library has.
 - `valve.py` — `Valve`: the step that `Pipeline.add_valve(predicate, filter)`
   makes. The Filter runs only when the predicate is true; when it is false
   the payload passes through unchanged. Not a public name.
 - `tap.py` — `Tap` / `AsyncTap`: read-only observation `Protocol`s
   (`observe(payload) -> None`); must not modify the payload.
 - `state.py` — `State`: pipeline execution metadata — executed/skipped
-  filters, timing, errors, arbitrary metadata. A State belongs to one run.
+  steps, errors and timings. A State belongs to one run.
   `pipeline.state` is the State of the run that started last. A caller with
   more than one run at a time gives each run its own: `run(payload, state)`.
 - `hook.py` — `Hook`: lifecycle ABC with `before`/`after`/`on_error`

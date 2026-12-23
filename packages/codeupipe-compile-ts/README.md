@@ -150,7 +150,7 @@ has an inline layout, and writes State and Hooks only when it is asked to
 
 ## Development
 
-The three TypeScript packages are one npm workspace. Run `npm ci` once, at
+The four TypeScript packages are one npm workspace. Run `npm ci` once, at
 the root of the repository. Then, in this directory:
 
 ```bash

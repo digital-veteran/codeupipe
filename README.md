@@ -2,7 +2,7 @@
 # codeupipe
 
 codeupipe is a library for writing a program as a pipeline of small steps.
-It is for Python and for TypeScript.
+It is for Python, TypeScript, Rust and Go.
 
 There are eight primitives. Each one does one thing.
 
@@ -34,7 +34,7 @@ This repository has fifteen packages.
 | Package | Contents | Reference |
 |---|---|---|
 | `codeupipe` | The eight primitives. A compile command that writes a pipeline as plain Python with no import of codeupipe. A config file reader. No dependencies | [conformance/API.md](conformance/API.md), [docs/compile.md](docs/compile.md), [docs/config.md](docs/config.md) |
-| `codeupipe-lint` | Two linters for pipeline code. Depends on `codeupipe` only | [packages/codeupipe-lint/README.md](packages/codeupipe-lint/README.md) |
+| `codeupipe-lint` | Three linters for pipeline code. Depends on `codeupipe` only | [packages/codeupipe-lint/README.md](packages/codeupipe-lint/README.md) |
 | `codeupipe` for TypeScript | The eight primitives. No dependencies | [packages/codeupipe-ts/README.md](packages/codeupipe-ts/README.md) |
 | `codeupipe-lint` for TypeScript | A linter for pipeline code in TypeScript | [packages/codeupipe-lint-ts/README.md](packages/codeupipe-lint-ts/README.md) |
 | `codeupipe-compile` for TypeScript | Writes a pipeline as plain TypeScript with no import of codeupipe | [packages/codeupipe-compile-ts/README.md](packages/codeupipe-compile-ts/README.md) |
@@ -88,19 +88,21 @@ These changes are not compatible with 1.0.0.
 - **`codeupipe.lower` is now `codeupipe.compile`.** The command is
   `python -m codeupipe.compile`.
 
-The TypeScript packages are new. They are version `0.1.0`. A version below
-1.0 is not stable yet, and a new version can change in a way that is not
-compatible. They are not on npm yet:
+### The TypeScript, Rust and Go packages
+
+They are version `0.1.0`. A version below 1.0 is not stable, and a new
+version can change in a way that is not compatible. They are not on a package
+registry, so install them from this repository.
+
+**TypeScript:**
 [packages/codeupipe-ts/README.md](packages/codeupipe-ts/README.md) says how to
-install them from this repository.
+make and install the packages.
 
-The Rust crate is new too, version `0.1.0` on the same terms. It is not on
-crates.io yet:
+**Rust:**
 [packages/codeupipe-rs/README.md](packages/codeupipe-rs/README.md) says how to
-use it from this repository.
+use the crate as a Git dependency.
 
-The Go package is new too, version `0.1.0` on the same terms. No version is
-tagged yet:
+**Go:**
 [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) says how to
 use it from the `main` branch.
 
@@ -201,9 +203,12 @@ An editable install needs pip 21.3 or later.
 | Command | What it does |
 |---|---|
 | `python -m pytest tests -q` | Runs the tests |
-| `python conformance/run.py` | Runs the conformance cases against the Python dynamic run and the three compiled forms, and against the TypeScript targets that the machine can run |
+| `python conformance/run.py` | Runs the conformance cases against the Python targets, and against the TypeScript, Rust and Go targets that the machine can run. Each language has its live run and its compiled form |
+| `python conformance/examples.py` | Compiles the pricing example of each language and compares what it prints with the live one |
+| `cargo run --manifest-path tools/parity-gate/Cargo.toml -- .` | Runs the checks of the Rust packages, and the conformance cases for Rust and Go. It stops at the first that fails |
 | `python -m codeupipe_lint.anonymous_steps` | Runs the anonymous-step linter. Paths come from `cup.config.json` |
 | `python -m codeupipe_lint.invariants` | Runs the invariant linter. Paths come from `cup.config.json` |
+| `python -m codeupipe_lint.wiring app.pipelines:checkout` | Runs the wiring linter: does each step get the keys that it requires? |
 | `python -m codeupipe.compile examples.pricing.pricing_pipeline:PricingPipeline --out build/pricing` | Compiles the example to `build/pricing/src/steps/` |
 | `python conformance/bench.py` | Measures every target on the benchmark scenarios. It reports numbers and judges nothing |
 | `python -m scorecard.differential` | Compares the compiled code with the dynamic run on random pipelines |
@@ -213,7 +218,7 @@ An editable install needs pip 21.3 or later.
 | Path | Contents |
 |---|---|
 | `packages/codeupipe/` | The `codeupipe` package: `core/`, `compile/` (the compiler), `config.py` |
-| `packages/codeupipe-lint/` | The `codeupipe-lint` package: `anonymous_steps/`, `invariants/` |
+| `packages/codeupipe-lint/` | The `codeupipe-lint` package: `anonymous_steps/`, `invariants/`, `wiring/` |
 | `packages/codeupipe-ts/` | The TypeScript runtime, with its tests and its example |
 | `packages/codeupipe-lint-ts/` | The TypeScript linter, with its tests |
 | `packages/codeupipe-compile-ts/` | The TypeScript compiler, with its tests |
@@ -228,10 +233,11 @@ An editable install needs pip 21.3 or later.
 | `tests/` | The tests for the two Python packages |
 | `examples/pricing/` | The example, with its test in `tests/examples/` |
 | `scorecard/` | The comparison of the compiled code with the dynamic run on random pipelines |
-| `docs/` | Reference for the compiler and the config file |
+| `tools/parity-gate/` | The checks for the Rust packages and the Rust and Go conformance, as one command |
+| `docs/` | Reference for the Python compiler and the config file, and the design decisions of the Rust and Go packages |
 
 The root `pyproject.toml` is not a package. It holds the test settings. The
-root `package.json` is not a package: it makes the three TypeScript packages
+root `package.json` is not a package: it makes the four TypeScript packages
 one npm workspace. The root `Cargo.toml` is not a package either: it makes
 the Rust runtime and its conformance runner one Cargo workspace, which
 builds with no download. The Rust linter needs `syn`, so it is a workspace
@@ -241,15 +247,11 @@ with a `replace`.
 
 ## Other languages
 
-The contract and the conformance cases do not depend on a language. Python
-is the first runtime and TypeScript is the second
-([packages/codeupipe-ts/](packages/codeupipe-ts/)), with its own linter and
-its own compiler. Rust is the third
-([packages/codeupipe-rs/](packages/codeupipe-rs/)), with its own linter and
-its own compiler; its plan is [docs/rust-plan.md](docs/rust-plan.md). Go is
-the fourth ([packages/codeupipe-go/](packages/codeupipe-go/)), with its own
-linter and its own compiler; its plan is
-[docs/go-plan.md](docs/go-plan.md). A runtime in another language must
+The contract and the conformance cases do not depend on a language. Python,
+TypeScript, Rust and Go each have a runtime, a linter, a compiler and
+`codeupipe add`. The design decisions for Rust and Go are in
+[docs/rust-plan.md](docs/rust-plan.md) and [docs/go-plan.md](docs/go-plan.md).
+A runtime in another language must
 implement the contract and add a conformance runner.
 
 ## License

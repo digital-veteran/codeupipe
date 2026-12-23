@@ -1,8 +1,13 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # Compile: what it guarantees
 
 `codeupipe.compile` turns a live `Pipeline` into plain Python with no framework
-import. This page says what the compiler lowers, what it refuses, and what
-the compiled code does not have.
+import. The compilers for
+[TypeScript](../packages/codeupipe-compile-ts/README.md),
+[Rust](../packages/codeupipe-compile-rs/README.md) and
+[Go](../packages/codeupipe-compile-go/README.md) have pages of their own. This
+page says what the Python compiler lowers, what it refuses, and what the
+compiled code does not have.
 
 **The rule: anything that compiles behaves the same as the dynamic `run`.
 Anything that cannot is refused at compile time, with the step named.** A
@@ -17,7 +22,7 @@ There are two modes. Pick per pipeline:
 | State (executed, skipped, errors, timings) | no | yes, into the `state` dict |
 | Hooks | refused | yes, same order as dynamic |
 | layouts | `steps`, `inline` | `steps` only |
-| conformance | 11 pass, 16 partial (State/Hooks unobservable) | **27 / 27 pass** |
+| conformance | no case fails; those about State and Hooks are partial (not observable) | no case fails; one is partial, as compiled code has no Pipeline object to ask for its last State |
 | 10 filters, µs per run (dynamic: 4.92) | 0.84 steps, **0.58 inline** | 1.95 |
 | 10 filters + a Hook (dynamic: 5.96) | refused | 3.03 |
 
@@ -70,12 +75,13 @@ generated `run()` (scorecard findings F3–F8).
 | Valve (predicate object: `test(self, payload)`) | `if step_NN_predicate(data): data = step(data)`, the predicate's literal settings compiled in as `_when_<attr>` constants | conformance, parity spike, `test_export_instance_config` |
 | Tap (`observe`) | the call wrapped in `try/except Exception` (Plane B: never halts) | conformance, `test_export_pipeline` |
 | Nested Pipeline (a named `Pipeline` type) | its steps flattened in place; reported as the one nesting step | conformance, `test_export_pipeline` |
+| Step contract (`requires`, `ensures`) | `if not (condition): raise` around the step, or around the steps of a pipeline. Below | conformance, `test_export_contracts` |
 | Literal instance settings (`self.key` holding a str, number, ...) | compiled in as constants | `test_export_instance_config` |
 | Type hints on a step (`Payload[Reads] -> Payload[Writes]`, hinted locals) | erased: compiled code carries no hints and never imports their names | `test_export_typed_steps` |
-| Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops` |
+| Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops_filter` |
 | The Payload parameter under any name (`call(self, order)`, `test(self, p)`) | the same, followed by its name: an unrelated local called `payload` stays separate | `test_export_parameter_name` |
 
-Evidence: all 30 conformance cases on both layouts (`python:static-steps`,
+Evidence: every conformance case that compiled code can play, on both layouts (`python:static-steps`,
 `python:static-inline`), and the parity spike at 2400/2400 inputs.
 
 ## What is refused
@@ -92,7 +98,28 @@ and the older shape tests beside it.
 | **Async steps** (async `call`/`observe`, Valve around one, async `test`) | static `run` is sync, as the dynamic `run` is: it raises `AsyncStepInSyncRun` on the same pipeline | make the step sync |
 | **`payload.trace_id`, `payload.lineage`, `payload.with_trace`** | a plain dict carries neither | keep the step dynamic |
 | any other attribute of the Payload parameter (`payload._data`, `order.price` on a type of your own, ...) | same: only the operations above have a dict form. The refusal names the parameter as the step wrote it | use a compilable operation, or keep a step over a type of your own dynamic |
-| callables or objects on `self` (filter or predicate), steps writing `self.x` | no source or literal to compile in | literal settings (predicates and filters are module-level classes anyway: the runtime refuses anything else) |
+| callables or objects on `self` (filter, predicate, or condition of a step contract), steps writing `self.x` | no source or literal to compile in | literal settings (predicates and filters are module-level classes anyway: the runtime refuses anything else) |
+
+## Step contracts in compiled code
+
+Compiled code checks step contracts (conformance/API.md, "Step contracts") in
+both modes and both layouts, at the same places as the live run.
+
+- **A `KeyPredicate`** becomes an expression on the dict, such as
+  `"price" in data`.
+- **A Predicate of your own** is compiled as that of a Valve is, into a module of
+  its own: `condition_01_not_negative_predicate.py`. One that cannot be
+  compiled is refused, and the message names the step, the side and the
+  condition.
+- **The error** is `StepContractError`, with the same text, `step`, `side` and
+  `condition`. The package has its own class, because it imports no framework:
+  `from <package> import StepContractError`.
+- **Only a pipeline that has a step contract gets this code.**
+
+Measured on one Windows PC, 10 Filters that each add 1, with one `requires` and one
+`ensures` on each: 0.34 µs becomes 1.14 in the `steps` layout, 0.24 becomes 1.03 in
+`inline`, and 0.62 becomes 1.49 with `observe=True`. So about 0.04 µs for each
+check.
 
 ## What the fast mode gives up
 
@@ -117,7 +144,8 @@ state["executed"], state["skipped"], state["errors"], state["timings"], state["t
 ```
 
 It reproduces the dynamic run's observable behaviour exactly, and the
-`python:static-observe` conformance target checks it on all 30 cases:
+`python:static-observe` conformance target checks it
+([MATRIX.md](../conformance/MATRIX.md)):
 
 - **State** is written into the `state` dict you pass (reset each run):
   `executed`, `skipped`, `errors` as `(name, error)`, `timings` (only with
@@ -137,8 +165,7 @@ It reproduces the dynamic run's observable behaviour exactly, and the
   them, in State and in Hooks, as dynamically. Their inner skips and Tap
   errors belong to the inner run and do not appear.
 - **Tap failures** are recorded in `errors` and never reach `on_error`.
-- Not carried: **lineage** (use `executed`), event listeners and contracts
-  (refused, above).
+- Not carried: **lineage** (use `executed`).
 
 Cost: 10 filters run in 1.95 µs against 0.84 for the fast per-step layout
 and 4.92 for the dynamic run: about 2.5× faster than dynamic with the same
@@ -154,5 +181,3 @@ State and Hooks. With a Hook attached, 3.03 µs against 5.96.
   exactly as you would on `pipeline.state` and a Hook in the dynamic
   runtime. `tests/compile/test_export_observe.py` runs both forms side by side
   and asserts they match.
-- `run_filter` and `assert_state` from `codeupipe.testing` target the
-  dynamic runtime only.

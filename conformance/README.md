@@ -78,9 +78,9 @@ load a number can leave the band.
 | | meaning |
 |---|---|
 | ✅ | every expectation matched |
-| ✅* | everything the target *can observe* matched. Static code has no State or Hooks, so those checks cannot run |
+| ✅* | everything the target *can observe* matched. The fast modes of compiled Python have no State or Hooks, and no compiled form has a Pipeline object, so those checks cannot run |
 | ❌ | something observable differed |
-| ➖ | the target cannot express the case (e.g. the compiler refuses a nested pipeline). Never counted as a pass |
+| ➖ | the target cannot express the case (e.g. a case about a sync `run` that refuses async work, on a target that has no such `run`). Never counted as a pass |
 
 ## Case format (`cases/*.json`)
 
@@ -108,6 +108,12 @@ Three more keys are for the cases about State and runs that overlap:
 - `expect.pipeline_state`: `state` on the Pipeline after the run ends. A
   compiled form is a function and has no Pipeline object, so it cannot
   show this.
+
+A step contract is `"requires"` and `"ensures"`, lists of conditions, on a
+filter, on the `filter` of a valve, on a tap (`requires` only), on a nested
+pipeline, or on the case itself for its pipeline. Such a case has `"needs":
+"step_contracts"`, and is played on the targets that check them: those of
+Python, live and compiled.
 
 An async step is a filter step with `"async": true`, and an async Hook is
 `"hooks": "async"`. A case with
@@ -138,6 +144,9 @@ Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
 | tap | `fail` message | raise |
 | valve `when` | `equals` key, value | `get(key) == value` |
 | valve `when` | `truthy` key | `get(key)` is truthy (missing ⇒ false) |
+| condition | `key` key, type | a `KeyPredicate`; `type` can be left out |
+| condition | `equals` key, value | `EqualsPredicate`: `get(key) == value` |
+| condition | `fail` message | `FailPredicate`: raise |
 | hooks | `"hooks": true` | record `before:<step>`, `after:<step>`, `error:<step>`; pipeline-level events use an empty step name. On a filter failure: `error:<step>` then `error:`. The runner maps each reported step label (API.md) back to the case's step name |
 
 ## Runner protocol

@@ -168,9 +168,8 @@ two alternated):
 
 The more a step does, the less the pipeline costs next to it: with steps
 of real work the gain is small. The large gain is for many runs of light
-steps. Before the compiled code borrowed the caller's text, signup ran in
-0.164 µs (3.1x): it copied the email and the coupon, and made the setting
-"Welcome", at each run.
+steps. The steps read the caller's text where it is. Text that no step writes is
+copied once, into the output. That is much of the gain in signup.
 
 ## How it is checked
 

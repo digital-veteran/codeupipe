@@ -1,8 +1,16 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # Plan: codeupipe for Rust
 
-This is a plan, not a reference. It says how the third runtime is added: a
-Rust runtime with the same contract ([conformance/API.md](../conformance/API.md)),
-judged by the same conformance cases, in the same layout as TypeScript.
+**This plan is finished.** It is kept as the record of the decisions and of what
+was measured. A part with a date says what was true on that date. For what the
+packages do, read their READMEs:
+[runtime](../packages/codeupipe-rs/README.md),
+[linter](../packages/codeupipe-lint-rs/README.md) and
+[compiler](../packages/codeupipe-compile-rs/README.md).
+
+The plan was for a Rust runtime with the same contract
+([conformance/API.md](../conformance/API.md)), judged by the same conformance
+cases, in the same layout as TypeScript.
 
 **How it is built: from the contract, tests first.** Each behaviour starts as
 a failing test that comes from a rule of the contract or from a test of the
@@ -290,10 +298,10 @@ pass, and `cargo run --example pricing` prints the result and the State.
 ## Phase 2: conformance
 
 **Done** (2026-10-27): `rust:run` passed all 27 cases, with nothing
-unsupported. The contract has since added three cases, from "A State
-belongs to one run" (`run(p, state)`, and a run inside a run); Rust does not
-pass them yet; "A State for each run" below adds them. To check that the runner catches a broken runtime, the core was
-changed so that it did not record a Tap failure: 3 cases failed. The runner
+unsupported. The cases for "A State belongs to one run" are in "A State for
+each run", below.
+
+To check that the runner catches a broken runtime, the core was changed so that it did not record a Tap failure: 3 cases failed. The runner
 has 7 tests of its JSON reader and writer. `bench.py` measures `rust:run`, its
 baseline is kept under its own key (`rust`, not a Python version), and CI has a `rust` job, which also
 builds with Rust 1.75 (D9).
@@ -320,7 +328,7 @@ the core, with no change to its behaviour or its API:
 
 µs per run, Apple Silicon, one run:
 
-| scenario | python:run | python:static-inline | rust:run before | rust:run now |
+| scenario | python:run | python:static-inline | rust:run, first version | rust:run, with the three changes |
 |---|---|---|---|---|
 | `micro-pass` (10 filters) | 4.94 | 0.606 | 1.10 | 0.246 |
 | `valve-gated` | 5.81 | 0.801 | 1.24 | 0.301 |
@@ -328,21 +336,19 @@ the core, with no change to its behaviour or its API:
 | `hook` | 5.88 | — | 1.10 | 0.247 |
 | `heavy-allocation` (50 inserts) | 16.05 | 1.49 | 7.26 | 4.24 |
 
-The dynamic Rust run is now 20 times faster than `python:run`, and 2.5 times
-faster than compiled Python, except where a run makes 50 new keys: there each
-new key is an allocation and a hash, and a Python dict is hard to beat. **So
-phase 3 waits**: the dynamic run already costs about 25 ns a step, and a
-compiler would remove nanoseconds that few pipelines would notice. The README
-says "no compiler yet".
+With the changes, the dynamic Rust run is 20 times faster than `python:run`, and
+2.5 times faster than compiled Python, except where a run makes 50 new keys: there each
+new key is an allocation and a hash, and a Python dict is hard to beat. A
+dynamic step costs about 25 ns. Phase 3 says what that meant for the compiler.
 
-**50 new keys, later** ([#20](https://github.com/orchestrate-solutions/codeupipe/issues/20),
+**50 new keys** ([#20](https://github.com/orchestrate-solutions/codeupipe/issues/20),
 2026-10-29). Measured apart, the 4.2 µs of 50 new keys was 1.4 µs for the
 key (an `Arc<str>` for each) and 1.9 µs for the index (SipHash, a lookup
 and then an insert, and a copy of the key into the index). Two changes, with
 no change to the API or to the order of the keys:
 
 1. **A key of 22 bytes or fewer is kept in the entry**, with no allocation.
-   A longer key is shared, as before. A clone of a map copies a short key with
+   A longer key is a shared `Arc<str>`. A clone of a map copies a short key with
    no atomic count.
 2. **The index maps the hash of a key to its place.** One hash for each
    insert, and no copy of the key. Two keys with one hash share a place, and
@@ -391,7 +397,7 @@ false). No case depends on them yet.
 
 ## A State for each run
 
-**Done** (2026-10-27). The contract on beta says that a State belongs to one
+**Done** (2026-10-27). The contract says that a State belongs to one
 run, not to the Pipeline (conformance/API.md, "State"). In Rust:
 
 - **`run(&self, ...)`** in place of `run(&mut self, ...)`, so that a step can
@@ -447,33 +453,28 @@ because it removes the interpreter's work. Rust's dynamic run is already
 machine code. What a compile removes in Rust is the State, the label strings,
 the Hook loop and the call through `dyn Filter`. That could be 2 to 3 times,
 or less. **Phase 2 measures `rust:run` first. Phase 3 starts only if the
-number leaves room for a gain that is worth a compiler.** If it does not, the
-compiler waits, and the Rust row in the README says "no compiler".
+number leaves room for a gain that is worth a compiler.**
 
-Measured in phase 2 (2026-10-27): it does not, for now. After the work on the
-core, a dynamic step costs about 25 ns, and the dynamic run is faster than
-compiled Python in four of the five scenarios. The compiler waits until a
-real pipeline shows a need.
-
-**Started (2026-10-28), as a struct and not a value type.** Hand-compiled
+The answer depends on how the compiled code holds the data. Hand-compiled
 forms were measured against `Pipeline::run`, on the five scenarios, the
 pricing example and a step of real text work. Plain functions on a Payload
-(the shape that this plan first had in mind, with a `Value` in the module)
-gain 1.1 to 1.7 times: about 10 ns a step. A static pipeline from generics
+(with a `Value` in the module) gain 1.1 to 1.7 times: about 10 ns a step. A static pipeline from generics
 reaches the same with no compiler. The large gain is the data: with a struct
 that has one field for each key, the pricing example runs in about 2 ns, and
-work on text 3 times faster. So the first version of the compiler writes a
-struct, and keeps the rest of this section's rules: the same output, a
-refusal with the place, a codeupipe pipeline itself. It is in
-`packages/codeupipe-compile-rs/` ([README](../packages/codeupipe-compile-rs/README.md)).
-Not in it yet: the conformance target `rust:static`, and nested pipelines.
+work on text 3 times faster. **So the compiler writes a struct.**
 
-The next gain was measured by hand before it was built: the compiled code
-reads the caller's text where it is, and copies only the text that no step
-writes, so signup went from 3.1 to 5.9 times faster than `Pipeline::run`.
-Computing only the keys that the caller keeps would gain more where an
+The compiled code reads the caller's text where it is, and copies only the text
+that no step writes: signup runs 5.9 times faster than `Pipeline::run`, against 3.1 times
+with a copy of each text. Computing only the keys that the caller keeps would gain more where an
 output that nobody keeps is expensive. It waits for a real pipeline that
 shows the need: [#25](https://github.com/orchestrate-solutions/codeupipe/issues/25).
+
+**Done** (2026-12-23): `packages/codeupipe-compile-rs/`, with `rust:static`,
+nested pipelines, State, Hooks and timings (`run_observed`), and `to_dict`,
+`merge` and `copy`. Its [README](../packages/codeupipe-compile-rs/README.md) has
+the tables of what compiles and what is refused.
+
+What follows is the plan as it was written, for a map and not a struct.
 
 ### The value type in compiled code
 
@@ -580,8 +581,8 @@ correctness. The others are about form.
 | 0 | Settle D1 to D10 | One review of this page |
 | 1 | Core crate, example, README | About 600 lines with tests (TypeScript: 415 lines of source) |
 | 2 | Runner, `run.py`, bench, CI, documents | About 400 lines, most of it the JSON reader and the `cup_ops` |
-| 3 | Compiler and `rust:static`. **Started**: the compiler, as a struct; `rust:static` not yet | About 1,000 lines (TypeScript: 851 lines of source). Written: 1,471 of source, 268 of tests |
+| 3 | Compiler and `rust:static`. **Done** (2026-12-23) | About 1,000 lines (TypeScript: 851 lines of source). Written: 1,471 of source, 268 of tests |
 | 4 | Linter. **Done** | About 1,200 lines (written: 2,060 of source with its comments, 950 of tests) |
 
-Phases 1 and 2 are one release: `codeupipe` 0.1.0 for Rust, in the
-conformance matrix. Phases 3 and 4 are later versions.
+`codeupipe` 0.1.0 for Rust is phases 1 and 2. The compiler and the linter are
+packages of their own.

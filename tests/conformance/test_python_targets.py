@@ -42,6 +42,6 @@ def test_observable_export_is_judged_on_state_and_hooks_too(report):
     cases about what a sync ``run`` refuses, which it cannot express."""
     summary = report["targets"]["python:static-observe"]
     needs = [case for path in (CONFORMANCE / "cases").glob("*.json")
-             for case in json.loads(path.read_text()) if "needs" in case]
+             for case in json.loads(path.read_text()) if case.get("needs") == "sync_refusal"]
     assert summary["unsupported"] == len(needs), summary
     assert summary["pass"] == report["cases"] - len(NEEDS_A_PIPELINE_OBJECT) - len(needs), summary

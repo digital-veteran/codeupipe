@@ -196,7 +196,7 @@ that keeps names, and the labels change only in the second.
 
 Node 22.18 or later runs the `.ts` files as they are.
 
-The three TypeScript packages are one npm workspace. Run `npm ci` once, at
+The four TypeScript packages are one npm workspace. Run `npm ci` once, at
 the root of the repository. Then, in this directory:
 
 ```bash

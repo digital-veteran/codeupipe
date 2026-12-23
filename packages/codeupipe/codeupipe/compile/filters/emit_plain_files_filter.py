@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """
 EmitPlainFilesFilter — PipelineIR steps -> one plain-Python file each.
 
@@ -35,6 +36,8 @@ class EmitPlainFilesFilter:
         files = list(payload.get("files") or [])
 
         for step in pipeline_ir.steps:
+            if step.kind == "check":  # its lines are in run()
+                continue
             imports = tuple(getattr(step, "imports", ()) or ())
             definitions = [ast.parse(d) for d in (getattr(step, "definitions", ()) or ())]
             call_ast = ast.parse(ast.unparse(step.call_ast)).body[0]

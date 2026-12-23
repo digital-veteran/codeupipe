@@ -54,7 +54,7 @@ told. See [tests/expected/](tests/expected/).
 | Filter, Predicate, Tap | A function on the struct, with the body of the method |
 | `AddPipeline(codeupipe.NewNamedPipeline(T{}))` | One function that calls the steps of `T` |
 | A step made as `T{}`, `T{Field: literal}` or `&T{...}` | Each field is a variable of the module |
-| `payload.Get(K)` | `payload.K.Any()`, so each type assertion and type switch works as before |
+| `payload.Get(K)` | `payload.K.Any()`, so each type assertion and type switch works as it does on a Payload |
 | `payload.Has(K)`, `Insert`, `Remove` | The field |
 | `UseHook(H{})` on the outer pipeline | `SourceHooks`, and `RunObserved` only: there is no `Run`, so a Hook is not lost unseen |
 | Constants, functions and types of the package that a step uses | Copied into the module |

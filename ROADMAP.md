@@ -14,13 +14,8 @@ documented there.
 
 **Parity:** each language we use has the same runtime behavior,
 `codeupipe add`, a linter, and a compiler, each checked by shared tests. The
-pricing example of each language runs, compiles, and prints the same compiled.
-
-**Correction (2026-12-23).** An earlier version of this file showed the Rust and
-Go compilers as done. They refused `to_dict`, so neither could compile its own
-pricing example. The shared cases did not use `to_dict` or `copy`, and the Rust
-and Go tests wrote `merge` as separate inserts, so nothing showed it. Both are
-fixed, and the cases and CI now check them.
+pricing example of each language runs, compiles, and prints the same compiled. The
+shared cases and CI check this.
 
 ## Where we are
 
@@ -34,15 +29,13 @@ fixed, and the cases and CI now check them.
 | Async steps in compiled code | no | yes | no | not needed |
 | Compiled code: `to_dict`, `merge`, `copy` | yes | yes | yes | yes |
 | Compiled pricing example prints what the live one does | yes | yes | yes | yes |
-| Cases that the compiled form passes, of 37 | 34 | 34 | 33 | 33 |
+| Cases that the compiled form passes, of the 37 with no step contract | 34 | 34 | 33 | 33 |
 
 ## Phase 0: housekeeping
 
 - [x] CI runs on `dev` and passes
 - [x] Change notices on modified files (Apache 2.0, section 4b)
-- [x] `PipelineBuilder` in the Rust README (the builder was removed later)
-- [x] Fix stale docs: `conformance/API.md` says Go has no linter; the Rust
-      README says no compiler is planned
+- [x] The docs describe the linters and compilers that exist
 - [x] Confirm the definition of parity above
 
 ## Phase 1: parity
@@ -96,10 +89,14 @@ passes every shared case, run and compiled, but for these:
 
 ## Phase 2: contracts
 
-- [ ] Design: how a step states what it requires and guarantees
-- [ ] Add it to `conformance/API.md`, with cases
-- [ ] Check contracts at run time in one language, then the others
-- [ ] Explore checking before run time (linter or compiler)
+- [x] Design: how a step states what it requires and guarantees:
+      [docs/contracts-plan.md](docs/contracts-plan.md)
+- [x] Add it to `conformance/API.md`, with cases
+- [x] Check contracts at run time in Python, and try them on two pipelines
+- [x] Decide from the trial: go on
+- [x] Python: compiled code checks them, and the linter finds a misspelled one
+- [x] Explore checking before run time: the wiring linter, in Python
+- [ ] TypeScript, Rust and Go: the runtime, the compiler and the linter of each
 
 Run-time checks are not proofs. Rattle proves its guarantees; this would be a
 first step in that direction.
