@@ -79,6 +79,7 @@ made once, by a function of its own, and not at each run. See
 |---|---|
 | `impl NamedPipeline for P` (of `Payload`) | `pub fn run(input: &PData)`. `add_steps` only adds steps (a `let` for a setting is allowed; the setting must still be a literal) |
 | Filter (`call`) | A function on `&mut PData` |
+| `add_pipeline(Pipeline::named(T))` | The steps of `T`, in place |
 | Valve | `if predicate(&payload) { filter(&mut payload)?; }` |
 | Tap (`observe`) | `let _ = tap(&payload);`: a failure does not stop the run |
 | A step made as `T`, `T { field: literal }` or `T::new(literal, ...)` | Each field of the step is a constant, from the literal; a `String` field is made once. `new` may keep a parameter as it is, or with `.to_string()`, `.into()`, `.to_owned()` or `String::from(..)` |
@@ -103,8 +104,8 @@ key that the steps only test (`has`) or remove is text. Each field is an
 
 | Shape | What to do |
 |---|---|
-| A Hook, or `observe(...)` on the pipeline | The compiled code has no lifecycle and no State. Run the pipeline itself |
-| A nested pipeline (`add_pipeline`) | Not compiled yet. Add its steps to this pipeline |
+| A Hook added in `add_steps`, or `observe(...)` | Give an `Observer` to `run_observed`; for timing and lineage, run the pipeline itself |
+| A nested pipeline made in another way than `Pipeline::named(T)`, or nested in itself | Make it as `Pipeline::named(T)` |
 | A pipeline of a type of your own (`NamedPipeline<Order>`) | It is plain data already |
 | A setting that is not a literal, or that the constructor computes | Give each setting as a literal, and compute in the method of the step |
 | A key that is not text in the code | Write the key, or give it as a setting |
@@ -127,10 +128,8 @@ runtime's own pricing example is refused, because its Tap prints
 
 ## What the compiled code does not have
 
-- **State.** No `executed`, `skipped`, `errors` or `timings`.
-- **Hooks.** A pipeline with a Hook is refused.
-- **Tap errors.** They are contained, as in the pipeline, but not recorded.
-- **Labels.** A function has a name such as `cup_01_discount_filter`.
+- **Timings and lineage.**
+- **Your `Hook` types.** A pipeline with a Hook is refused. `run_observed(input, &mut observer)` takes an `Observer`, which reads the compiled struct. `RunState` is the Observer that records `executed`, `skipped` and Tap errors. `run` watches nothing and costs nothing extra.
 - **A Payload.** The caller gives and gets the struct.
 
 ## How fast
@@ -167,7 +166,6 @@ steps. Before the compiled code borrowed the caller's text, signup ran in
 
 - A conformance target `rust:static`, judged by the cases of
   `conformance/cases/` as `typescript:static` is.
-- Nested pipelines.
 - A `from_map`/`to_map` for a caller that has a Payload.
 - `--keep`, to compute only the keys that the caller keeps
   ([#25](https://github.com/orchestrate-solutions/codeupipe/issues/25)).

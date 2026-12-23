@@ -1,0 +1,246 @@
+use std::collections::HashMap;
+
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote};
+
+use crate::lowered_step::LoweredStep;
+use crate::step::StepPlan;
+
+/// The calls of `run_observed`, with what an Observer is told around each
+/// one, in the order of the live pipeline.
+pub(crate) struct Calls<'a> {
+    lowered: std::slice::Iter<'a, LoweredStep>,
+    /// One function for each nested pipeline, and the type of its parameter.
+    pub(crate) nested: Vec<TokenStream>,
+    payload_type: TokenStream,
+}
+
+// cup: allow-plain a part of the emit step: it writes the calls
+impl<'a> Calls<'a> {
+    pub(crate) fn new(functions: &'a [LoweredStep], payload_type: TokenStream) -> Self {
+        Calls {
+            lowered: functions.iter(),
+            nested: Vec::new(),
+            payload_type,
+        }
+    }
+
+    fn next(&mut self) -> syn::Ident {
+        let lowered = self.lowered.next().expect("a function for each step");
+        format_ident!("{}", lowered.name)
+    }
+
+    /// The label of each step, as the live pipeline gives it: the type name,
+    /// with a number from its second use in one pipeline.
+    fn label(uses: &mut HashMap<String, usize>, base: &str) -> String {
+        let count = uses.entry(base.to_string()).or_insert(0);
+        *count += 1;
+        match *count {
+            1 => base.to_string(),
+            n => format!("{base}#{n}"),
+        }
+    }
+
+    /// A call that stops the run when it fails.
+    fn gated(label: &str, call: TokenStream) -> TokenStream {
+        quote! {
+            match #call {
+                Ok(()) => observer.executed(#label),
+                Err(error) => return Err(failed(observer, #label, error, &payload)),
+            }
+        }
+    }
+
+    /// The observed steps of the pipeline.
+    pub(crate) fn observed(&mut self, plans: &[StepPlan]) -> Vec<TokenStream> {
+        let mut uses = HashMap::new();
+        let mut calls = Vec::new();
+        for plan in plans {
+            calls.push(match plan {
+                StepPlan::Tap(step) => {
+                    let label = Self::label(&mut uses, &step.type_name);
+                    let tap = self.next();
+                    quote! {
+                        if let Err(error) = #tap(&payload) {
+                            observer.tap_error(#label, error);
+                        }
+                        observer.executed(#label);
+                    }
+                }
+                StepPlan::Filter(step) => {
+                    let label = Self::label(&mut uses, &step.type_name);
+                    let filter = self.next();
+                    let call = Self::gated(&label, quote!(#filter(&mut payload)));
+                    quote! {
+                        observer.before(Some(#label), &payload);
+                        #call
+                        observer.after(Some(#label), &payload);
+                    }
+                }
+                StepPlan::Valve(_, step) => {
+                    let label = Self::label(&mut uses, &step.type_name);
+                    let (predicate, filter) = (self.next(), self.next());
+                    let call = Self::gated(&label, quote!(#filter(&mut payload)));
+                    quote! {
+                        observer.before(Some(#label), &payload);
+                        if #predicate(&payload) {
+                            #call
+                        } else {
+                            observer.skipped(#label);
+                        }
+                        observer.after(Some(#label), &payload);
+                    }
+                }
+                StepPlan::Nested(name, inner) => {
+                    let label = Self::label(&mut uses, name);
+                    let function = self.nested_function(inner);
+                    quote! {
+                        observer.before(Some(#label), &payload);
+                        // A failure inside leaves the outer data as it was. The
+                        // copy is made only for an Observer that reads it.
+                        let kept = if O::READS_DATA { Some(payload.clone()) } else { None };
+                        match #function(&mut payload) {
+                            Ok(()) => observer.executed(#label),
+                            Err(error) => {
+                                if let Some(kept) = kept {
+                                    payload = kept;
+                                }
+                                return Err(failed(observer, #label, error, &payload));
+                            }
+                        }
+                        observer.after(Some(#label), &payload);
+                    }
+                }
+            });
+        }
+        calls
+    }
+
+    /// The steps of a nested pipeline as one function. They are not observed,
+    /// as the inner run of the live pipeline is not.
+    fn nested_function(&mut self, plans: &[StepPlan]) -> syn::Ident {
+        let body: Vec<TokenStream> = plans
+            .iter()
+            .map(|plan| match plan {
+                StepPlan::Filter(_) => {
+                    let f = self.next();
+                    quote!(#f(payload)?;)
+                }
+                StepPlan::Valve(..) => {
+                    let (predicate, filter) = (self.next(), self.next());
+                    quote!(if #predicate(payload) { #filter(payload)?; })
+                }
+                StepPlan::Tap(_) => {
+                    let t = self.next();
+                    quote!(let _ = #t(payload);)
+                }
+                StepPlan::Nested(_, inner) => {
+                    let f = self.nested_function(inner);
+                    quote!(#f(payload)?;)
+                }
+            })
+            .collect();
+        let name = format_ident!("cup_nested_{:02}", self.nested.len() + 1);
+        let payload_type = &self.payload_type;
+        self.nested.push(quote! {
+            fn #name(payload: &mut #payload_type) -> Result<(), StepError> {
+                #(#body)*
+                Ok(())
+            }
+        });
+        name
+    }
+}
+
+/// What a module gives to watch a run: the Observer trait, RunState, and the
+/// helper for a failure.
+pub(crate) fn support() -> TokenStream {
+    quote! {
+        #[doc = " Watches a run: the Hooks of compiled code. Implement what you need. `()`"]
+        #[doc = " watches nothing and costs nothing."]
+        #[allow(dead_code)]
+        pub trait Observer<D> {
+            #[doc = " `false` when the data is not read, so that no copy is made for it."]
+            const READS_DATA: bool = true;
+            #[doc = " Before a step, or before the run (`step` is `None`)."]
+            fn before(&mut self, _step: Option<&'static str>, _data: &D) {}
+            #[doc = " After a step, or after the run (`step` is `None`)."]
+            fn after(&mut self, _step: Option<&'static str>, _data: &D) {}
+            #[doc = " A step failed: told for the step, then for the run (`step` is `None`)."]
+            fn on_error(&mut self, _step: Option<&'static str>, _error: &StepError, _data: &D) {}
+            #[doc = " A step ran."]
+            fn executed(&mut self, _step: &'static str) {}
+            #[doc = " A Valve did not run its Filter."]
+            fn skipped(&mut self, _step: &'static str) {}
+            #[doc = " A Tap failed. The run goes on."]
+            fn tap_error(&mut self, _step: &'static str, _error: StepError) {}
+        }
+
+        impl<D> Observer<D> for () {
+            const READS_DATA: bool = false;
+        }
+
+        #[doc = " What happened in one run."]
+        #[allow(dead_code)]
+        #[derive(Debug, Default)]
+        pub struct RunState {
+            pub executed: Vec<&'static str>,
+            pub skipped: Vec<&'static str>,
+            pub errors: Vec<(&'static str, StepError)>,
+        }
+
+        impl<D> Observer<D> for RunState {
+            const READS_DATA: bool = false;
+            fn executed(&mut self, step: &'static str) {
+                self.executed.push(step);
+            }
+            fn skipped(&mut self, step: &'static str) {
+                self.skipped.push(step);
+            }
+            fn tap_error(&mut self, step: &'static str, error: StepError) {
+                self.errors.push((step, error));
+            }
+        }
+
+        #[doc = " Two observers of one run, such as a RunState and your own."]
+        impl<D, A: Observer<D>, B: Observer<D>> Observer<D> for (A, B) {
+            const READS_DATA: bool = A::READS_DATA || B::READS_DATA;
+            fn before(&mut self, step: Option<&'static str>, data: &D) {
+                self.0.before(step, data);
+                self.1.before(step, data);
+            }
+            fn after(&mut self, step: Option<&'static str>, data: &D) {
+                self.0.after(step, data);
+                self.1.after(step, data);
+            }
+            fn on_error(&mut self, step: Option<&'static str>, error: &StepError, data: &D) {
+                self.0.on_error(step, error, data);
+                self.1.on_error(step, error, data);
+            }
+            fn executed(&mut self, step: &'static str) {
+                Observer::<D>::executed(&mut self.0, step);
+                Observer::<D>::executed(&mut self.1, step);
+            }
+            fn skipped(&mut self, step: &'static str) {
+                Observer::<D>::skipped(&mut self.0, step);
+                Observer::<D>::skipped(&mut self.1, step);
+            }
+            fn tap_error(&mut self, step: &'static str, error: StepError) {
+                let text = error.to_string();
+                Observer::<D>::tap_error(&mut self.0, step, error);
+                Observer::<D>::tap_error(&mut self.1, step, text.into());
+            }
+        }
+
+        fn failed<D, O: Observer<D>>(
+            observer: &mut O,
+            step: &'static str,
+            error: StepError,
+            data: &D,
+        ) -> StepError {
+            observer.on_error(Some(step), &error, data);
+            observer.on_error(None, &error, data);
+            error
+        }
+    }
+}

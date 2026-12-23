@@ -157,12 +157,20 @@ impl LowerStepsFilter {
         });
         Ok(())
     }
-}
 
-impl Filter<CompileRun> for LowerStepsFilter {
-    fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
-        for (at, plan) in run.steps.clone().iter().enumerate() {
-            let number = format!("cup_{:02}", at + 1);
+    /// Each step in order, also the steps of a nested pipeline. `count` numbers them.
+    fn lower_all(
+        run: &mut CompileRun,
+        plans: &[StepPlan],
+        count: &mut usize,
+    ) -> Result<(), Refusal> {
+        for plan in plans {
+            if let StepPlan::Nested(_, inner) = plan {
+                Self::lower_all(run, inner, count)?;
+                continue;
+            }
+            *count += 1;
+            let number = format!("cup_{count:02}");
             match plan {
                 StepPlan::Filter(step) | StepPlan::Tap(step) => Self::lower(
                     run,
@@ -181,8 +189,17 @@ impl Filter<CompileRun> for LowerStepsFilter {
                         format!("{number}_{}", Self::snake(&filter.type_name)),
                     )?;
                 }
+                StepPlan::Nested(..) => unreachable!("handled above"),
             }
         }
+        Ok(())
+    }
+}
+
+impl Filter<CompileRun> for LowerStepsFilter {
+    fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
+        let plans = run.steps.clone();
+        Self::lower_all(run, &plans, &mut 0)?;
         Ok(())
     }
 }
