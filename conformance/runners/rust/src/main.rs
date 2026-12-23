@@ -23,9 +23,9 @@ use std::sync::{Arc, Mutex};
 
 use codeupipe::{Filter, Map, Payload, Pipeline, Predicate, State, Value};
 use cup_ops::{
-    sink, AddFilter, AppendFilter, CopyFilter, EqualsPredicate, FailFilter, FailTap, HasFilter,
-    MergeFilter, MutateFilter, NoopHook, NoopTap, RecordHook, RecordTap, RemoveFilter,
-    RunAgainFilter, SetFilter, TruthyPredicate, ForkFilter, ToDictFilter,
+    sink, AddFilter, AppendFilter, CopyFilter, EqualsPredicate, FailFilter, FailTap, ForkFilter,
+    HasFilter, MergeFilter, MutateFilter, NoopHook, NoopTap, RecordHook, RecordTap, RemoveFilter,
+    RunAgainFilter, SetFilter, ToDictFilter, TruthyPredicate,
 };
 use target::{Mixed, Target};
 
