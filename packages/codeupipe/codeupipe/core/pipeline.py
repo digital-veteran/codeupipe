@@ -273,7 +273,7 @@ class Pipeline(Generic[TInput, TOutput]):
                     state.mark_executed(name)
                     continue
 
-                _step_t0 = time.monotonic()
+                _step_t0 = time.perf_counter()
                 _failing = name
 
                 for hook in self._hooks:
@@ -310,7 +310,7 @@ class Pipeline(Generic[TInput, TOutput]):
                     await self._invoke(hook.after, name, payload)
 
                 if self._observe_timing:
-                    state.record_timing(name, time.monotonic() - _step_t0)
+                    state.record_timing(name, time.perf_counter() - _step_t0)
                 if self._observe_lineage:
                     self._stamp(payload, name)
 
@@ -320,7 +320,7 @@ class Pipeline(Generic[TInput, TOutput]):
 
         except Exception as e:
             if _step_t0 is not None and _step_name is not None and self._observe_timing:
-                state.record_timing(_step_name, time.monotonic() - _step_t0)
+                state.record_timing(_step_name, time.perf_counter() - _step_t0)
             if _failing is not None:
                 # The failing step first, then the pipeline: on_error mirrors
                 # before/after, which fire at both levels.
@@ -468,7 +468,7 @@ class Pipeline(Generic[TInput, TOutput]):
                     continue
 
                 if timed:
-                    _step_t0 = time.monotonic()
+                    _step_t0 = time.perf_counter()
                 _failing = name
 
                 for hook in hooks:
@@ -502,7 +502,7 @@ class Pipeline(Generic[TInput, TOutput]):
                     hook.after(name, payload)
 
                 if timed:
-                    state.record_timing(name, time.monotonic() - _step_t0)
+                    state.record_timing(name, time.perf_counter() - _step_t0)
                 if self._observe_lineage:
                     self._stamp(payload, name)
 
@@ -512,7 +512,7 @@ class Pipeline(Generic[TInput, TOutput]):
 
         except Exception as e:
             if timed and _step_t0 is not None and _step_name is not None:
-                state.record_timing(_step_name, time.monotonic() - _step_t0)
+                state.record_timing(_step_name, time.perf_counter() - _step_t0)
             if _failing is not None:
                 # The failing step first, then the pipeline: on_error mirrors
                 # before/after, which fire at both levels.

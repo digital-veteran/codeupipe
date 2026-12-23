@@ -1,19 +1,26 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 // AddPipeline: the whole command on a project of its own, in a temporary
 // directory. The five steps of the contract, in the order of the pipeline.
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeupipe_add::{add, AddRun, Refusal};
+
+/// How many projects this run made: two tests can read the same time.
+static MADE: AtomicUsize = AtomicUsize::new(0);
 
 /// A new directory for one test, so that tests that run at the same time do
 /// not see each other's files. It stays: the machine clears it.
 fn project() -> PathBuf {
     let directory = std::env::temp_dir().join(format!(
-        "cup-add-rs-{}-{}",
+        "cup-add-rs-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.subsec_nanos())
+            .map_or(0, |since| since.subsec_nanos()),
+        MADE.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir_all(directory.join("src")).expect("the project can be made");
     fs::write(
