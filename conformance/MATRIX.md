@@ -12,8 +12,8 @@ compiled forms, the TypeScript run and its compiled form, the Rust run, async
 run and compiled form, and the Go run and its compiled form. `rust:static` and
 `go:static` also show ➖ for what their compilers cannot express.
 
-The `contract/` cases are about step contracts. Python has them, live and
-compiled. The other languages do not have them yet.
+The `contract/` cases are about step contracts. Python and TypeScript have
+them, live and compiled. Rust and Go do not have them yet.
 
 The fast modes (`python:static-steps`, `python:static-inline`) expose no State
 or Hooks, so they pass those cases as ✅\*. `static-observe` (compile with
@@ -25,27 +25,27 @@ function and has no such object. See
 
 | case | python:run | python:run_async | python:static-steps | python:static-inline | python:static-observe | typescript:run | typescript:static | rust:run | rust:run_async | rust:static | go:run | go:static |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `contract/changes-nothing-when-each-condition-holds` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-false-requires-stops-the-run-before-the-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-false-ensures-stops-the-run-after-the-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/the-first-false-condition-is-named` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-second-condition-of-a-class-has-a-number` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-condition-that-raises-stops-the-run-with-its-error` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-filter-that-a-valve-skips-is-not-checked` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-filter-that-a-valve-runs-requires` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-filter-that-a-valve-runs-ensures` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-tap-with-a-false-requires-does-not-stop-the-run` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-tap-with-a-true-requires-runs` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-pipeline-with-a-false-requires-runs-no-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-pipeline-with-a-false-ensures-fails-after-its-steps` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-pipeline-ensures-of-the-result` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-nested-pipeline-with-a-false-requires-fails-as-one-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/key-predicate-knows-each-type` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/key-predicate-true-is-not-a-number` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/key-predicate-one-is-not-a-bool` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/key-predicate-null-is-not-a-string` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/key-predicate-a-list-is-not-a-map` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/key-predicate-null-is-not-an-absent-key` | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/changes-nothing-when-each-condition-holds` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-false-requires-stops-the-run-before-the-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-false-ensures-stops-the-run-after-the-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/the-first-false-condition-is-named` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-second-condition-of-a-class-has-a-number` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-condition-that-raises-stops-the-run-with-its-error` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-filter-that-a-valve-skips-is-not-checked` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-filter-that-a-valve-runs-requires` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-filter-that-a-valve-runs-ensures` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-tap-with-a-false-requires-does-not-stop-the-run` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-tap-with-a-true-requires-runs` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-pipeline-with-a-false-requires-runs-no-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-pipeline-with-a-false-ensures-fails-after-its-steps` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-pipeline-ensures-of-the-result` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/a-nested-pipeline-with-a-false-requires-fails-as-one-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/key-predicate-knows-each-type` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/key-predicate-true-is-not-a-number` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/key-predicate-one-is-not-a-bool` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/key-predicate-null-is-not-a-string` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/key-predicate-a-list-is-not-a-map` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `contract/key-predicate-null-is-not-an-absent-key` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
 | `hook/lifecycle-on-success` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `hook/on-error-when-a-filter-fails` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `hook/not-notified-of-a-tap-failure` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -89,8 +89,8 @@ function and has no such object. See
 - **python:static-steps**: 24 pass, 31 pass*, 0 fail, 3 unsupported
 - **python:static-inline**: 24 pass, 31 pass*, 0 fail, 3 unsupported
 - **python:static-observe**: 54 pass, 1 pass*, 0 fail, 3 unsupported
-- **typescript:run**: 34 pass, 0 pass*, 0 fail, 24 unsupported
-- **typescript:static**: 33 pass, 1 pass*, 0 fail, 24 unsupported
+- **typescript:run**: 55 pass, 0 pass*, 0 fail, 3 unsupported
+- **typescript:static**: 54 pass, 1 pass*, 0 fail, 3 unsupported
 - **rust:run**: 37 pass, 0 pass*, 0 fail, 21 unsupported
 - **rust:run_async**: 34 pass, 0 pass*, 0 fail, 24 unsupported
 - **rust:static**: 33 pass, 0 pass*, 0 fail, 25 unsupported

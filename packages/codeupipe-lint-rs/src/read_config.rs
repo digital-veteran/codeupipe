@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 use std::fs;
 use std::path::Path;
 
@@ -43,6 +44,9 @@ pub fn read_lint_config(path: Option<&str>) -> Result<Option<LintConfig>, String
     };
     let mut out = LintConfig::default();
     for (key, value) in lint {
+        if key == "pipelines" {
+            continue; // for the wiring linter, which is in Python (docs/config.md)
+        }
         let strings: Option<Vec<String>> = value.as_array().and_then(|items| {
             items
                 .iter()

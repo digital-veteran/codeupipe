@@ -2,8 +2,9 @@
 import ts from "typescript";
 
 import { CompileRefusal } from "./compile-refusal.ts";
-import { isLiteral } from "./literal.ts";
-import type { LoweredFunction, Made } from "./step-plan.ts";
+import { isLiteral, literalText } from "./literal.ts";
+import { conditionsOf, contractOfProperties, isSide } from "./step-contract.ts";
+import type { ContractPlan, LoweredFunction, Made } from "./step-plan.ts";
 
 export type Role = "Filter" | "Predicate" | "Tap";
 
@@ -20,15 +21,21 @@ function isThis(node: ts.Node): boolean {
   return node.kind === ts.SyntaxKind.ThisKeyword;
 }
 
-type Setting = { value: string; type: string | undefined };
+/** A literal and its type. No node is the value undefined. */
+type Setting = { node: ts.Expression | undefined; type: string | undefined };
+type Instance = { settings: Map<string, Setting>; contract: ContractPlan };
 
 /**
  * The settings of one instance: each property of the class, with the value
- * that this `new ClassName(...)` gives it. Each value is a literal.
+ * that this `new ClassName(...)` gives it. Each value is a literal. The
+ * properties `requires` and `ensures` of a Filter or a Tap are not settings:
+ * they are its step contract.
  */
-function settingsOf(made: Made, where: string): Map<string, Setting> {
+function instanceOf(made: Made, role: Role, where: string): Instance {
   const settings = new Map<string, Setting>();
   const node = made.ref.node;
+  const isContract = (name: string) => role !== "Predicate" && isSide(name);
+  const contract = role === "Predicate" ? { requires: [], ensures: [] } : contractOfProperties(node, made.ref.source, where);
   const constructor = node.members.find(ts.isConstructorDeclaration);
 
   for (const member of node.members) {
@@ -36,15 +43,16 @@ function settingsOf(made: Made, where: string): Map<string, Setting> {
     if (!ts.isIdentifier(member.name)) {
       throw new CompileRefusal(where, `the property \`${member.name.getText()}\` does not have a plain name`, "Give it a plain name");
     }
+    if (isContract(member.name.text)) continue;
     if (member.initializer !== undefined && !isLiteral(member.initializer)) {
       throw new CompileRefusal(where, `the property \`${member.name.text}\` starts with a value that is not a literal`,
         "Start it with a literal, or take the value from the Payload");
     }
-    settings.set(member.name.text, { value: member.initializer?.getText() ?? "undefined", type: member.type?.getText() });
+    settings.set(member.name.text, { node: member.initializer, type: member.type?.getText() });
   }
   if (constructor === undefined) {
     if (made.args.length > 0) throw new CompileRefusal(where, "the class has no constructor, but it is given arguments", "Remove the arguments");
-    return settings;
+    return { settings, contract };
   }
 
   const given = new Map<string, Setting>();
@@ -62,7 +70,7 @@ function settingsOf(made: Made, where: string): Map<string, Setting> {
       throw new CompileRefusal(where, `the default of \`${parameter.name.text}\` is not a literal`, "Use a literal default");
     }
     given.set(parameter.name.text, {
-      value: argument?.getText() ?? parameter.initializer?.getText() ?? "undefined", type: parameter.type?.getText(),
+      node: argument ?? parameter.initializer, type: parameter.type?.getText(),
     });
   });
   if (made.args.length > constructor.parameters.length) {
@@ -79,17 +87,34 @@ function settingsOf(made: Made, where: string): Map<string, Setting> {
         "Keep only statements of the form this.name = parameter");
     }
     const value = assignment.right;
+    if (isContract(target) && isSide(target)) {
+      contract[target] = conditionsOf(value, target, made.ref.source, where, (argument) => {
+        const setting = ts.isIdentifier(argument) ? given.get(argument.text)
+          : ts.isPropertyAccessExpression(argument) && isThis(argument.expression) ? settings.get(argument.name.text) : undefined;
+        return setting === undefined ? undefined : setting.node ?? ts.factory.createIdentifier("undefined");
+      });
+      continue;
+    }
     const fromParameter = ts.isIdentifier(value) ? given.get(value.text) : undefined;
     if (fromParameter === undefined && !isLiteral(value)) {
       throw new CompileRefusal(where, `the constructor computes the setting \`${target}\``,
         "Assign a parameter or a literal, and compute in the method");
     }
     settings.set(target, {
-      value: fromParameter?.value ?? value.getText(),
+      node: fromParameter === undefined ? value : fromParameter.node,
       type: settings.get(target)?.type ?? fromParameter?.type,
     });
   }
-  return settings;
+  return { settings, contract };
+}
+
+/** The step contract of a Filter or a Tap. */
+export function contractOf(made: Made, role: "Filter" | "Tap"): ContractPlan {
+  const { contract } = instanceOf(made, role, made.ref.name);
+  if (role === "Tap" && contract.ensures.length > 0) {
+    throw new CompileRefusal(made.ref.name, "a Tap has no ensures: it does not write", "Remove it, or make the step a Filter");
+  }
+  return contract;
 }
 
 /**
@@ -125,7 +150,7 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
     throw new CompileRefusal(where, `${methodName} does not take one plain parameter`, `Write ${methodName}(payload)`);
   }
   const data = parameter.name.text;
-  const settings = settingsOf(made, where);
+  const { settings } = instanceOf(made, role, where);
   const used = new Set<string>();
   const helpers = new Set<string>();
   let returns = 0;
@@ -303,7 +328,8 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
   const returnType = role === "Predicate" ? ": boolean" : "";
   const code = `${isAsync ? "async " : ""}function ${name}(${data}: ${DATA})${returnType} ${printed}`;
   const consts = [...used].map((setting) => {
-    const { value, type } = settings.get(setting) ?? { value: "undefined", type: undefined };
+    const { node: given, type } = settings.get(setting) ?? { node: undefined, type: undefined };
+    const value = literalText(given);
     return `const ${name}_${setting}${type === undefined ? "" : `: ${type}`} = ${value};`;
   });
 

@@ -7,7 +7,8 @@ import ts from "typescript";
 import { CompileRefusal } from "./compile-refusal.ts";
 import { findClass, loadSource } from "./source-files.ts";
 import type { ClassRef } from "./source-files.ts";
-import type { Made, StepPlan } from "./step-plan.ts";
+import { conditionsOf, contractOfProperties, isKeyPredicate, isSide, keyTestOf } from "./step-contract.ts";
+import type { ContractPlan, KeyTest, Made, PipelineContract, StepPlan } from "./step-plan.ts";
 
 function extendsPipeline(node: ts.ClassDeclaration): boolean {
   return (node.heritageClauses ?? []).some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
@@ -40,11 +41,13 @@ type Outer = { hooks: string[]; timing: boolean };
  * The class extends `Pipeline`. Its constructor calls `super()` and then
  * only adds steps: `this.addFilter(new X(...))`, `this.addValve(new P(...),
  * new F(...))`, `this.addTap(new T(...))`, `this.addPipeline(new Inner())`.
- * `this.useHook(new H(...))` and `this.observe({ timing })` are read too.
+ * `this.useHook(new H(...))` and `this.observe({ timing })` are read too, and
+ * the step contract: `requires = [...]` in the class, or `this.requires = [...]`.
  *
  * Input keys: `file`, `className`.
  * Output keys: `steps` (a list of StepPlan), `hooks` (the class names of the
- * Hooks), `timing` (whether the pipeline turns timing on).
+ * Hooks), `timing` (whether the pipeline turns timing on), `contract` (its
+ * step contract).
  */
 export class ResolvePipelineFilter implements Filter {
   call(payload: Payload): Payload {
@@ -52,11 +55,12 @@ export class ResolvePipelineFilter implements Filter {
     const className = payload.get<string>("className") ?? "";
     const pipeline = findClass(loadSource(file), className, `${basename(file)}:${className}`);
     const outer: Outer = { hooks: [], timing: false };
-    payload.insert("steps", this.stepsOf(pipeline, [], outer));
+    const { steps, contract } = this.read(pipeline, [], outer);
+    payload.insert("steps", steps).insert("contract", contract);
     return payload.insert("hooks", outer.hooks).insert("timing", outer.timing);
   }
 
-  private stepsOf(pipeline: ClassRef, outer: string[], told: Outer): StepPlan[] {
+  private read(pipeline: ClassRef, outer: string[], told: Outer): { steps: StepPlan[]; contract: PipelineContract<ContractPlan> } {
     const where = pipeline.name;
     if (outer.includes(where)) {
       throw new CompileRefusal(where, "the pipeline is nested in itself", "Remove the cycle");
@@ -76,6 +80,11 @@ export class ResolvePipelineFilter implements Filter {
       return { ref, args: expression.arguments ?? [], argSource: pipeline.source };
     };
 
+    const predicateOf = (expression: ts.Expression | undefined): KeyTest | Made =>
+      (expression !== undefined && ts.isNewExpression(expression) && ts.isIdentifier(expression.expression)
+        && isKeyPredicate(pipeline.source, expression.expression.text)
+        ? keyTestOf(expression.arguments ?? [], where) : made(expression, "Predicate"));
+
     // The label is the class name, with a number from its second use in this pipeline.
     const uses = new Map<string, number>();
     const labelOf = (step: Made): string => {
@@ -86,11 +95,20 @@ export class ResolvePipelineFilter implements Filter {
     };
 
     const steps: StepPlan[] = [];
+    const contract = contractOfProperties(pipeline.node, pipeline.source, where);
     const constructor = pipeline.node.members.find(ts.isConstructorDeclaration);
     for (const statement of constructor?.body?.statements ?? []) {
       const call = ts.isExpressionStatement(statement) && ts.isCallExpression(statement.expression)
         ? statement.expression : undefined;
       if (call !== undefined && call.expression.kind === ts.SyntaxKind.SuperKeyword) continue;
+      const set = ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression)
+        && statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken ? statement.expression : undefined;
+      const side = set !== undefined && ts.isPropertyAccessExpression(set.left)
+        && set.left.expression.kind === ts.SyntaxKind.ThisKeyword ? set.left.name.text : undefined;
+      if (set !== undefined && isSide(side)) {
+        contract[side] = conditionsOf(set.right, side, pipeline.source, where);
+        continue;
+      }
       const method = call !== undefined && ts.isPropertyAccessExpression(call.expression)
         && call.expression.expression.kind === ts.SyntaxKind.ThisKeyword ? call.expression.name.text : undefined;
       if (call === undefined || method === undefined) {
@@ -101,7 +119,7 @@ export class ResolvePipelineFilter implements Filter {
         const filter = made(call.arguments[0], "Filter");
         steps.push({ kind: "filter", label: labelOf(filter), filter });
       } else if (method === "addValve") {
-        const predicate = made(call.arguments[0], "Predicate");
+        const predicate = predicateOf(call.arguments[0]);
         const filter = made(call.arguments[1], "Filter");
         steps.push({ kind: "valve", label: labelOf(filter), predicate, filter });
       } else if (method === "addTap") {
@@ -113,7 +131,7 @@ export class ResolvePipelineFilter implements Filter {
           throw new CompileRefusal(where, `the nested pipeline \`${inner.ref.name}\` takes arguments`,
             "Give the nested pipeline no arguments");
         }
-        steps.push({ kind: "pipeline", label: labelOf(inner), steps: this.stepsOf(inner.ref, [...outer, where], told) });
+        steps.push({ kind: "pipeline", label: labelOf(inner), ...this.read(inner.ref, [...outer, where], told) });
       } else if (method === "useHook") {
         if (outer.length > 0) {
           throw new CompileRefusal(where, "the nested pipeline has a Hook", "Add the Hook to the outer pipeline");
@@ -136,6 +154,6 @@ export class ResolvePipelineFilter implements Filter {
           "Keep only super() and the calls that add steps");
       }
     }
-    return steps;
+    return { steps, contract: { owner: pipeline.node.name?.text ?? "default", contract } };
   }
 }

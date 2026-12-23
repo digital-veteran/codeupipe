@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # codeupipe-lint for Rust
 
 A linter for Rust code that uses codeupipe. It reads the source and does
@@ -132,7 +133,8 @@ reads the `lint` section and no other.
 ```
 
 The file is used only when no paths are given on the command line. A key in
-`lint` that the linter does not read is an error.
+`lint` that no linter reads is an error. `lint.pipelines` is for the wiring
+linter, which is in Python, and is not used here.
 
 ## Limits
 

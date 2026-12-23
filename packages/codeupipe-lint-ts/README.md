@@ -54,6 +54,7 @@ The ids are those of the Python linter, where it has the rule.
 | CUP-I007 | primitive-role-suffix | the class name does not end with its role |
 | CUP-I008 | logic-outside-primitive | **a warning.** A function, a class or the code at the top of a file has logic (`if`, `? :`, `switch`, a loop, `try`) and is not a primitive |
 | CUP-I009 | marker-allows-nothing | **a warning.** A `cup: allow-...` comment that allowed no finding: the code that it was for is gone or has moved, or its kind has a spelling error |
+| CUP-I010 | contract-not-checked | a step contract that no run checks: a name that is nearly `requires` or `ensures` (`require = [new KeyPredicate("n")]`), one that is `static`, or a contract on a Predicate or a Hook, which have none |
 
 A step is the argument of `addFilter`, `addTap` or `addPipeline` (on any
 receiver), and the two arguments of `addValve(predicate, filter)`.
@@ -86,11 +87,24 @@ path:line:col  CUP-I008 logic-outside-primitive  warning: Function `whoIsDue` ha
 
 The Python linter has this rule too.
 
+## A step contract that is not checked (CUP-I010)
+
+The Pipeline reads `requires` and `ensures` from a step. A step with `require`
+type-checks and runs with no check and no message, so nothing else shows the
+mistake.
+
+- **Flagged** when the value has `new ...Predicate(...)`, there or in a `const` of
+  the file. A setting such as `required = ["name", "email"]` is not.
+- **A value that is imported** is not followed: only `require` and `ensure` are
+  flagged then.
+
 ## Rules of the Python linter that are not here
 
 - **CUP-I001** (a change to the Payload behind its API). The data of a
   Payload is in a private field (`#data`), so the language refuses this.
 - **CUP-I002** (a change to a value that Payloads share). Not built yet.
+- **The wiring linter** (`CUP-W001` to `CUP-W003`): does each step get the keys
+  that it requires? It is in Python only.
 
 ## Turn a finding off
 
@@ -98,7 +112,7 @@ The Python linter has this rule too.
   `add...` call around it, or alone on the line directly above:
   `// cup: allow-anonymous` for a CUP-A finding;
   `// cup: allow-state-read`, `allow-outside-write`, `allow-shared-file`,
-  `allow-name` or `allow-plain` for a CUP-I finding. Any text can follow the marker.
+  `allow-name`, `allow-plain` or `allow-unchecked-contract` for a CUP-I finding. Any text can follow the marker.
   A comment that allows no finding is itself a finding (CUP-I009), so an old one does not stay.
 - **Files.** `--exclude GLOB`, or `lint.exclude` in the config file. In a
   glob, `*` is any text, a `/` too.
@@ -115,7 +129,8 @@ reads the `lint` section and no other.
 ```
 
 The file is used only when no paths are given on the command line. A key in
-`lint` that the linter does not read is an error.
+`lint` that no linter reads is an error. `lint.pipelines` is for the wiring
+linter, which is in Python, and is not used here.
 
 ## Limits
 

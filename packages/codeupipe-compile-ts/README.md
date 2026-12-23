@@ -86,6 +86,21 @@ Each option can be left out.
   `hooks: []` to run without them.
 - **A pipeline with `observe({ timing: true })`** has `timing` on by default.
 
+## Step contracts
+
+`run` and `runObserved` check the step contracts of the pipeline and its steps, at the same
+places as the live run.
+
+- **A `KeyPredicate`** becomes an expression, such as
+  `typeof data.get("price") === "number"`. A Predicate of the project becomes a
+  function.
+- **The list is written in the class:** `requires = [new KeyPredicate("price")]`,
+  or `this.requires = [new KeyPredicate(key)]` in the constructor. The compiler
+  reads source, so it refuses a list that comes from another place.
+- **The module exports `StepContractError`**, its own class with the same text,
+  `step`, `side` and `condition`. Only a pipeline that has a step contract gets this
+  code.
+
 ## What compiles
 
 | Shape | Plain form |
@@ -95,6 +110,8 @@ Each option can be left out.
 | Valve | `if (predicate(data)) filter(data);` |
 | Tap (`observe`) | The call in `try`/`catch`: a failure does not stop the run |
 | Nested pipeline | Its steps, in place |
+| Step contract (`requires`, `ensures`) | `if (!(condition)) throw new StepContractError(...)`, see [Step contracts](#step-contracts) |
+| A Valve with `new KeyPredicate(key, type)` | A function that asks the `Map` |
 | `useHook(new H(...))`, `observe({ timing: true })` | `runObserved`, see [State and Hooks](#state-and-hooks) |
 | A setting of an instance (`this.rate`) | A constant, from the literal that `new DiscountFilter(0.1)` gives |
 | `get`, `has`, `insert`, `remove`, `toDict`, `merge(new Payload(map))` | Operations on the `Map` |
@@ -119,6 +136,7 @@ and objects of them.
 | `withTrace`, `traceId`, `lineage` | Plain data has none of these. Run the pipeline itself |
 | `payload.copy()` that no name keeps | Write `const copy = payload.copy()` |
 | The Payload under another name, or given to other code | Use it only through its operations |
+| `requires` or `ensures` that is not a list of `new ClassName(...)` in the class, or is a getter | Write the list there |
 | A Tap or a Predicate that writes, an async Predicate | Only a Filter writes |
 | A name that the step file declares beside the class | Move it to its own file and import it |
 | An import with a name that the module exports, such as `run` | Give the import another name |

@@ -50,6 +50,8 @@ That is all of them.
   checked even if `lint.exclude` would skip it. With no paths, `--exclude` on
   the command line replaces `lint.exclude`, and `--disable` replaces
   `lint.disable`.
+- **One file can serve all the languages.** The linters of TypeScript, Rust and Go
+  read `lint` too, and leave `lint.pipelines` to Python.
 - **A key no tool reads is an error.** So is a wrong value. The message names
   the key and the keys there are. A setting that does nothing cannot sit in
   the file.

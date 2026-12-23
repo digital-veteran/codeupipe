@@ -21,13 +21,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { Payload, Pipeline, State } from "../../../packages/codeupipe-ts/src/index.ts";
+import { KeyPredicate, Payload, Pipeline, State } from "../../../packages/codeupipe-ts/src/index.ts";
 import type { Filter, Predicate, Tap } from "../../../packages/codeupipe-ts/src/index.ts";
 import { AddFilter } from "./cup-ops/add-filter.ts";
 import { AppendFilter } from "./cup-ops/append-filter.ts";
 import { CopyFilter } from "./cup-ops/copy-filter.ts";
 import { EqualsPredicate } from "./cup-ops/equals-predicate.ts";
 import { FailFilter } from "./cup-ops/fail-filter.ts";
+import { FailPredicate } from "./cup-ops/fail-predicate.ts";
 import { FailTap } from "./cup-ops/fail-tap.ts";
 import { ForkFilter } from "./cup-ops/fork-filter.ts";
 import { HasFilter } from "./cup-ops/has-filter.ts";
@@ -45,7 +46,8 @@ import { INNER_STATES, RUN_AGAIN, TAPS } from "./cup-ops/sink.ts";
 import { TruthyPredicate } from "./cup-ops/truthy-predicate.ts";
 
 type Spec = Record<string, any>;
-type Case = { id: string; hooks?: boolean; given_state?: boolean; steps: Spec[]; input: Record<string, unknown> };
+type Case = { id: string; hooks?: boolean; given_state?: boolean; steps: Spec[]; input: Record<string, unknown>;
+  requires?: Spec[]; ensures?: Spec[] };
 
 class Unsupported extends Error {}
 
@@ -80,20 +82,29 @@ function makePredicate(when: Spec): Predicate {
   switch (when.op) {
     case "equals": return new EqualsPredicate(when.key, when.value);
     case "truthy": return new TruthyPredicate(when.key);
+    case "key": return new KeyPredicate(when.key, when.type);
+    case "fail": return new FailPredicate(when.message);
     default: throw new Unsupported(`unknown valve op '${when.op}'`);
   }
+}
+
+/** Gives a step the step contract that the case has for it. */
+function contracted<S extends object>(step: S, spec: { requires?: Spec[]; ensures?: Spec[] }): S {
+  if (spec.requires !== undefined) Object.assign(step, { requires: spec.requires.map(makePredicate) });
+  if (spec.ensures !== undefined) Object.assign(step, { ensures: spec.ensures.map(makePredicate) });
+  return step;
 }
 
 function build(steps: Spec[], pipeline: Pipeline): Pipeline {
   for (const step of steps) {
     if (step.kind === "filter") {
-      pipeline.addFilter(makeFilter(step));
+      pipeline.addFilter(contracted(makeFilter(step), step));
     } else if (step.kind === "tap") {
-      pipeline.addTap(makeTap(step));
+      pipeline.addTap(contracted(makeTap(step), step));
     } else if (step.kind === "valve") {
-      pipeline.addValve(makePredicate(step.when), makeFilter(step.filter));
+      pipeline.addValve(makePredicate(step.when), contracted(makeFilter(step.filter), step.filter));
     } else if (step.kind === "pipeline") {
-      pipeline.addPipeline(build(step.steps, new NestedPipeline()));
+      pipeline.addPipeline(build(step.steps, contracted(new NestedPipeline(), step)));
     } else {
       throw new Unsupported(`unknown step kind '${step.kind}'`);
     }
@@ -114,7 +125,7 @@ function namesByLabel(pipeline: Pipeline, steps: Spec[]): Map<string, string> {
 
 async function runCase(spec: Case): Promise<Record<string, unknown>> {
   const events: string[] = [];
-  const pipeline = build(spec.steps, new Pipeline());
+  const pipeline = build(spec.steps, contracted(new Pipeline(), spec));
   const names = namesByLabel(pipeline, spec.steps);
   const named = (label: string) => names.get(label) ?? label;
   if (spec.hooks) pipeline.useHook(new RecordHook(events));
@@ -161,19 +172,24 @@ const CLASS_OF: Record<string, [string, string]> = {
   merge: ["MergeFilter", "merge-filter"], has: ["HasFilter", "has-filter"], mutate: ["MutateFilter", "mutate-filter"],
   hook: ["RecordHook", "record-hook"], fail: ["FailFilter", "fail-filter"], run_again: ["RunAgainFilter", "run-again-filter"], record: ["RecordTap", "record-tap"], "tap:fail": ["FailTap", "fail-tap"],
   noop: ["NoopTap", "noop-tap"], to_dict: ["ToDictFilter", "to-dict-filter"], fork: ["ForkFilter", "fork-filter"], equals: ["EqualsPredicate", "equals-predicate"], truthy: ["TruthyPredicate", "truthy-predicate"],
+  "when:fail": ["FailPredicate", "fail-predicate"],
 };
 const ARGUMENTS: Record<string, string[]> = {
   set: ["key", "value"], copy: ["from", "to"], add: ["key", "by"], append: ["key", "value"], remove: ["key"],
   merge: ["value"], has: ["key", "to"], mutate: ["key", "value"], fail: ["message"], run_again: ["input"], record: ["key"],
-  "tap:fail": ["message"], noop: [], to_dict: ["to"], fork: ["key", "value", "to"], equals: ["key", "value"], truthy: ["key"],
+  "tap:fail": ["message"], noop: [], to_dict: ["to"], fork: ["key", "value", "to"], equals: ["key", "value"], truthy: ["key"], "when:fail": ["message"],
 };
+
+const CORE = JSON.stringify(join(HERE, "../../../packages/codeupipe-ts/src/index.ts"));
 
 /**
  * The case as the source of a pipeline class: the form that the compiler
- * reads. `nested` is given the class name of each pipeline that the case
- * nests in its own steps.
+ * reads. `named` is given the class name of each step of the case that has a
+ * class of its own here, by its place: a nested pipeline, and a step with a
+ * step contract. The class of such a step is a copy of the one in cup-ops,
+ * with the contract as its properties, in a file that `write` makes.
  */
-function sourceOf(spec: Case, nested: string[]): string {
+function sourceOf(spec: Case, named: Map<number, string>, write: (name: string, text: string) => string): string {
   const imports = new Map<string, string>();
   const classes: string[] = [];
   const made = (op: string, step: Spec): string => {
@@ -182,30 +198,66 @@ function sourceOf(spec: Case, nested: string[]): string {
     imports.set(entry[0], join(HERE, "cup-ops", entry[1] + ".ts"));
     return `new ${entry[0]}(${(ARGUMENTS[op] ?? []).map((name) => JSON.stringify(step[name])).join(", ")})`;
   };
-  const pipelineClass = (name: string, steps: Spec[]): void => {
+  /** The properties `requires` and `ensures`, and the imports that they need. */
+  const contractOf = (owner: { requires?: Spec[]; ensures?: Spec[] }, override = ""): { lines: string[]; files: Map<string, string> } => {
+    const files = new Map<string, string>();
+    const lines = (["requires", "ensures"] as const).filter((side) => owner[side] !== undefined).map((side) => {
+      const conditions = (owner[side] ?? []).map((one) => {
+        if (one.op === "key") return `new KeyPredicate(${[one.key, one.type].filter((each) => each !== undefined).map((each) => JSON.stringify(each)).join(", ")})`;
+        const op = one.op === "fail" ? "when:fail" : one.op;
+        const entry = CLASS_OF[op];
+        if (entry === undefined) throw new Unsupported(`unknown op '${op}'`);
+        files.set(entry[0], join(HERE, "cup-ops", entry[1] + ".ts"));
+        return `new ${entry[0]}(${(ARGUMENTS[op] ?? []).map((name) => JSON.stringify(one[name])).join(", ")})`;
+      });
+      return `  ${override}readonly ${side} = [${conditions.join(", ")}];`;
+    });
+    return { lines, files };
+  };
+  let copies = 0;
+  /** `new X(...)` for a step, from a class of its own when the step has a contract. */
+  const madeStep = (op: string, step: Spec, at: number | undefined): string => {
+    const text = made(op, step);
+    if (step.requires === undefined && step.ensures === undefined) return text;
+    const [plain, file] = CLASS_OF[op] ?? ["", ""];
+    copies += 1;
+    const name = `Case${copies}${plain}`;
+    const { lines, files } = contractOf(step);
+    const source = readFileSync(join(HERE, "cup-ops", file + ".ts"), "utf8")
+      .replace(/from "(\.[^"]*)"/g, (_, path: string) => `from ${JSON.stringify(join(HERE, "cup-ops", path))}`)
+      .replace(new RegExp(`export class ${plain}\\b[^{]*\\{`), (head) => `${head.replace(plain, name)}\n${lines.join("\n")}`);
+    imports.set(name, write(name, [`import { KeyPredicate } from ${CORE};`,
+      ...[...files].map(([each, path]) => `import { ${each} } from ${JSON.stringify(path)};`), source].join("\n")));
+    if (at !== undefined) named.set(at, name);
+    return text.replace(plain, name);
+  };
+  const pipelineClass = (name: string, steps: Spec[], owner: { requires?: Spec[]; ensures?: Spec[] }): void => {
     const lines: string[] = [];
-    for (const step of steps) {
+    for (const [index, step] of steps.entries()) {
+      const at = name === "CasePipeline" ? index : undefined;
       if (step.kind === "filter") {
-        lines.push(`this.addFilter(${made(step.op, step)});`);
+        lines.push(`this.addFilter(${madeStep(step.op, step, at)});`);
       } else if (step.kind === "tap") {
-        lines.push(`this.addTap(${made(step.op === "fail" ? "tap:fail" : step.op, step)});`);
+        lines.push(`this.addTap(${madeStep(step.op === "fail" ? "tap:fail" : step.op, step, at)});`);
       } else if (step.kind === "valve") {
-        lines.push(`this.addValve(${made(step.when.op, step.when)}, ${made(step.filter.op, step.filter)});`);
+        lines.push(`this.addValve(${made(step.when.op, step.when)}, ${madeStep(step.filter.op, step.filter, at)});`);
       } else if (step.kind === "pipeline") {
         const inner = `Inner${classes.length + 1}Pipeline`;
         classes.push(""); // keeps the place, so that each nested class has its own number
-        if (name === "CasePipeline") nested.push(inner);
-        pipelineClass(inner, step.steps);
+        if (at !== undefined) named.set(at, inner);
+        pipelineClass(inner, step.steps, step);
         lines.push(`this.addPipeline(new ${inner}());`);
       } else {
         throw new Unsupported(`unknown step kind '${step.kind}'`);
       }
     }
     if (spec.hooks && name === "CasePipeline") lines.push(`this.useHook(${made("hook", {})});`);
-    classes.push(`export class ${name} extends Pipeline {\n  constructor() {\n    super();\n${lines.map((line) => "    " + line).join("\n")}\n  }\n}`);
+    const contract = contractOf(owner, "override ");
+    for (const [each, path] of contract.files) imports.set(each, path);
+    classes.push(`export class ${name} extends Pipeline {\n${contract.lines.map((line) => line + "\n").join("")}  constructor() {\n    super();\n${lines.map((line) => "    " + line).join("\n")}\n  }\n}`);
   };
-  pipelineClass("CasePipeline", spec.steps);
-  const head = [`import { Pipeline } from ${JSON.stringify(join(HERE, "../../../packages/codeupipe-ts/src/index.ts"))};`,
+  pipelineClass("CasePipeline", spec.steps, spec);
+  const head = [`import { KeyPredicate, Pipeline } from ${CORE};`,
     ...[...imports].map(([name, file]) => `import { ${name} } from ${JSON.stringify(file)};`)];
   return [...head, "", ...classes.filter((text) => text !== "")].join("\n") + "\n";
 }
@@ -221,8 +273,12 @@ type Compile = (file: string, className: string, options: { outFile: string }) =
 async function runStatic(spec: Case, compile: Compile, directory: string, index: number): Promise<Record<string, unknown>> {
   const sourceFile = join(directory, `case-${index}-pipeline.ts`);
   const outFile = join(directory, `case-${index}-compiled.ts`);
-  const nested: string[] = [];
-  writeFileSync(sourceFile, sourceOf(spec, nested));
+  const own = new Map<number, string>();
+  writeFileSync(sourceFile, sourceOf(spec, own, (name, text) => {
+    const file = join(directory, `case-${index}-${name}.ts`);
+    writeFileSync(file, text);
+    return file;
+  }));
   try {
     await compile(sourceFile, "CasePipeline", { outFile });
   } catch (error) {
@@ -262,9 +318,10 @@ async function runStatic(spec: Case, compile: Compile, directory: string, index:
     return { id: spec.id, error: `run gave ${JSON.stringify(plain)}, and runObserved gave ${JSON.stringify(result)}` };
   }
 
-  // The labels are those of the pipeline, but a nested pipeline has the class name of the source.
-  const labels = build(spec.steps, new Pipeline()).labels.map((label, at) =>
-    (spec.steps[at]?.kind === "pipeline" ? nested.shift() ?? label : label));
+  // The labels are those of the pipeline, but a step with a class of its own in the source has that name.
+  // Those steps are left out of the count of the others.
+  const others = build(spec.steps.filter((_, at) => !own.has(at)), new Pipeline()).labels;
+  const labels = spec.steps.map((_, at) => own.get(at) ?? others.shift() ?? "");
   const names = new Map(labels.map((label, at) => [label, String(spec.steps[at]?.name)]));
   const named = (label: string) => names.get(label) ?? label;
   const report = (from: Report) => ({

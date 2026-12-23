@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -58,7 +59,7 @@ test("--exclude and --disable", () => {
 test("with no paths, they come from cup.config.json", () => {
   const root = project({
     "discount.ts": BAD,
-    "cup.config.json": JSON.stringify({ lint: { paths: ["."], disable: ["CUP-I006", "CUP-I007"] } }),
+    "cup.config.json": JSON.stringify({ lint: { paths: ["."], disable: ["CUP-I006", "CUP-I007"], pipelines: ["app:order"] } }),
   });
   assert.equal(run(root).code, 0);
   assert.equal(run(root, "discount.ts").code, 1);
