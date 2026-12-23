@@ -7,6 +7,7 @@
 mod borrow_text_filter;
 mod compile_pipeline;
 mod compile_run;
+mod contract;
 mod emit_calls;
 mod emit_module_filter;
 mod emit_value;
@@ -16,6 +17,7 @@ mod lower_steps_filter;
 mod lowered_step;
 mod payload_rewriter;
 mod place;
+mod read_contract;
 mod read_sources_filter;
 mod refusal;
 mod resolve_pipeline_filter;

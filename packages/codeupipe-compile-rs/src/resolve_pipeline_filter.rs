@@ -4,7 +4,9 @@ use syn::spanned::Spanned;
 use syn::{Expr, Fields, ImplItem, Item, ItemImpl, Lit, Member, Stmt, Type, UnOp};
 
 use crate::compile_run::CompileRun;
+use crate::contract::Contract;
 use crate::place::Place;
+use crate::read_contract::{key_test, plain_value, read_contract};
 use crate::refusal::Refusal;
 use crate::source::Source;
 use crate::step::{Role, Step, StepPlan};
@@ -85,8 +87,72 @@ impl ResolvePipelineFilter {
         }
     }
 
-    /// `T`, `T { field: literal }`, or `T::new(literal, ...)` to a step.
-    fn step(sources: &[Source], path: &str, expr: &Expr, role: Role) -> Result<Step, Refusal> {
+    /// The Predicate of a Valve or of a step contract. `settings` are those of
+    /// the step that has the contract.
+    fn predicate(
+        sources: &[Source],
+        path: &str,
+        expr: &Expr,
+        settings: &[(String, Expr)],
+    ) -> Result<Step, Refusal> {
+        if !Self::has_type(sources, "KeyPredicate") {
+            if let Some(test) = key_test(path, expr, settings) {
+                return Ok(test?.step(Place::of(path, expr.span())));
+            }
+        }
+        Self::step(sources, path, expr, Role::Predicate, settings)
+    }
+
+    /// `impl Filter for name` or `impl Tap for name`, and its file.
+    fn step_impl<'a>(
+        sources: &'a [Source],
+        name: &str,
+        role: Role,
+    ) -> Option<(&'a Source, &'a ItemImpl)> {
+        let trait_name = format!("{role:?}");
+        sources.iter().find_map(|source| {
+            source.tree.items.iter().find_map(|item| match item {
+                Item::Impl(imp)
+                    if Self::type_name(&imp.self_ty) == name
+                        && imp
+                            .trait_
+                            .as_ref()
+                            .is_some_and(|(_, path, _)| Self::last_name(path) == trait_name) =>
+                {
+                    Some((source, imp))
+                }
+                _ => None,
+            })
+        })
+    }
+
+    /// What the step requires and ensures. A Predicate has no step contract.
+    fn contract(
+        sources: &[Source],
+        name: &str,
+        role: Role,
+        settings: &[(String, Expr)],
+    ) -> Result<Contract, Refusal> {
+        if role == Role::Predicate {
+            return Ok(Contract::default());
+        }
+        let Some((source, imp)) = Self::step_impl(sources, name, role) else {
+            return Ok(Contract::default()); // LowerStepsFilter refuses the step
+        };
+        read_contract(&source.path, imp, &|condition| {
+            Self::predicate(sources, &source.path, condition, settings)
+        })
+    }
+
+    /// `T`, `T { field: literal }`, or `T::new(literal, ...)` to a step. In a
+    /// step contract an argument can also be a setting: `given` has them.
+    fn step(
+        sources: &[Source],
+        path: &str,
+        expr: &Expr,
+        role: Role,
+        given: &[(String, Expr)],
+    ) -> Result<Step, Refusal> {
         let place = Place::of(path, expr.span());
         let fix = "Make the step as T, as T { field: literal }, or as T::new(literal, ...)";
         let (type_name, settings) = match expr {
@@ -96,7 +162,8 @@ impl ResolvePipelineFilter {
                 let types = Self::fields(sources, &name);
                 let mut settings = Vec::new();
                 for field in &literal.fields {
-                    if !Self::is_literal(&field.expr) {
+                    let value = plain_value(&field.expr, given);
+                    if !Self::is_literal(&value) {
                         return Err(Refusal::new(
                             Place::of(path, field.expr.span()),
                             "A setting that is not a literal",
@@ -110,7 +177,7 @@ impl ResolvePipelineFilter {
                         .iter()
                         .find(|(name, _)| ident == name)
                         .map(|(_, ty)| ty);
-                    settings.push((ident.to_string(), Self::kept(field.expr.clone(), ty)));
+                    settings.push((ident.to_string(), Self::kept(value, ty)));
                 }
                 (name, settings)
             }
@@ -131,8 +198,9 @@ impl ResolvePipelineFilter {
                 }
                 let name = func.path.segments[0].ident.to_string();
                 let constructor = func.path.segments[1].ident.to_string();
-                for arg in &call.args {
-                    if !Self::is_literal(arg) {
+                let args: Vec<Expr> = call.args.iter().map(|a| plain_value(a, given)).collect();
+                for (arg, value) in call.args.iter().zip(&args) {
+                    if !Self::is_literal(value) {
                         return Err(Refusal::new(
                             Place::of(path, arg.span()),
                             "A setting that is not a literal",
@@ -140,7 +208,6 @@ impl ResolvePipelineFilter {
                         ));
                     }
                 }
-                let args: Vec<Expr> = call.args.iter().cloned().collect();
                 (
                     name.clone(),
                     Self::constructor(sources, &name, &constructor, &args, &place)?,
@@ -161,10 +228,13 @@ impl ResolvePipelineFilter {
                 "Give the file of each step",
             ));
         }
+        let contract = Self::contract(sources, &type_name, role, &settings)?;
         Ok(Step {
             role,
             type_name,
             settings,
+            contract,
+            key_test: None,
             place,
         })
     }
@@ -328,6 +398,17 @@ impl ResolvePipelineFilter {
         }
     }
 
+    /// What the pipeline itself requires and ensures.
+    fn own_contract(
+        sources: &[Source],
+        source: &Source,
+        imp: &ItemImpl,
+    ) -> Result<Contract, Refusal> {
+        read_contract(&source.path, imp, &|condition| {
+            Self::predicate(sources, &source.path, condition, &[])
+        })
+    }
+
     fn is_false(expr: &Expr) -> bool {
         matches!(expr, Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(flag), .. }) if !flag.value)
     }
@@ -383,14 +464,14 @@ impl ResolvePipelineFilter {
             let args: Vec<&Expr> = call.args.iter().collect();
             let plan = match (call.method.to_string().as_str(), args.as_slice()) {
                 ("add_filter", [step]) => {
-                    StepPlan::Filter(Self::step(sources, &source.path, step, Role::Filter)?)
+                    StepPlan::Filter(Self::step(sources, &source.path, step, Role::Filter, &[])?)
                 }
                 ("add_tap", [step]) => {
-                    StepPlan::Tap(Self::step(sources, &source.path, step, Role::Tap)?)
+                    StepPlan::Tap(Self::step(sources, &source.path, step, Role::Tap, &[])?)
                 }
                 ("add_valve", [predicate, filter]) => StepPlan::Valve(
-                    Self::step(sources, &source.path, predicate, Role::Predicate)?,
-                    Self::step(sources, &source.path, filter, Role::Filter)?,
+                    Self::predicate(sources, &source.path, predicate, &[])?,
+                    Self::step(sources, &source.path, filter, Role::Filter, &[])?,
                 ),
                 ("use_hook", [hook]) => {
                     if within.len() > 1 {
@@ -444,7 +525,11 @@ impl ResolvePipelineFilter {
                     within.push(name.clone());
                     let inner_steps = Self::steps(sources, inner_source, inner, within, hooks)?;
                     within.pop();
-                    StepPlan::Nested(name, inner_steps)
+                    StepPlan::Nested(
+                        name,
+                        Self::own_contract(sources, inner_source, inner)?,
+                        inner_steps,
+                    )
                 }
                 (method, _) => {
                     return Err(Refusal::new(
@@ -486,6 +571,7 @@ impl Filter<CompileRun> for ResolvePipelineFilter {
         let mut within = vec![run.pipeline.clone()];
         let mut hooks = Vec::new();
         run.steps = Self::steps(&run.sources, source, imp, &mut within, &mut hooks)?;
+        run.contract = Self::own_contract(&run.sources, source, imp)?;
         run.hooks = hooks;
         Ok(())
     }

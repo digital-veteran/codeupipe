@@ -10,6 +10,9 @@ use crate::refusal::Refusal;
 /// the order of its first use. A key is any value (`Value`) when two uses give
 /// it two types, when a use reads or writes it as one, or when no use shows a
 /// plain type.
+///
+/// A `KeyPredicate`, or a condition of a step contract, asks for a type and gives none: a key that has another type
+/// in the steps is any value, so that the answer is that of the live run.
 pub struct TypeKeysFilter;
 
 impl Filter<CompileRun> for TypeKeysFilter {
@@ -29,7 +32,7 @@ impl Filter<CompileRun> for TypeKeysFilter {
                 }
             };
             let entry = &mut keys[index];
-            let Some(key_type) = key_use.key_type else {
+            let Some(key_type) = key_use.key_type.filter(|_| !key_use.asks) else {
                 continue;
             };
             entry.2 = match entry.2 {
@@ -38,6 +41,14 @@ impl Filter<CompileRun> for TypeKeysFilter {
                 // Two types: the key holds any value, as it can in a Payload.
                 Some(_) => Some(KeyType::Any),
             };
+        }
+        for asked in run.uses.iter().filter(|key_use| key_use.asks) {
+            let entry = keys.iter_mut().find(|(key, ..)| *key == asked.key);
+            if let (Some(entry), Some(_)) = (entry, asked.key_type) {
+                if entry.2 != asked.key_type {
+                    entry.2 = Some(KeyType::Any);
+                }
+            }
         }
         for (key, field, ..) in &keys {
             if let Some(other) = keys
