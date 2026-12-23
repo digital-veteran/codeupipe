@@ -332,3 +332,27 @@ fn the_compiled_tags_gives_the_output_of_the_pipeline_for_any_value() {
         assert_eq!(tags_compiled::run(&data).unwrap(), expected);
     }
 }
+
+#[test]
+fn the_compiled_greet_times_the_steps_that_the_pipeline_times() {
+    let mut pipeline = Pipeline::named(greet::greet_pipeline::GreetPipeline);
+    pipeline.observe(true, false);
+    let mut live = codeupipe::State::new();
+    pipeline.run_with_state(&Payload::new(), &mut live).unwrap();
+    let live: Vec<&str> = live.timings().iter().map(|(step, _)| &**step).collect();
+
+    let mut state = greet_compiled::RunState {
+        timing: true,
+        ..Default::default()
+    };
+    greet_compiled::run_observed(&Default::default(), &mut state).unwrap();
+    let compiled: Vec<&str> = state.timings.iter().map(|(step, _)| *step).collect();
+    // The skipped Valve is timed too.
+    assert_eq!(compiled, live);
+    assert_eq!(compiled, ["TrimNameFilter", "NoteFilter"]);
+
+    // Off, which is the default: no times.
+    let mut state = greet_compiled::RunState::default();
+    greet_compiled::run_observed(&Default::default(), &mut state).unwrap();
+    assert!(state.timings.is_empty());
+}

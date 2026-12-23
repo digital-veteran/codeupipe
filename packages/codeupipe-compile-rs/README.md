@@ -110,7 +110,7 @@ A `Value` key borrows the caller's value until a step writes it, as text does. E
 
 | Shape | What to do |
 |---|---|
-| `observe(...)` | For timing and lineage, run the pipeline itself |
+| `observe(..)` with lineage | Turn lineage off, or run the pipeline itself |
 | A Hook on a nested pipeline | Add it to the outer pipeline: the inner steps are compiled in place |
 | A nested pipeline made in another way than `Pipeline::named(T)`, or nested in itself | Make it as `Pipeline::named(T)` |
 | A pipeline of a type of your own (`NamedPipeline<Order>`) | It is plain data already |
@@ -133,7 +133,7 @@ runtime's own pricing example is refused, because its Tap prints
 
 ## What the compiled code does not have
 
-- **Timings and lineage.**
+- **Lineage.** There is no Payload to label.
 - **Your `Hook` types.** A Hook reads a Payload, which compiled code does not
   have, so write what it does as an `Observer`, which reads the compiled
   struct: `run_observed(input, &mut observer)`. A pipeline with Hooks has no
@@ -142,6 +142,10 @@ runtime's own pricing example is refused, because its Tap prints
   `executed`, `skipped` and Tap errors, with a `trace_id` of the caller's. Each
   run empties it first, and two Observers are one as `(a, b)`. `run` watches
   nothing and costs nothing extra.
+- **Timings unless asked for.** Set `RunState { timing: true, .. }` to have the
+  time of each step in `timings`, or give your own `Observer` a `timing` that
+  is `true` and a `timed`. A Tap is not timed, as in the pipeline. With timing
+  off, no clock is read.
 - **A Payload.** The caller gives and gets the struct.
 
 ## How fast

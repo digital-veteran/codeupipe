@@ -328,6 +328,10 @@ impl ResolvePipelineFilter {
         }
     }
 
+    fn is_false(expr: &Expr) -> bool {
+        matches!(expr, Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(flag), .. }) if !flag.value)
+    }
+
     /// The steps of `add_steps`, with the steps of each nested pipeline in
     /// place. `within` holds the pipelines that are being read, so that a
     /// pipeline nested in itself is refused.
@@ -406,11 +410,13 @@ impl ResolvePipelineFilter {
                     hooks.push(name);
                     continue;
                 }
+                // Timing is the choice of the caller of a compiled run.
+                ("observe", [_, lineage]) if Self::is_false(lineage) => continue,
                 ("observe", _) => {
                     return Err(Refusal::new(
                         place,
-                        "observe(): the compiled code has no timings and no lineage",
-                        "Run the pipeline itself, or take observe() out",
+                        "observe() with lineage: the compiled code has no Payload to label",
+                        "Turn lineage off, or run the pipeline itself",
                     ))
                 }
                 ("add_pipeline", [nested]) => {

@@ -34,6 +34,12 @@ pub trait Observer<D> {
     fn skipped(&mut self, _step: &'static str) {}
     /// A Tap failed. The run goes on.
     fn tap_error(&mut self, _step: &'static str, _error: StepError) {}
+    /// `true` to time each step. No clock is read when it is `false`.
+    fn timing(&self) -> bool {
+        false
+    }
+    /// How long a step took, when `timing` is `true`. A Tap is not timed.
+    fn timed(&mut self, _step: &'static str, _time: ::std::time::Duration) {}
 }
 impl<D> Observer<D> for () {
     const READS_DATA: bool = false;
@@ -45,6 +51,10 @@ pub struct RunState {
     pub executed: Vec<&'static str>,
     pub skipped: Vec<&'static str>,
     pub errors: Vec<(&'static str, StepError)>,
+    /// Set it to time each step.
+    pub timing: bool,
+    /// The time of each step, in order, when `timing` is set.
+    pub timings: Vec<(&'static str, ::std::time::Duration)>,
     /// The caller's name for the run. A run does not change it.
     pub trace_id: Option<String>,
 }
@@ -55,7 +65,14 @@ impl<D> Observer<D> for RunState {
             self.executed.clear();
             self.skipped.clear();
             self.errors.clear();
+            self.timings.clear();
         }
+    }
+    fn timing(&self) -> bool {
+        self.timing
+    }
+    fn timed(&mut self, step: &'static str, time: ::std::time::Duration) {
+        self.timings.push((step, time));
     }
     fn executed(&mut self, step: &'static str) {
         self.executed.push(step);
@@ -94,6 +111,25 @@ impl<D, A: Observer<D>, B: Observer<D>> Observer<D> for (A, B) {
         let text = error.to_string();
         Observer::<D>::tap_error(&mut self.0, step, error);
         Observer::<D>::tap_error(&mut self.1, step, text.into());
+    }
+    fn timing(&self) -> bool {
+        self.0.timing() || self.1.timing()
+    }
+    fn timed(&mut self, step: &'static str, time: ::std::time::Duration) {
+        self.0.timed(step, time);
+        self.1.timed(step, time);
+    }
+}
+fn start<D, O: Observer<D>>(observer: &O) -> Option<::std::time::Instant> {
+    observer.timing().then(::std::time::Instant::now)
+}
+fn took<D>(
+    observer: &mut impl Observer<D>,
+    step: &'static str,
+    started: Option<::std::time::Instant>,
+) {
+    if let Some(started) = started {
+        observer.timed(step, started.elapsed());
     }
 }
 fn failed<D, O: Observer<D>>(
@@ -139,22 +175,32 @@ pub fn run_observed<O: Observer<PricingData>>(
 ) -> Result<PricingData, StepError> {
     let mut payload = input.clone();
     observer.before(None, &payload);
+    let started = start::<PricingData, O>(observer);
     observer.before(Some("DiscountFilter"), &payload);
     match cup_01_discount_filter(&mut payload) {
         Ok(()) => observer.executed("DiscountFilter"),
-        Err(error) => return Err(failed(observer, "DiscountFilter", error, &payload)),
+        Err(error) => {
+            took(observer, "DiscountFilter", started);
+            return Err(failed(observer, "DiscountFilter", error, &payload));
+        }
     }
     observer.after(Some("DiscountFilter"), &payload);
+    took(observer, "DiscountFilter", started);
+    let started = start::<PricingData, O>(observer);
     observer.before(Some("MarkBulkFilter"), &payload);
     if cup_02_when_at_least_predicate(&payload) {
         match cup_02_mark_bulk_filter(&mut payload) {
             Ok(()) => observer.executed("MarkBulkFilter"),
-            Err(error) => return Err(failed(observer, "MarkBulkFilter", error, &payload)),
+            Err(error) => {
+                took(observer, "MarkBulkFilter", started);
+                return Err(failed(observer, "MarkBulkFilter", error, &payload));
+            }
         }
     } else {
         observer.skipped("MarkBulkFilter");
     }
     observer.after(Some("MarkBulkFilter"), &payload);
+    took(observer, "MarkBulkFilter", started);
     if let Err(error) = cup_03_audit_tap(&payload) {
         observer.tap_error("AuditTap", error);
     }

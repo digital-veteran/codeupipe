@@ -53,7 +53,7 @@ In this order:
 - [x] Compiler: more data types (integers, lists, nested objects, and the
       type of a key from `has` or from another key)
 - [x] Compiler: State and Hooks complete
-- [ ] Compiler: timings
+- [x] Compiler: timings
 - [ ] Runtime: async Hooks
 
 **2. Go**

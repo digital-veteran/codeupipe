@@ -124,6 +124,16 @@ fn a_pipeline_with_a_hook_has_no_plain_run() {
 }
 
 #[test]
+fn observe_compiles_with_timing_and_is_refused_with_lineage() {
+    compile_one("", "pipeline.observe(true, false);").unwrap();
+    assert_refused(
+        &refused("", "pipeline.observe(true, true);"),
+        "lineage",
+        "the_pipeline.rs:5",
+    );
+}
+
+#[test]
 fn a_hook_on_a_nested_pipeline_is_refused() {
     let step = format!("{HOOK}pub struct Inner;\nimpl NamedPipeline for Inner {{ fn add_steps(&self, pipeline: &mut Pipeline) {{ pipeline.use_hook(LogHook); }} }}\n");
     assert_refused(
