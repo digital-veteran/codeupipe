@@ -14,17 +14,8 @@ pub enum KeyType {
     Any,
 }
 
-// cup: allow-plain a value of the compiler: its name in a message, and its type in Rust
+// cup: allow-plain a value of the compiler: its type in Rust
 impl KeyType {
-    pub fn name(self) -> &'static str {
-        match self {
-            KeyType::Number => "a number",
-            KeyType::Bool => "true or false",
-            KeyType::Text => "text",
-            KeyType::Any => "any value",
-        }
-    }
-
     pub fn rust(self) -> TokenStream {
         match self {
             KeyType::Number => quote!(f64),

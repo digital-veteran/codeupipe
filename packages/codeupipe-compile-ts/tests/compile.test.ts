@@ -44,6 +44,29 @@ test("the compiled code passes a strict type check", async () => {
   assert.deepEqual(problems, []);
 });
 
+test("a copy of the Payload is a Map of its own", async () => {
+  const compiled = await compileIn({
+    "draft-filter.ts": `import type { Payload } from "codeupipe";
+export class DraftFilter {
+  call(payload: Payload): Payload {
+    const draft: Payload = payload.copy();
+    draft.insert("a", draft.get<number>("a", 0) + 1);
+    payload.insert("draft", draft.toDict()).insert("before", payload.get("a"));
+    payload.merge(draft);
+    return payload;
+  }
+}
+`,
+    "pipeline.ts": `${PIPELINE_IMPORT}
+import { DraftFilter } from "./draft-filter.ts";
+export class MainPipeline extends Pipeline {
+  constructor() { super(); this.addFilter(new DraftFilter()); }
+}
+`,
+  });
+  assert.deepEqual(await compiled.run({ a: 1 }), { a: 2, before: 1, draft: { a: 2 } });
+});
+
 test("each operation of the Payload has a plain form", async () => {
   const compiled = await compileIn({
     "ops-filter.ts": `import { Payload } from "codeupipe";

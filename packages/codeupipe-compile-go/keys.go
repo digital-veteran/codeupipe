@@ -24,7 +24,8 @@ func (k *Keys) of(name string) *Key {
 		return key
 	}
 	if k.byName == nil {
-		k.byName, k.fields = map[string]*Key{}, map[string]int{}
+		// The struct has methods and a field with these names.
+		k.byName, k.fields = map[string]*Key{}, map[string]int{"ToDict": 1, "Copy": 1, "Merge": 1, "CupOther": 1}
 	}
 	field := exported(name)
 	k.fields[field]++

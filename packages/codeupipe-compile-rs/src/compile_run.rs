@@ -27,6 +27,10 @@ pub struct CompileRun {
     pub functions: Vec<LoweredStep>,
     /// Each use of a key, in order (LowerStepsFilter).
     pub uses: Vec<KeyUse>,
+    /// True when a step takes the Payload as a map (LowerStepsFilter).
+    pub snapshot: bool,
+    /// True when a step merges a copy into a Payload (LowerStepsFilter).
+    pub merges: bool,
     /// The `use` items of the step files that the functions need (LowerStepsFilter).
     pub imports: Vec<syn::ItemUse>,
     /// A function for each text setting, which makes it once (LowerStepsFilter).

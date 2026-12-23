@@ -12,6 +12,10 @@ type ModuleUses struct {
 	seen    map[types.Object]bool
 	Vars    []string // the settings that the module keeps in variables
 	vars    map[string]bool
+
+	Snapshot bool // a step takes the Payload as a map: ToDict
+	Copies   bool // a step takes a copy of the Payload
+	Merges   bool // a step merges a copy into a Payload
 }
 
 // cup: allow-plain the list that LowerStepsFilter fills

@@ -34,6 +34,8 @@ jobs:
           python -m pip install -e packages/codeupipe -e packages/codeupipe-lint -r requirements-dev.txt
       - name: Tests
         run: python -m pytest tests -q
+      - name: The pricing example, compiled, prints what the live one does
+        run: python conformance/examples.py python
       - name: Lint, anonymous steps
         run: python -m codeupipe_lint.anonymous_steps
       - name: Lint, invariants
@@ -65,6 +67,8 @@ jobs:
         run: npm test
       - name: Example
         run: node packages/codeupipe-ts/examples/pricing/main.ts
+      - name: The pricing example, compiled, prints what the live one does
+        run: python conformance/examples.py typescript
       - name: The linter on the TypeScript code of this repository
         run: npm run lint -w codeupipe-lint
       - name: Install the Python package, for the judge
@@ -97,6 +101,8 @@ jobs:
         run: |
           cargo run --offline --example pricing -p codeupipe
           cargo run --offline --example typed_pricing -p codeupipe
+      - name: The pricing example, compiled, prints what the live one does
+        run: python conformance/examples.py rust
       - name: Install the Python package, for the judge
         # conformance/run.py is a codeupipe pipeline (conformance/judging/).
         run: python -m pip install -e packages/codeupipe
@@ -198,6 +204,8 @@ jobs:
       - name: Example
         working-directory: packages/codeupipe-go
         run: go run ./examples/pricing
+      - name: The pricing example, compiled, prints what the live one does
+        run: python conformance/examples.py go
       - name: Install the Python package, for the judge
         # conformance/run.py is a codeupipe pipeline (conformance/judging/).
         run: python -m pip install -e packages/codeupipe

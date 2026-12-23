@@ -7,9 +7,9 @@ use crate::payload_rewriter::PayloadRewriter;
 use crate::refusal::Refusal;
 
 /// Gives each key one type, from the reads and the writes that show one, in
-/// the order of its first use. A key that two uses give two plain types is
-/// refused. A key is any value (`Value`) when a use reads or writes it as one,
-/// or when no use shows a plain type.
+/// the order of its first use. A key is any value (`Value`) when two uses give
+/// it two types, when a use reads or writes it as one, or when no use shows a
+/// plain type.
 pub struct TypeKeysFilter;
 
 impl Filter<CompileRun> for TypeKeysFilter {
@@ -32,33 +32,12 @@ impl Filter<CompileRun> for TypeKeysFilter {
             let Some(key_type) = key_use.key_type else {
                 continue;
             };
-            match entry.2 {
-                None => entry.2 = Some(key_type),
-                Some(_) if key_type == KeyType::Any => entry.2 = Some(key_type),
-                Some(KeyType::Any) => {}
-                Some(before) if before != key_type => {
-                    let first = run
-                        .uses
-                        .iter()
-                        .find(|u| u.key == key_use.key && u.key_type == Some(before))
-                        .expect("the use that gave the first type");
-                    let what = format!(
-                        "The key \"{}\" is {} in {} and {} in {}",
-                        key_use.key,
-                        before.name(),
-                        first.step,
-                        key_type.name(),
-                        key_use.step
-                    );
-                    return Err(Refusal::new(
-                        key_use.place.clone(),
-                        what,
-                        "Give each key one type",
-                    )
-                    .into());
-                }
-                Some(_) => {}
-            }
+            entry.2 = match entry.2 {
+                None => Some(key_type),
+                Some(before) if before == key_type => Some(before),
+                // Two types: the key holds any value, as it can in a Payload.
+                Some(_) => Some(KeyType::Any),
+            };
         }
         for (key, field, ..) in &keys {
             if let Some(other) = keys

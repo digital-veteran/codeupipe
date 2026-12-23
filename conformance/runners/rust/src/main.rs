@@ -25,7 +25,7 @@ use codeupipe::{Filter, Map, Payload, Pipeline, Predicate, State, Value};
 use cup_ops::{
     sink, AddFilter, AppendFilter, CopyFilter, EqualsPredicate, FailFilter, FailTap, HasFilter,
     MergeFilter, MutateFilter, NoopHook, NoopTap, RecordHook, RecordTap, RemoveFilter,
-    RunAgainFilter, SetFilter, TruthyPredicate,
+    RunAgainFilter, SetFilter, TruthyPredicate, ForkFilter, ToDictFilter,
 };
 use target::{Mixed, Target};
 
@@ -129,6 +129,14 @@ fn add_filter(spec: &Map, to: impl UseFilter) -> Result<(), Unsupported> {
         }),
         "run_again" => to.add(RunAgainFilter {
             input: map(spec, "input")?.clone(),
+        }),
+        "to_dict" => to.add(ToDictFilter {
+            to: text(spec, "to")?,
+        }),
+        "fork" => to.add(ForkFilter {
+            key: text(spec, "key")?,
+            value: value(spec, "value")?,
+            to: text(spec, "to")?,
         }),
         op => return Err(Unsupported(format!("unknown filter op '{op}'"))),
     }

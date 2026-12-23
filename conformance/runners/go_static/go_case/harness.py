@@ -135,9 +135,20 @@ class Harness:
         fields = re.findall(r'// The key "(.*?)"\.\s+(\w+)\s+Opt\[(\w+)\]', module)
         keys = ", ".join(f'"{field}": {self.literal.text(key)}' for key, field, _kind in fields)
         again = next((step["input"] for step in case["steps"] if step.get("op") == "run_again"), {})
-        code = _CASE.format(index=index, keys=keys, values=self.values("input", fields, case["input"]),
-                            again=self.values("again", fields, again))
+        values, inner = self.values("input", fields, case["input"]), self.values("again", fields, again)
+        if "CupOther map[string]any" in module:
+            # The compiled ToDict gives the keys that no step names, so the input has them here.
+            values += self.others("input", fields, case["input"])
+            inner += self.others("again", fields, again)
+        code = _CASE.format(index=index, keys=keys, values=values, again=inner)
         return code, [key for key, _field, _kind in fields]
+
+    def others(self, target, fields, given) -> str:
+        """The keys of the input that no step names."""
+        named = {key for key, _field, _kind in fields}
+        pairs = ", ".join(f"{self.literal.text(key)}: {self.literal.of(value)}"
+                          for key, value in given.items() if key not in named)
+        return f"\n    {target}.CupOther = map[string]any{{{pairs}}}" if pairs else ""
 
     def values(self, target, fields, given) -> str:
         lines = []

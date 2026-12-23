@@ -237,5 +237,129 @@
         "k": "v"
       }
     }
+  },
+  {
+    "id": "payload/to-dict-gives-every-key-as-it-is-then",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "before",
+        "op": "to_dict",
+        "to": "before"
+      },
+      {
+        "kind": "filter",
+        "name": "set",
+        "op": "set",
+        "key": "a",
+        "value": 2
+      }
+    ],
+    "input": {
+      "a": 1,
+      "unread": {
+        "n": [
+          1,
+          true
+        ]
+      }
+    },
+    "expect": {
+      "output": {
+        "a": 2,
+        "unread": {
+          "n": [
+            1,
+            true
+          ]
+        },
+        "before": {
+          "a": 1,
+          "unread": {
+            "n": [
+              1,
+              true
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "payload/a-copy-is-separate",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "fork",
+        "op": "fork",
+        "key": "a",
+        "value": 9,
+        "to": "draft"
+      }
+    ],
+    "input": {
+      "a": 1,
+      "unread": "x"
+    },
+    "expect": {
+      "output": {
+        "a": 1,
+        "unread": "x",
+        "draft": {
+          "a": 9,
+          "unread": "x"
+        }
+      }
+    }
+  },
+  {
+    "id": "payload/a-key-can-change-type",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "number",
+        "op": "set",
+        "key": "n",
+        "value": 1
+      },
+      {
+        "kind": "filter",
+        "name": "text",
+        "op": "set",
+        "key": "n",
+        "value": "one"
+      }
+    ],
+    "input": {},
+    "expect": {
+      "output": {
+        "n": "one"
+      }
+    }
+  },
+  {
+    "id": "payload/merge-writes-values-of-several-types",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "m",
+        "op": "merge",
+        "value": {
+          "a": "two",
+          "b": true,
+          "c": null
+        }
+      }
+    ],
+    "input": {
+      "a": "one"
+    },
+    "expect": {
+      "output": {
+        "a": "two",
+        "b": true,
+        "c": null
+      }
+    }
   }
 ]

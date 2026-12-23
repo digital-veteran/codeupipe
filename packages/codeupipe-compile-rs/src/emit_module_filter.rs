@@ -13,6 +13,65 @@ use crate::key_type::KeyType;
 pub struct EmitModuleFilter;
 
 impl EmitModuleFilter {
+    /// `to_dict` and `merge` on the struct that the steps work on, when a
+    /// step uses them.
+    fn payload_methods(
+        run: &CompileRun,
+        target: proc_macro2::TokenStream,
+    ) -> proc_macro2::TokenStream {
+        let mut methods = Vec::new();
+        if run.snapshot {
+            let inserts = run.keys.iter().map(|(key, field, key_type)| {
+                let field = format_ident!("{}", field);
+                let value = match key_type {
+                    KeyType::Number | KeyType::Bool => quote!(Value::from(*value)),
+                    KeyType::Text => quote!(Value::from(&value[..])),
+                    KeyType::Any => quote!(Value::clone(value)),
+                };
+                quote!(if let Some(value) = &self.#field { map.insert(#key, #value); })
+            });
+            let names = run.keys.iter().map(|(key, ..)| key);
+            let others = if run.keys.is_empty() {
+                quote!(for (key, value) in self.cup_other.iter() {
+                    map.insert(key, value.clone());
+                })
+            } else {
+                quote! {
+                    for (key, value) in self.cup_other.iter() {
+                        if !matches!(key, #(#names)|*) {
+                            map.insert(key, value.clone());
+                        }
+                    }
+                }
+            };
+            methods.push(quote! {
+                #[doc = " The keys that are present, as a new map."]
+                pub fn to_dict(&self) -> Map {
+                    let mut map = Map::new();
+                    #(#inserts)*
+                    #others
+                    map
+                }
+            });
+        }
+        if run.merges {
+            let writes = run.keys.iter().map(|(_, field, _)| {
+                let field = format_ident!("{}", field);
+                quote!(if other.#field.is_some() { self.#field.clone_from(&other.#field); })
+            });
+            methods.push(quote! {
+                #[doc = " Writes each key that `other` has."]
+                fn merge(&mut self, other: &Self) {
+                    #(#writes)*
+                }
+            });
+        }
+        if methods.is_empty() {
+            return proc_macro2::TokenStream::new();
+        }
+        quote!(#target { #(#methods)* })
+    }
+
     /// `run`, and the doc of `run_observed`. A pipeline with Hooks has no
     /// `run`: its caller gives an Observer, so the Hooks are not lost unseen.
     fn entry(run: &CompileRun, run_doc: &[String]) -> (proc_macro2::TokenStream, String) {
@@ -83,6 +142,12 @@ impl EmitModuleFilter {
                 to_output.push(quote!(#field: payload.#field,));
             }
         }
+        if run.snapshot {
+            fields.push(quote!(#[doc = " The keys that no step names."] pub cup_other: &'a Map,));
+            from_input.push(quote!(cup_other: &input.cup_other,));
+            to_output.push(quote!(cup_other: payload.cup_other.clone(),));
+        }
+        let methods = Self::payload_methods(run, quote!(impl<'a> #work<'a>));
         let constants = &run.constants;
         let functions = run.functions.iter().map(|lowered| &lowered.item);
         let mut calls = Calls::new(&run.functions, quote!(#work<'_>));
@@ -95,6 +160,7 @@ impl EmitModuleFilter {
             pub struct #work<'a> {
                 #(#fields)*
             }
+            #methods
             #(#constants)*
             #(#functions)*
             #(#nested)*
@@ -138,6 +204,13 @@ impl Filter<CompileRun> for EmitModuleFilter {
             let doc = format!(" The key {key:?}.");
             quote!(#[doc = #doc] pub #field: Option<#ty>,)
         });
+        let other = run.snapshot.then(|| {
+            quote!(#[doc = " The keys that no step names: `to_dict` gives them too."] pub cup_other: Map,)
+        });
+        let methods = match run.work {
+            Some(_) => proc_macro2::TokenStream::new(),
+            None => Self::payload_methods(run, quote!(impl #data)),
+        };
         let functions = run.functions.iter().map(|lowered| &lowered.item);
         let imports = &run.imports;
         let constants = &run.constants;
@@ -178,7 +251,9 @@ impl Filter<CompileRun> for EmitModuleFilter {
             #[derive(Clone, Debug, Default, PartialEq)]
             pub struct #data {
                 #(#fields)*
+                #other
             }
+            #methods
             #value
             #support
             #rest

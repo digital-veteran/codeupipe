@@ -19,7 +19,8 @@ fn names_value(tokens: TokenStream) -> bool {
 /// behavior of those of codeupipe; nothing for a module that does not.
 // cup: allow-plain a part of the emit step: the text of two types
 pub(crate) fn value_support(run: &CompileRun) -> TokenStream {
-    let needed = run.keys.iter().any(|(_, _, ty)| *ty == KeyType::Any)
+    let needed = run.snapshot
+        || run.keys.iter().any(|(_, _, ty)| *ty == KeyType::Any)
         || run
             .functions
             .iter()
@@ -30,7 +31,7 @@ pub(crate) fn value_support(run: &CompileRun) -> TokenStream {
     quote! {
         #[doc = " A value of any shape, as JSON has."]
         #[allow(dead_code)]
-        #[derive(Clone, Debug, Default, PartialEq)]
+        #[derive(Clone, Default, PartialEq)]
         pub enum Value {
             #[default]
             Null,
@@ -43,7 +44,7 @@ pub(crate) fn value_support(run: &CompileRun) -> TokenStream {
 
         #[doc = " A map that keeps the order of its keys."]
         #[allow(dead_code)]
-        #[derive(Clone, Debug, Default, PartialEq)]
+        #[derive(Clone, Default, PartialEq)]
         pub struct Map {
             entries: Vec<(String, Value)>,
         }
@@ -124,6 +125,29 @@ pub(crate) fn value_support(run: &CompileRun) -> TokenStream {
                     Value::Map(v) => Some(v),
                     _ => None,
                 }
+            }
+        }
+
+        #[doc = " Printed as JSON is, as codeupipe prints it."]
+        impl std::fmt::Debug for Value {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match self {
+                    Value::Null => f.write_str("null"),
+                    Value::Bool(value) => write!(f, "{value}"),
+                    Value::Number(value) if value.fract() == 0.0 && value.abs() < 1e15 => {
+                        write!(f, "{}", *value as i64)
+                    }
+                    Value::Number(value) => write!(f, "{value}"),
+                    Value::String(value) => write!(f, "{value:?}"),
+                    Value::List(values) => f.debug_list().entries(values).finish(),
+                    Value::Map(map) => write!(f, "{map:?}"),
+                }
+            }
+        }
+
+        impl std::fmt::Debug for Map {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.debug_map().entries(self.iter()).finish()
             }
         }
 

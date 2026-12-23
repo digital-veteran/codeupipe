@@ -116,20 +116,28 @@ A `Value` key borrows the caller's value until a step writes it, as text does. E
 | A pipeline of a type of your own (`NamedPipeline<Order>`) | It is plain data already |
 | A setting that is not a literal, or that the constructor computes | Give each setting as a literal, and compute in the method of the step |
 | A key that is not text in the code | Write the key, or give it as a setting |
-| A key with two types | Give each key one type |
 | `payload.get(K)` with neither `.and_then(Value::as_...)` nor `.cloned()` | Read the key with its type, or clone it |
-| Another method of the Payload (`to_dict`, `copy`, `merge`...), or the Payload given to other code | Use the Payload only through get, has, insert and remove |
+| `payload.copy()` that no name keeps | Write `let copy = payload.copy();` |
+| A merge of a Payload from elsewhere | Merge a copy, or `&Payload::from_map(Map::from([..]))` |
+| Another method of the Payload (`trace_id`, `lineage`...), or the Payload given to other code | Use it only through get, has, insert, remove, merge, copy and to_dict |
 | A chain of writes (`payload.insert(..).insert(..)`) | Write one key in each statement |
 | `self.method()`, or `self` used in another way | Put the code of the step in its method |
 | A step with no source in the paths | Give the file of each step |
 
-The tests for each refusal are in [tests/compile.rs](tests/compile.rs). The
-runtime's own pricing example is refused, because its Tap prints
-`payload.to_dict()`, which plain data has not:
+The tests for each refusal are in [tests/compile.rs](tests/compile.rs).
 
-```
-../codeupipe-rs/examples/pricing/audit_tap.rs:9:33  `payload.to_dict()` is not in plain data. Use the Payload only through get(..).and_then(Value::as_...), has, insert and remove
-```
+## The Payload as a whole
+
+`to_dict`, `copy` and `merge` compile, and so does a key that holds two types
+(its field is then a `Value`).
+
+- When a step calls `to_dict`, the struct has one more field, `cup_other`,
+  for the keys that no step names. Give them there to have them in the map.
+- The map lists the keys of the fields first, in the order in which the steps
+  use them, and then the others. The entries are those of the pipeline; only
+  their order can differ.
+- A field has one type. A key that the steps only write takes the type that
+  they write, so the caller cannot give it a value of another type.
 
 ## What the compiled code does not have
 

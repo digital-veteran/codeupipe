@@ -109,6 +109,10 @@ impl LowerStepsFilter {
             step: &step.type_name,
             function: &name,
             payload: payload.clone(),
+            copies: Vec::new(),
+            copied: Vec::new(),
+            snapshot: false,
+            merges: false,
             settings: &step.settings,
             writes: step.role == Role::Filter,
             keys: &run.keys,
@@ -123,6 +127,9 @@ impl LowerStepsFilter {
         if let Some(refusal) = rewriter.refusal {
             return Err(refusal);
         }
+        run.snapshot |= rewriter.snapshot;
+        run.merges |= rewriter.merges;
+        let copies = rewriter.copied;
         run.uses.extend(rewriter.uses);
         run.constants.extend(rewriter.constants);
         let data = format_ident!("{}", run.data);
@@ -156,6 +163,7 @@ impl LowerStepsFilter {
             name,
             type_name: step.type_name.clone(),
             item,
+            copies,
         });
         Ok(())
     }
@@ -206,6 +214,8 @@ impl Filter<CompileRun> for LowerStepsFilter {
         run.uses.clear();
         run.constants.clear();
         run.imports.clear();
+        run.snapshot = false;
+        run.merges = false;
         let plans = run.steps.clone();
         Self::lower_all(run, &plans, &mut 0)?;
         Ok(())

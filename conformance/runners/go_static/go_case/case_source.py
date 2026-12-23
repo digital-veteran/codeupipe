@@ -106,7 +106,13 @@ class CaseSource:
         elif op == "copy":
             body = f"payload.Insert({text(spec['to'])}, payload.Get({text(spec['from'])}))"
         elif op == "merge":
-            body = "\n    ".join(f"payload.Insert({text(key)}, {of(value)})" for key, value in spec["value"].items())
+            pairs = ", ".join(f"{text(key)}: {of(value)}" for key, value in spec["value"].items())
+            body = f"payload.Merge(codeupipe.NewPayload(map[string]any{{{pairs}}}))"
+        elif op == "to_dict":
+            body = f"payload.Insert({text(spec['to'])}, payload.ToDict())"
+        elif op == "fork":
+            body = (f"forked := payload.Copy()\n    forked.Insert({text(spec['key'])}, {of(spec['value'])})\n"
+                    f"    payload.Insert({text(spec['to'])}, forked.ToDict())")
         else:
             raise Unsupported(f"the compiled form has no step for the filter op {op!r}")
         return body + "\n    return nil"

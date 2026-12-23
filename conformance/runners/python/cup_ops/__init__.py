@@ -14,6 +14,7 @@ from .append_filter import AppendFilter
 from .copy_filter import CopyFilter
 from .fail_filter import FailFilter
 from .fail_tap import FailTap
+from .fork_filter import ForkFilter
 from .has_filter import HasFilter
 from .merge_filter import MergeFilter
 from .mutate_filter import MutateFilter
@@ -25,6 +26,7 @@ from .record_tap import RecordTap
 from .remove_filter import RemoveFilter
 from .run_again_filter import RunAgainFilter
 from .set_filter import SetFilter
+from .to_dict_filter import ToDictFilter
 
 __all__ = [
     "AddFilter",
@@ -35,6 +37,7 @@ __all__ = [
     "CopyFilter",
     "FailFilter",
     "FailTap",
+    "ForkFilter",
     "HasFilter",
     "MergeFilter",
     "MutateFilter",
@@ -46,4 +49,5 @@ __all__ = [
     "RemoveFilter",
     "RunAgainFilter",
     "SetFilter",
+    "ToDictFilter",
 ]

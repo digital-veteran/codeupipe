@@ -8,8 +8,12 @@ import (
 	"go/token"
 	"go/types"
 	"sort"
+	"strconv"
 	"strings"
 )
+
+// operations is what a step can do with the Payload and still compile.
+const operations = "Get, Has, Insert, Remove, Merge, Copy and ToDict"
 
 // rewriter writes a node of a step method again for the plain struct. It
 // changes the uses of the Payload and of the settings, and keeps the rest of
@@ -20,6 +24,8 @@ type rewriter struct {
 	payload  types.Object // the Payload parameter, or nil
 	receiver types.Object // the step itself, or nil
 	writes   bool         // false for a Predicate and a Tap
+	copies   map[types.Object]bool
+	copying  map[*ast.CallExpr]bool // the Copy() calls that a name keeps
 	failed   error
 }
 
@@ -70,8 +76,11 @@ func (r *rewriter) refuse(at ast.Node, format string, args ...any) (string, bool
 func (r *rewriter) change(node ast.Node) (string, bool) {
 	switch node := node.(type) {
 	case *ast.ExprStmt:
-		if call, method := r.payloadCall(node.X); method == "Insert" || method == "Remove" {
+		switch call, method := r.payloadCall(node.X); method {
+		case "Insert", "Remove":
 			return r.write(call, method)
+		case "Merge":
+			return r.merge(node, call)
 		}
 	case *ast.CallExpr:
 		call, method := r.payloadCall(node)
@@ -82,20 +91,31 @@ func (r *rewriter) change(node ast.Node) (string, bool) {
 				return "", true
 			}
 			if method == "Has" {
-				return r.name(r.payload) + "." + key.Field + ".Set", true
+				return receiver(call) + "." + key.Field + ".Set", true
 			}
-			return r.name(r.payload) + "." + key.Field + ".Any()", true
-		case "Insert", "Remove":
+			return receiver(call) + "." + key.Field + ".Any()", true
+		case "Insert", "Remove", "Merge":
 			return r.refuse(node, "write one key in each statement: `payload.%s(..)` alone, not in a chain", method)
+		case "ToDict":
+			// The struct has a ToDict of its own.
+			r.writer.uses.Snapshot = true
+			return r.writer.source(node.Pos(), node.End()), true
+		case "Copy":
+			if !r.copying[call] {
+				return r.refuse(node, "a copy of the Payload is kept in a name: write `copied := payload.Copy()`")
+			}
+			r.writer.uses.Copies = true
+			return r.writer.source(node.Pos(), node.End()), true
 		case "":
 		default:
-			return r.refuse(node, "`payload.%s` is not in plain data. Use the Payload only through Get, Has, Insert and Remove", method)
+			return r.refuse(node, "`payload.%s` is not in plain data. Use the Payload only through %s", method, operations)
 		}
 	case *ast.TypeAssertExpr:
 		r.assertion(node)
 	case *ast.TypeSwitchStmt:
 		r.typeSwitch(node)
 	case *ast.AssignStmt:
+		r.keepCopy(node)
 		for _, target := range node.Lhs {
 			r.notASettingWrite(target)
 		}
@@ -124,37 +144,159 @@ func (r *rewriter) payloadCall(expr ast.Expr) (*ast.CallExpr, string) {
 	if !ok {
 		return nil, ""
 	}
-	name, ok := selector.X.(*ast.Ident)
-	if !ok || r.payload == nil || r.writer.run.Info.Uses[name] != r.payload {
+	if !r.isPayload(selector.X) {
 		return nil, ""
 	}
 	return call, selector.Sel.Name
 }
 
-func (r *rewriter) name(found types.Object) string { return found.Name() }
+// isPayload tells whether expr names the Payload parameter or a copy of it.
+// cup: allow-plain part of LowerStepsFilter
+func (r *rewriter) isPayload(expr ast.Expr) bool {
+	name, ok := expr.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	found := r.writer.run.Info.Uses[name]
+	return found != nil && (found == r.payload || r.copies[found])
+}
+
+// receiver gives the name that a call on the Payload is made on.
+func receiver(call *ast.CallExpr) string {
+	return call.Fun.(*ast.SelectorExpr).X.(*ast.Ident).Name
+}
+
+// keepCopy remembers the name in `name := payload.Copy()`, which is then used
+// as the Payload is.
+// cup: allow-plain part of LowerStepsFilter
+func (r *rewriter) keepCopy(node *ast.AssignStmt) {
+	if len(node.Lhs) != len(node.Rhs) {
+		return
+	}
+	for i, value := range node.Rhs {
+		call, method := r.payloadCall(value)
+		name, ok := node.Lhs[i].(*ast.Ident)
+		if method != "Copy" || !ok || name.Name == "_" {
+			continue
+		}
+		found := r.writer.run.Info.Defs[name]
+		if found == nil {
+			found = r.writer.run.Info.Uses[name]
+		}
+		if r.copies == nil {
+			r.copies, r.copying = map[types.Object]bool{}, map[*ast.CallExpr]bool{}
+		}
+		r.copies[found], r.copying[call] = true, true
+	}
+}
+
+// merge writes payload.Merge(copy) as it is, and a merge of a Payload made
+// from a literal map as one write for each key, with every value made before
+// the first write.
+// cup: allow-plain part of LowerStepsFilter
+func (r *rewriter) merge(statement *ast.ExprStmt, call *ast.CallExpr) (string, bool) {
+	if !r.writes && !r.copies[r.writer.run.Info.Uses[call.Fun.(*ast.SelectorExpr).X.(*ast.Ident)]] {
+		return r.refuse(call, "a Predicate and a Tap only read the Payload. Write in a Filter")
+	}
+	if r.isPayload(call.Args[0]) {
+		r.writer.uses.Merges = true
+		return r.writer.source(statement.Pos(), statement.End()), true
+	}
+	pairs, ok := r.literalPairs(call.Args[0])
+	if !ok {
+		return r.refuse(call, "a merge of a Payload that the step did not make. Write payload.Merge(copied), or payload.Merge(codeupipe.NewPayload(map[string]any{..}))")
+	}
+	var names, values, writes []string
+	for i, pair := range pairs {
+		key := r.key(pair.Key)
+		if key == nil {
+			return "", true
+		}
+		name := "cup" + strconv.Itoa(i)
+		value, err := r.render(pair.Value)
+		if err != nil {
+			return "", true
+		}
+		if value == "nil" {
+			value = "any(nil)"
+		}
+		names, values = append(names, name), append(values, value)
+		writes = append(writes, r.assign(receiver(call), key, pair.Value, name))
+	}
+	if len(pairs) == 0 {
+		return "{\n}", true
+	}
+	return "{\n" + strings.Join(names, ", ") + " := " + strings.Join(values, ", ") + "\n" +
+		strings.Join(writes, "\n") + "\n}", true
+}
+
+// literalPairs gives the pairs of codeupipe.NewPayload(map[string]any{..}).
+// cup: allow-plain part of LowerStepsFilter
+func (r *rewriter) literalPairs(expr ast.Expr) ([]*ast.KeyValueExpr, bool) {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return nil, false
+	}
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || selector.Sel.Name != "NewPayload" {
+		return nil, false
+	}
+	name, ok := selector.X.(*ast.Ident)
+	if !ok {
+		return nil, false
+	}
+	if imported, ok := r.writer.run.Info.Uses[name].(*types.PkgName); !ok || imported.Imported().Path() != runtimePath {
+		return nil, false
+	}
+	if value := r.writer.run.Info.Types[call.Args[0]]; value.IsNil() {
+		return nil, true
+	}
+	literal, ok := call.Args[0].(*ast.CompositeLit)
+	if !ok {
+		return nil, false
+	}
+	var pairs []*ast.KeyValueExpr
+	for _, element := range literal.Elts {
+		pair, ok := element.(*ast.KeyValueExpr)
+		if !ok {
+			return nil, false
+		}
+		pairs = append(pairs, pair)
+	}
+	return pairs, true
+}
 
 // write writes payload.Insert(key, value) or payload.Remove(key).
 // cup: allow-plain part of LowerStepsFilter
 func (r *rewriter) write(call *ast.CallExpr, method string) (string, bool) {
-	if !r.writes {
+	if !r.writes && !r.copies[r.writer.run.Info.Uses[call.Fun.(*ast.SelectorExpr).X.(*ast.Ident)]] {
 		return r.refuse(call, "a Predicate and a Tap only read the Payload. Write in a Filter")
 	}
 	key := r.key(call.Args[0])
 	if key == nil {
 		return "", true
 	}
-	field := r.name(r.payload) + "." + key.Field
 	if method == "Remove" {
-		return field + " = Opt[" + key.Type + "]{}", true
+		return receiver(call) + "." + key.Field + " = Opt[" + key.Type + "]{}", true
 	}
-	found := r.writer.run.Info.Types[call.Args[1]].Type
+	value, err := r.render(call.Args[1])
+	if err != nil {
+		return "", true
+	}
+	return r.assign(receiver(call), key, call.Args[1], value), true
+}
+
+// assign writes one field, from the text value of the expression given.
+// cup: allow-plain part of LowerStepsFilter
+func (r *rewriter) assign(name string, key *Key, given ast.Expr, value string) string {
+	found := r.writer.run.Info.Types[given].Type
 	if found == nil {
 		found = types.Typ[types.Invalid]
 	}
 	found = types.Default(found)
 	// The argument of Insert is an `any`, so ask for the type of the value
 	// that was given.
-	if setting, ok := r.setting(call.Args[1]); ok {
+	if setting, ok := r.setting(given); ok {
 		found = r.typeOf(setting.Type)
 		if _, isInterface := found.Underlying().(*types.Interface); isInterface && setting.Value != nil {
 			found = types.Default(r.writer.run.Info.Types[setting.Value].Type)
@@ -163,10 +305,6 @@ func (r *rewriter) write(call *ast.CallExpr, method string) (string, bool) {
 	if r.writer.typing {
 		key.see(found)
 	}
-	value, err := r.render(call.Args[1])
-	if err != nil {
-		return "", true
-	}
 	basic, isBasic := found.(*types.Basic)
 	switch {
 	case key.Type == "float64" && (!isBasic || basic.Kind() != types.Float64):
@@ -174,7 +312,7 @@ func (r *rewriter) write(call *ast.CallExpr, method string) (string, bool) {
 	case key.Type == "any" && (!isBasic || basic.Kind() != types.Float64 && basic.Kind() != types.String && basic.Kind() != types.Bool):
 		value = "cupNumber(" + value + ")"
 	}
-	return field + " = Some[" + key.Type + "](" + value + ")", true
+	return name + "." + key.Field + " = Some[" + key.Type + "](" + value + ")"
 }
 
 // key gives the key that expr names: a constant, or a setting that is one.
@@ -290,8 +428,8 @@ func (r *rewriter) identifier(node *ast.Ident) (string, bool) {
 	if found == nil {
 		return "", false
 	}
-	if found == r.payload {
-		return r.refuse(node, "the Payload given to other code is not in plain data. Use it only through Get, Has, Insert and Remove")
+	if found == r.payload || r.copies[found] {
+		return r.refuse(node, "the Payload given to other code is not in plain data. Use it only through %s", operations)
 	}
 	if found == r.receiver {
 		return r.refuse(node, "the step uses itself in a way other than its settings. Put the code of the step in its method")

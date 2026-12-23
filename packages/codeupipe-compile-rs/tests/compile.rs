@@ -52,6 +52,11 @@ fn lists_nested_objects_and_keys_of_any_value_compile_to_the_expected_module() {
 }
 
 #[test]
+fn the_payload_as_a_whole_compiles_to_the_expected_module() {
+    expect_module("ledger", "LedgerPipeline", "ledger.rs");
+}
+
+#[test]
 fn a_nested_pipeline_compiles_to_its_steps_in_place() {
     expect_module("nested", "CheckoutPipeline", "nested.rs");
 }
@@ -154,24 +159,38 @@ fn a_key_that_is_not_text_in_the_code_is_refused() {
 }
 
 #[test]
-fn a_key_with_two_types_is_refused() {
-    let step = format!("{HEAD}pub struct AFilter;\nimpl Filter for AFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"n\", 1.0);\n        Ok(())\n    }}\n}}\npub struct BFilter;\nimpl Filter for BFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"n\", true);\n        Ok(())\n    }}\n}}\n");
-    assert_refused(
-        &refused(
-            &step,
-            "pipeline.add_filter(AFilter);\n        pipeline.add_filter(BFilter);",
-        ),
-        "The key \"n\" is a number",
-        "lib.rs:13",
-    );
+fn a_key_with_two_types_holds_any_value() {
+    let step = format!("{HEAD}pub struct AFilter;\nimpl Filter for AFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"n\", 1.0);\n        payload.insert(\"n\", true);\n        Ok(())\n    }}\n}}\n");
+    let written = compile_one(&step, "pipeline.add_filter(AFilter);").unwrap();
+    assert!(written.contains("pub n: Option<Value>"), "{written}");
 }
 
 #[test]
 fn the_payload_given_to_other_code_is_refused() {
-    let step = format!("{HEAD}pub struct PrintFilter;\nimpl Filter for PrintFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        println!(\"{{:?}}\", payload.to_dict());\n        Ok(())\n    }}\n}}\n");
+    let step = format!("{HEAD}pub struct PrintFilter;\nimpl Filter for PrintFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        println!(\"{{}}\", size(payload));\n        Ok(())\n    }}\n}}\n");
     assert_refused(
         &refused(&step, "pipeline.add_filter(PrintFilter);"),
-        "payload.to_dict()",
+        "The Payload given to other code",
+        "lib.rs:6",
+    );
+}
+
+#[test]
+fn a_copy_that_is_not_kept_in_a_name_is_refused() {
+    let step = format!("{HEAD}pub struct CopyFilter;\nimpl Filter for CopyFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"d\", payload.copy().to_dict());\n        Ok(())\n    }}\n}}\n");
+    assert_refused(
+        &refused(&step, "pipeline.add_filter(CopyFilter);"),
+        "not kept in a name",
+        "lib.rs:6",
+    );
+}
+
+#[test]
+fn a_merge_of_a_payload_from_elsewhere_is_refused() {
+    let step = format!("{HEAD}pub struct JoinFilter;\nimpl Filter for JoinFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.merge(&other());\n        Ok(())\n    }}\n}}\n");
+    assert_refused(
+        &refused(&step, "pipeline.add_filter(JoinFilter);"),
+        "A merge of a Payload that the step did not make",
         "lib.rs:6",
     );
 }

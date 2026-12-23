@@ -13,7 +13,14 @@ language. A language differs from it only when it must, and the difference is
 documented there.
 
 **Parity:** each language we use has the same runtime behavior,
-`codeupipe add`, a linter, and a compiler, each checked by shared tests.
+`codeupipe add`, a linter, and a compiler, each checked by shared tests. The
+pricing example of each language runs, compiles, and prints the same compiled.
+
+**Correction (2026-12-23).** An earlier version of this file showed the Rust and
+Go compilers as done. They refused `to_dict`, so neither could compile its own
+pricing example. The shared cases did not use `to_dict` or `copy`, and the Rust
+and Go tests wrote `merge` as separate inserts, so nothing showed it. Both are
+fixed, and the cases and CI now check them.
 
 ## Where we are
 
@@ -25,7 +32,9 @@ documented there.
 | Compiler | yes | yes | yes | yes |
 | State and Hooks in compiled code | yes | no | yes | yes |
 | Async steps in compiled code | no | yes | no | not needed |
-| Compiler in conformance | yes | yes | yes (29 of 33 cases) | yes (29 of 33 cases) |
+| Compiled code: `to_dict`, `merge`, `copy` | yes | yes | yes | yes |
+| Compiled pricing example prints what the live one does | yes | yes | yes | yes |
+| Cases that the compiled form passes, of 37 | 34 | 34 | 33 | 33 |
 
 ## Phase 0: housekeeping
 
@@ -47,6 +56,14 @@ In this order:
 - [x] Conformance cases: `run` refuses an async step, also in a nested
       pipeline (Python and Rust)
 
+**Payload operations in compiled code**
+
+- [x] Rust and Go: `to_dict`, `merge` and `copy`
+- [x] Rust: a key with two types
+- [x] TypeScript: `copy`
+- [x] Shared cases that use them
+- [x] CI compiles each pricing example and compares what it prints
+
 **1. Rust**
 
 - [x] Compiler conformance target, `rust:static`
@@ -64,7 +81,8 @@ In this order:
 
 - [ ] Compiler: State and Hooks
 
-Done when: every language passes the same cases, run and compiled.
+Done when: every language passes the same cases, run and compiled, and its
+pricing example compiles.
 
 ## Later (not needed for parity)
 
@@ -100,4 +118,6 @@ first step in that direction.
 | 2026-12-23 | Branches are named `type/short-description`, not by phase |
 | 2026-12-23 | Rust parity work comes before the Go compiler |
 | 2026-12-23 | Async steps in compiled code are not needed for parity |
-| 2026-12-23 | A key used as two types compiles to `any` in Go (Rust refuses it) |
+| 2026-12-23 | ~~A key used as two types compiles to `any` in Go (Rust refuses it)~~ (replaced) |
+| 2026-12-23 | A key used as two types holds any value in compiled Go and Rust |
+| 2026-12-23 | A compiler is done only when its language's example compiles |

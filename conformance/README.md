@@ -28,6 +28,10 @@ python conformance/run.py python:run python:static-inline
 Results: `results/latest.md` (matrix) and `results/latest.json` (details).
 The committed snapshot is [MATRIX.md](MATRIX.md).
 
+`python conformance/examples.py` compiles the pricing example of each
+language, runs it, and compares what it prints with the live example. CI runs
+it for each language.
+
 **Benchmarks** run on the same runner: `python conformance/bench.py`
 ([BENCH.md](BENCH.md)). The runner has a `bench` mode that times the
 scenarios in `bench/scenarios.json`.
@@ -126,6 +130,8 @@ Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
 | filter | `remove` key | `remove(key)` |
 | filter | `merge` value | `merge(Payload(value))` |
 | filter | `has` key, to | insert `to = has(key)` |
+| filter | `to_dict` to | insert `to = to_dict()`: every key that the Payload has, as a map of its own |
+| filter | `fork` key, value, to | take `copy()`, insert `key = value` into the copy, and insert `to` = the copy's `to_dict()`. The Payload gets no other change |
 | filter | `mutate` key, value | `insert(key, value)` as a statement of its own, then return the payload |
 | filter | `run_again` input | when `get("inner")` is not true: run the pipeline that this step is in one more time, with `input` and a new State, and keep that State for the report. Then return the payload with no change. This is a second run that starts and ends while the first one is in progress. How a pipeline is run again depends on the target (a method of the Pipeline, or for a compiled form a second call of its function), so the runner gives the step that as a function |
 | tap | `record` key | append `get(key)` to the runner's tap log |
