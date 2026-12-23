@@ -85,11 +85,14 @@
 //! ```
 
 mod async_filter;
+mod async_hook;
 mod async_step_in_sync_run;
 mod async_tap;
 mod filter;
 mod filter_or_async_filter;
 mod hook;
+mod hook_or_async_hook;
+mod hook_work;
 mod map;
 mod named_pipeline;
 mod payload;
@@ -108,11 +111,13 @@ mod valve;
 mod work;
 
 pub use async_filter::{AsyncFilter, StepFuture};
+pub use async_hook::{AsyncHook, HookFuture};
 pub use async_step_in_sync_run::AsyncStepInSyncRun;
 pub use async_tap::AsyncTap;
 pub use filter::Filter;
 pub use filter_or_async_filter::FilterOrAsyncFilter;
 pub use hook::Hook;
+pub use hook_or_async_hook::HookOrAsyncHook;
 pub use map::Map;
 pub use named_pipeline::NamedPipeline;
 pub use payload::Payload;

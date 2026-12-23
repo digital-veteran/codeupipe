@@ -104,7 +104,8 @@ Three more keys are for the cases about State and runs that overlap:
   compiled form is a function and has no Pipeline object, so it cannot
   show this.
 
-An async step is a filter step with `"async": true`. A case with
+An async step is a filter step with `"async": true`, and an async Hook is
+`"hooks": "async"`. A case with
 `"needs": "sync_refusal"` is about what `run` refuses, so the judge plays it
 only on the targets that have a sync `run` beside `run_async`: `python:run`
 and `rust:run`. The others show ➖.

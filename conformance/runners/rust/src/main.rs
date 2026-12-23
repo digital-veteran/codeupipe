@@ -241,12 +241,18 @@ fn run_case<T: Target>(spec: &Map) -> Result<Value, Unsupported> {
             .cloned()
             .unwrap_or_else(|| label.to_string())
     };
-    let hooks = spec.get("hooks") == Some(&Value::Bool(true));
+    let waits = spec.get("hooks") == Some(&Value::from("async"));
+    let hooks = waits || spec.get("hooks") == Some(&Value::Bool(true));
     let events = Arc::new(Mutex::new(Vec::new()));
     if hooks {
-        pipeline.hook(RecordHook {
+        let hook = RecordHook {
             events: Arc::clone(&events),
-        });
+        };
+        if waits {
+            pipeline.waiting_hook(hook);
+        } else {
+            pipeline.hook(hook);
+        }
     }
 
     // A run_again step runs this pipeline again, as the TypeScript runner does.

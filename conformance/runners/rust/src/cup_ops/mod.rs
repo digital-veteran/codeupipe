@@ -4,6 +4,7 @@
 mod add_filter;
 mod append_filter;
 mod awaited_filter;
+mod awaited_hook;
 mod awaited_tap;
 mod copy_filter;
 mod equals_predicate;
@@ -27,6 +28,7 @@ mod yield_once;
 pub use add_filter::AddFilter;
 pub use append_filter::AppendFilter;
 pub use awaited_filter::AwaitedFilter;
+pub use awaited_hook::AwaitedHook;
 pub use awaited_tap::AwaitedTap;
 pub use copy_filter::CopyFilter;
 pub use equals_predicate::EqualsPredicate;

@@ -25,7 +25,7 @@ documented there.
 | Compiler | yes | yes | partial | **none** |
 | State and Hooks in compiled code | yes | no | yes | n/a |
 | Async steps in compiled code | no | yes | no | n/a |
-| Compiler in conformance | yes | yes | yes (29 of 32 cases) | n/a |
+| Compiler in conformance | yes | yes | yes (29 of 33 cases) | n/a |
 
 ## Phase 0: housekeeping
 
@@ -54,7 +54,7 @@ In this order:
       type of a key from `has` or from another key)
 - [x] Compiler: State and Hooks complete
 - [x] Compiler: timings
-- [ ] Runtime: async Hooks
+- [x] Runtime: async Hooks
 
 **2. Go**
 

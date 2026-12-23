@@ -9,7 +9,8 @@ use std::time::Instant;
 
 use crate::async_step_in_sync_run::AsyncStepInSyncRun;
 use crate::filter_or_async_filter::FilterOrAsyncFilter;
-use crate::hook::Hook;
+use crate::hook_or_async_hook::HookOrAsyncHook;
+use crate::hook_work::HookWork;
 use crate::named_pipeline::NamedPipeline;
 use crate::payload::Payload;
 use crate::pipeline_data::PipelineData;
@@ -34,6 +35,13 @@ enum Step<P> {
     Gated(Gated<P>),
 }
 
+/// What Hooks are told.
+enum Event<'a> {
+    Before(Option<&'a str>),
+    After(Option<&'a str>),
+    Failed(Option<&'a str>, &'a StepError),
+}
+
 struct Labeled<P> {
     label: String,
     step: Step<P>,
@@ -46,7 +54,8 @@ struct Labeled<P> {
 /// `add_valve`, `add_tap` and `add_pipeline`, add Hooks with `use_hook`, and
 /// run with `pipeline.run(&payload)`.
 ///
-/// Steps can be sync or async. `run` is for sync steps; `run_async` runs both.
+/// Steps and Hooks can be sync or async. `run` is for sync ones; `run_async`
+/// runs both.
 /// One pipeline can serve runs on many threads.
 ///
 /// It carries a `Payload` unless you give it a type of your own
@@ -55,12 +64,14 @@ pub struct Pipeline<P = Payload> {
     label: String,
     steps: Vec<Labeled<P>>,
     uses: HashMap<String, usize>,
-    hooks: Vec<Box<dyn Hook<P>>>,
+    hooks: Vec<HookWork<P>>,
     runs: Runs,
     timing: bool,
     lineage: bool,
     /// The label of the first async step, which `run` refuses.
     first_async: Option<String>,
+    /// The first async Hook, as `run` names it: `hook TypeName`.
+    first_async_hook: Option<String>,
 }
 
 /// The runs of a pipeline. Each run writes into a State of its own; this
@@ -147,6 +158,7 @@ impl<P: PipelineData> Pipeline<P> {
             timing: false,
             lineage: false,
             first_async: None,
+            first_async_hook: None,
         }
     }
 
@@ -228,7 +240,7 @@ impl<P: PipelineData> Pipeline<P> {
 
     /// Nest a Pipeline as one step of this Pipeline.
     pub fn add_pipeline(&mut self, pipeline: Pipeline<P>) {
-        if let Some(label) = &pipeline.first_async {
+        if let Some(label) = pipeline.async_offender() {
             self.note_async(label.clone());
         }
         self.push(
@@ -247,16 +259,29 @@ impl<P: PipelineData> Pipeline<P> {
         self.first_async.get_or_insert(label);
     }
 
+    /// The async work that `run` names: a Hook first, then a step.
+    fn async_offender(&self) -> Option<&String> {
+        self.first_async_hook.as_ref().or(self.first_async.as_ref())
+    }
+
     fn refuse_async(&self) -> Result<(), StepError> {
-        match &self.first_async {
+        match self.async_offender() {
             Some(step) => Err(Box::new(AsyncStepInSyncRun { step: step.clone() })),
             None => Ok(()),
         }
     }
 
-    /// Add a Hook.
-    pub fn use_hook<H: Hook<P> + 'static>(&mut self, hook: H) {
-        self.hooks.push(Box::new(hook));
+    /// Add a Hook, sync or async.
+    pub fn use_hook<H, K>(&mut self, hook: H)
+    where
+        H: HookOrAsyncHook<P, K>,
+    {
+        let hook = hook.into_hook();
+        if matches!(hook, HookWork::Async(_)) {
+            self.first_async_hook
+                .get_or_insert_with(|| format!("hook {}", label_of::<H>()));
+        }
+        self.hooks.push(hook);
     }
 
     /// Turn timing (the time of each step, in State) and lineage (labels on
@@ -275,7 +300,8 @@ impl<P: PipelineData> Pipeline<P> {
     /// It takes `&self`: a step can hold the pipeline that it is in (an `Arc`)
     /// and run it again, and each run has its own State.
     ///
-    /// With an async step it runs nothing, and fails with `AsyncStepInSyncRun`.
+    /// With an async step or Hook it runs nothing, and fails with
+    /// `AsyncStepInSyncRun`.
     pub fn run(&self, input: &P) -> Result<P, StepError> {
         self.refuse_async()?;
         let ticket = self.runs.start();
@@ -297,8 +323,8 @@ impl<P: PipelineData> Pipeline<P> {
         result.map(|()| payload)
     }
 
-    /// `run` for a pipeline with async steps; it runs sync steps too. The
-    /// crate brings no async runtime: your executor drives the future.
+    /// `run` for a pipeline with async steps or Hooks; it runs sync ones too.
+    /// The crate brings no async runtime: your executor drives the future.
     pub async fn run_async(&self, input: &P) -> Result<P, StepError>
     where
         P: Send + Sync,
@@ -324,7 +350,7 @@ impl<P: PipelineData> Pipeline<P> {
     }
 
     fn run_steps(&self, payload: &mut P, state: &mut State) -> Result<(), StepError> {
-        self.begin(payload);
+        self.tell(&Event::Before(None), payload);
         for Labeled { label, step } in &self.steps {
             let gated = match step {
                 Step::Tap(TapWork::Sync(tap)) => {
@@ -334,11 +360,25 @@ impl<P: PipelineData> Pipeline<P> {
                 Step::Tap(TapWork::Async(_)) => unreachable!("run refuses async steps"),
                 Step::Gated(gated) => gated,
             };
-            let started = self.before_step(label, payload);
-            let outcome = run_gated(gated, payload);
-            self.after_step(label, started, outcome, payload, state)?;
+            let started = self.timing.then(Instant::now);
+            self.tell(&Event::Before(Some(label)), payload);
+            match run_gated(gated, payload) {
+                Ok(ran) => {
+                    Self::mark(state, label, ran);
+                    self.tell(&Event::After(Some(label)), payload);
+                    self.settle(label, started, payload, state);
+                }
+                Err(error) => {
+                    Self::time(state, label, started);
+                    // The failing step first, then the pipeline: on_error
+                    // fires at both levels, as before and after do.
+                    self.tell(&Event::Failed(Some(label), &error), payload);
+                    self.tell(&Event::Failed(None, &error), payload);
+                    return Err(error);
+                }
+            }
         }
-        self.finish(payload);
+        self.tell(&Event::After(None), payload);
         Ok(())
     }
 
@@ -346,7 +386,7 @@ impl<P: PipelineData> Pipeline<P> {
     where
         P: Send + Sync,
     {
-        self.begin(payload);
+        self.tell_async(Event::Before(None), payload).await;
         for Labeled { label, step } in &self.steps {
             let gated = match step {
                 Step::Tap(TapWork::Sync(tap)) => {
@@ -359,23 +399,59 @@ impl<P: PipelineData> Pipeline<P> {
                 }
                 Step::Gated(gated) => gated,
             };
-            let started = self.before_step(label, payload);
-            let outcome = run_gated_async(gated, payload).await;
-            self.after_step(label, started, outcome, payload, state)?;
+            let started = self.timing.then(Instant::now);
+            self.tell_async(Event::Before(Some(label)), payload).await;
+            match run_gated_async(gated, payload).await {
+                Ok(ran) => {
+                    Self::mark(state, label, ran);
+                    self.tell_async(Event::After(Some(label)), payload).await;
+                    self.settle(label, started, payload, state);
+                }
+                Err(error) => {
+                    Self::time(state, label, started);
+                    self.tell_async(Event::Failed(Some(label), &error), payload)
+                        .await;
+                    self.tell_async(Event::Failed(None, &error), payload).await;
+                    return Err(error);
+                }
+            }
         }
-        self.finish(payload);
+        self.tell_async(Event::After(None), payload).await;
         Ok(())
     }
 
-    fn begin(&self, payload: &P) {
+    /// Tell each Hook, in the order they were added. For `run`.
+    fn tell(&self, event: &Event<'_>, payload: &P) {
         for hook in &self.hooks {
-            hook.before(None, payload);
+            let HookWork::Sync(hook) = hook else {
+                unreachable!("run refuses async Hooks")
+            };
+            match *event {
+                Event::Before(step) => hook.before(step, payload),
+                Event::After(step) => hook.after(step, payload),
+                Event::Failed(step, error) => hook.on_error(step, error, payload),
+            }
         }
     }
 
-    fn finish(&self, payload: &P) {
+    /// `tell` for `run_async`: a sync Hook is called, an async one is awaited.
+    async fn tell_async(&self, event: Event<'_>, payload: &P)
+    where
+        P: Send + Sync,
+    {
         for hook in &self.hooks {
-            hook.after(None, payload);
+            match (hook, &event) {
+                (HookWork::Sync(hook), &Event::Before(step)) => hook.before(step, payload),
+                (HookWork::Sync(hook), &Event::After(step)) => hook.after(step, payload),
+                (HookWork::Sync(hook), &Event::Failed(step, error)) => {
+                    hook.on_error(step, error, payload)
+                }
+                (HookWork::Async(hook), &Event::Before(step)) => hook.before(step, payload).await,
+                (HookWork::Async(hook), &Event::After(step)) => hook.after(step, payload).await,
+                (HookWork::Async(hook), &Event::Failed(step, error)) => {
+                    hook.on_error(step, error, payload).await
+                }
+            }
         }
     }
 
@@ -386,50 +462,27 @@ impl<P: PipelineData> Pipeline<P> {
         state.mark_executed(label);
     }
 
-    fn before_step(&self, label: &str, payload: &P) -> Option<Instant> {
-        let started = self.timing.then(Instant::now);
-        for hook in &self.hooks {
-            hook.before(Some(label), payload);
+    /// `ran` is false for a Valve that skipped its Filter.
+    fn mark(state: &mut State, label: &str, ran: bool) {
+        if ran {
+            state.mark_executed(label);
+        } else {
+            state.mark_skipped(label);
         }
-        started
     }
 
-    fn after_step(
-        &self,
-        label: &str,
-        started: Option<Instant>,
-        outcome: Result<bool, StepError>,
-        payload: &mut P,
-        state: &mut State,
-    ) -> Result<(), StepError> {
-        match outcome {
-            Ok(true) => state.mark_executed(label),
-            Ok(false) => state.mark_skipped(label),
-            Err(error) => {
-                if let Some(started) = started {
-                    state.record_timing(label, started.elapsed());
-                }
-                // The failing step first, then the pipeline: on_error
-                // fires at both levels, as before and after do.
-                for hook in &self.hooks {
-                    hook.on_error(Some(label), &error, payload);
-                }
-                for hook in &self.hooks {
-                    hook.on_error(None, &error, payload);
-                }
-                return Err(error);
-            }
-        }
-        for hook in &self.hooks {
-            hook.after(Some(label), payload);
-        }
+    fn time(state: &mut State, label: &str, started: Option<Instant>) {
         if let Some(started) = started {
             state.record_timing(label, started.elapsed());
         }
+    }
+
+    /// What follows a step that did not fail.
+    fn settle(&self, label: &str, started: Option<Instant>, payload: &mut P, state: &mut State) {
+        Self::time(state, label, started);
         if self.lineage {
             payload.stamp(label);
         }
-        Ok(())
     }
 
     /// A nested async run, boxed because a future cannot hold itself.
