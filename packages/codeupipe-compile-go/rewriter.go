@@ -303,7 +303,7 @@ func (r *rewriter) assign(name string, key *Key, given ast.Expr, value string) s
 		}
 	}
 	if r.writer.typing {
-		key.see(found)
+		r.show(key, found)
 	}
 	basic, isBasic := found.(*types.Basic)
 	switch {
@@ -313,6 +313,18 @@ func (r *rewriter) assign(name string, key *Key, given ast.Expr, value string) s
 		value = "cupNumber(" + value + ")"
 	}
 	return name + "." + key.Field + " = Some[" + key.Type + "](" + value + ")"
+}
+
+// show records the type that the code shows for key.
+// cup: allow-plain part of LowerStepsFilter
+func (r *rewriter) show(key *Key, found types.Type) {
+	switch {
+	case key == nil:
+	case r.unit.Asks:
+		key.ask(plainType(found))
+	default:
+		key.see(found)
+	}
 }
 
 // key gives the key that expr names: a constant, or a setting that is one.
@@ -339,9 +351,7 @@ func (r *rewriter) assertion(node *ast.TypeAssertExpr) {
 		return
 	}
 	if call, method := r.payloadCall(node.X); method == "Get" {
-		if key := r.key(call.Args[0]); key != nil {
-			key.see(r.typeOf(node.Type))
-		}
+		r.show(r.key(call.Args[0]), r.typeOf(node.Type))
 	}
 }
 
@@ -351,7 +361,12 @@ func (r *rewriter) typeSwitch(node *ast.TypeSwitchStmt) {
 	ast.Inspect(node.Assign, func(child ast.Node) bool {
 		if assert, ok := child.(*ast.TypeAssertExpr); ok && r.writer.typing {
 			if call, method := r.payloadCall(assert.X); method == "Get" {
-				if key := r.key(call.Args[0]); key != nil {
+				key := r.key(call.Args[0])
+				switch {
+				case key == nil:
+				case r.unit.Asks:
+					key.ask("any")
+				default:
 					key.Type = "any"
 				}
 			}
@@ -462,7 +477,14 @@ func (r *rewriter) copyType(expr ast.Expr) string {
 func (r *rewriter) literal(field string, setting Setting) string {
 	name := "cup" + r.unit.Name + field
 	declaration := "var " + name + " " + r.copyType(setting.Type)
-	if setting.Value != nil {
+	if setting.Of != nil { // the value that the step has
+		step := &rewriter{writer: r.writer, unit: setting.Of}
+		declaration += " = " + step.literal(setting.Field, setting.Of.Settings[setting.Field])
+		if step.failed != nil {
+			r.failed = step.failed
+			return ""
+		}
+	} else if setting.Value != nil {
 		outer := &rewriter{writer: r.writer, unit: r.unit}
 		value, err := outer.render(setting.Value)
 		if err != nil {

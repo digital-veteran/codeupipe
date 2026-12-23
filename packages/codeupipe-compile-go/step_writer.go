@@ -20,6 +20,12 @@ type stepWriter struct {
 
 // cup: allow-plain part of LowerStepsFilter
 func (w *stepWriter) pipeline(plan *PipelinePlan) ([]string, error) {
+	if plan.Contract != nil {
+		w.uses.Contract = true
+		if err := w.conditions(plan.Contract.Requires); err != nil {
+			return nil, err
+		}
+	}
 	for _, step := range plan.Steps {
 		if step.Kind == nestedStep {
 			if _, err := w.pipeline(step.Nested); err != nil {
@@ -37,6 +43,16 @@ func (w *stepWriter) pipeline(plan *PipelinePlan) ([]string, error) {
 			return nil, err
 		}
 		step.Func = "cup" + step.Unit.Name
+		if step.Contract != nil {
+			if err := w.checked(step); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if plan.Contract != nil {
+		if err := w.conditions(plan.Contract.Ensures); err != nil {
+			return nil, err
+		}
 	}
 	return w.funcs, nil
 }
@@ -48,8 +64,15 @@ func (w *stepWriter) nested(step *PlannedStep) {
 	step.Func = "cupNested" + twoDigits(len(w.funcs)+1) + step.Nested.Type
 	data := dataName(w.run.Pipeline)
 	body := "func " + step.Func + "(ctx context.Context, payload *" + data + ") error {\n"
+	contract := step.Nested.Contract
+	if contract != nil {
+		body += checks(contract.Requires, step.Nested.Type, "requires", "return ", "")
+	}
 	for _, inner := range step.Nested.Steps {
 		body += plainCall(inner, "return err")
+	}
+	if contract != nil {
+		body += checks(contract.Ensures, step.Nested.Type, "ensures", "return ", "")
 	}
 	w.funcs = append(w.funcs, body+"return nil\n}")
 }
@@ -57,6 +80,11 @@ func (w *stepWriter) nested(step *PlannedStep) {
 // unit writes the method of one Filter, Predicate or Tap as a function.
 // cup: allow-plain part of LowerStepsFilter
 func (w *stepWriter) unit(unit *StepUnit, writes bool) error {
+	if unit.Key != nil {
+		unit.Ask = w.ask(unit.Key)
+		return nil
+	}
+	unit.Ask = "cup" + unit.Name + "(ctx, payload)"
 	method := unit.Method
 	var names []*ast.Ident
 	var kinds []ast.Expr
@@ -105,7 +133,7 @@ func plainCall(step *PlannedStep, onError string) string {
 	case tapStep:
 		return "_ = " + step.Func + "(ctx, payload)\n"
 	case valveStep:
-		return "if cup" + step.When.Name + "(ctx, payload) {\n" + call + "}\n"
+		return "if " + step.When.Ask + " {\n" + call + "}\n"
 	}
 	return call
 }

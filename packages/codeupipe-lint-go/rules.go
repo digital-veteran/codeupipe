@@ -1,3 +1,5 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 package codeupipelint
 
 import (
@@ -20,6 +22,7 @@ const (
 	PrimitiveRoleSuffix   = "CUP-I007"
 	LogicOutsidePrimitive = "CUP-I008"
 	MarkerAllowsNothing   = "CUP-I009"
+	ContractNotChecked    = "CUP-I010"
 )
 
 // Rule is one rule: its id, its short name, what to do about a finding, and
@@ -67,6 +70,9 @@ var Rules = []Rule{
 	{MarkerAllowsNothing, "marker-allows-nothing",
 		"Remove it, or put it on the line of the finding that it is for. A comment that allows nothing " +
 			"says that the code has an exception that it does not have.", true},
+	{ContractNotChecked, "contract-not-checked",
+		"The Pipeline reads the methods `Requires` and `Ensures` of a Filter and of a named Pipeline, and " +
+			"`Requires` of a Tap (conformance/API.md, \"Step contracts\"). Nothing else is checked.", false},
 }
 
 // RuleOf gives the rule with the id, and false when there is none.

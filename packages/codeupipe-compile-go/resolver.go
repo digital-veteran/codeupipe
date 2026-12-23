@@ -18,8 +18,10 @@ type resolver struct {
 const addStepsForm = "AddSteps only adds steps: pipeline.AddFilter, AddValve, AddTap, AddPipeline, " +
 	"UseHook and Observe, and `name := value` for a value that one of them takes"
 
+// pipeline reads the pipeline type name. made is how it is nested, or nil for
+// the outer pipeline.
 // cup: allow-plain part of ResolvePipelineFilter
-func (r *resolver) pipeline(name string, outer bool) (*PipelinePlan, error) {
+func (r *resolver) pipeline(name string, made ast.Expr) (*PipelinePlan, error) {
 	method := r.run.Decls.Methods[name]["AddSteps"]
 	if method == nil || method.Body == nil {
 		return nil, &Refusal{Message: "no `AddSteps` of a type `" + name + "` in the paths. Give the files of the pipeline"}
@@ -40,11 +42,13 @@ func (r *resolver) pipeline(name string, outer bool) (*PipelinePlan, error) {
 				continue
 			}
 		}
-		if err := r.add(plan, statement, locals, outer); err != nil {
+		if err := r.add(plan, statement, locals, made == nil); err != nil {
 			return nil, err
 		}
 	}
-	return plan, nil
+	contract, err := r.contract(name, made, nil, false)
+	plan.Contract = contract
+	return plan, err
 }
 
 // add reads one call on the pipeline.
@@ -77,7 +81,11 @@ func (r *resolver) add(plan *PipelinePlan, statement ast.Stmt, locals map[types.
 		if err != nil {
 			return err
 		}
-		plan.Steps = append(plan.Steps, &PlannedStep{Kind: kind, Label: plan.label(unit.Type), Unit: unit})
+		contract, err := r.contract(unit.Type, args[0], unit, kind == tapStep)
+		if err != nil {
+			return err
+		}
+		plan.Steps = append(plan.Steps, &PlannedStep{Kind: kind, Label: plan.label(unit.Type), Unit: unit, Contract: contract})
 	case "AddValve":
 		when, err := r.unit(args[0], "Test")
 		if err != nil {
@@ -87,7 +95,11 @@ func (r *resolver) add(plan *PipelinePlan, statement ast.Stmt, locals map[types.
 		if err != nil {
 			return err
 		}
-		plan.Steps = append(plan.Steps, &PlannedStep{Kind: valveStep, Label: plan.label(unit.Type), Unit: unit, When: when})
+		contract, err := r.contract(unit.Type, args[1], unit, false)
+		if err != nil {
+			return err
+		}
+		plan.Steps = append(plan.Steps, &PlannedStep{Kind: valveStep, Label: plan.label(unit.Type), Unit: unit, When: when, Contract: contract})
 	case "AddPipeline":
 		return r.nested(plan, args[0], locals)
 	case "UseHook":
@@ -161,11 +173,12 @@ func (r *resolver) nested(plan *PipelinePlan, expr ast.Expr, locals map[types.Ob
 	if !ok || selector.Sel.Name != "NewNamedPipeline" {
 		return bad
 	}
-	literal, name := r.composite(r.local(call.Args[0], locals))
+	made := r.local(call.Args[0], locals)
+	literal, name := r.composite(made)
 	if name == "" || len(literal.Elts) != 0 {
 		return bad
 	}
-	inner, err := r.pipeline(name, false)
+	inner, err := r.pipeline(name, made)
 	if err != nil {
 		return err
 	}

@@ -1,3 +1,5 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 // The Go conformance runner: it runs the cases and reports what happened.
 //
 //	go run . <target> < cases.json > results.json
@@ -191,6 +193,68 @@ func predicateOf(when map[string]any) (codeupipe.Predicate, error) {
 	return nil, unsupported(fmt.Sprintf("unknown valve op '%s'", op))
 }
 
+// keyTypes are the types of a condition with the op "key".
+var keyTypes = map[string]codeupipe.KeyType{"null": codeupipe.KeyNull, "bool": codeupipe.KeyBool,
+	"number": codeupipe.KeyNumber, "string": codeupipe.KeyString, "list": codeupipe.KeyList, "map": codeupipe.KeyMap}
+
+// conditionOf gives one condition of a step contract.
+// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
+func conditionOf(spec map[string]any) (codeupipe.Predicate, error) {
+	switch spec["op"] {
+	case "fail":
+		return nil, unsupported("a Predicate in Go gives a bool, and cannot fail")
+	case "key":
+		key, err := text(spec, "key")
+		if err != nil || spec["type"] == nil {
+			return codeupipe.KeyPredicate{Key: key}, err
+		}
+		name, err := text(spec, "type")
+		if err != nil {
+			return nil, err
+		}
+		if keyTypes[name] == 0 {
+			return nil, unsupported(fmt.Sprintf("unknown type '%s'", name))
+		}
+		return codeupipe.KeyPredicate{Key: key, Type: keyTypes[name]}, nil
+	}
+	return predicateOf(spec)
+}
+
+// contractOf gives the "requires" and "ensures" of a step or of the case.
+// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
+func contractOf(spec map[string]any) (cup_ops.Contract, error) {
+	var contract cup_ops.Contract
+	for name, side := range map[string]*[]codeupipe.Predicate{"requires": &contract.Needs, "ensures": &contract.Promises} {
+		given, _ := spec[name].([]any)
+		for _, item := range given {
+			one, ok := item.(map[string]any)
+			if !ok {
+				return contract, unsupported("a condition is not an object")
+			}
+			condition, err := conditionOf(one)
+			if err != nil {
+				return contract, err
+			}
+			*side = append(*side, condition)
+		}
+	}
+	return contract, nil
+}
+
+// contracted gives filter, with the step contract of the step when it has one.
+// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
+func contracted(spec map[string]any) (codeupipe.Filter, error) {
+	filter, err := filterOf(spec)
+	if err != nil {
+		return nil, err
+	}
+	contract, err := contractOf(spec)
+	if err != nil || contract.Needs == nil && contract.Promises == nil {
+		return filter, err
+	}
+	return cup_ops.ContractedFilter{Filter: filter, Contract: contract}, nil
+}
+
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 func stepsOf(spec map[string]any) ([]any, error) {
 	value, err := field(spec, "steps")
@@ -218,7 +282,7 @@ func build(steps []any, pipeline *codeupipe.Pipeline) error {
 		}
 		switch kind {
 		case "filter":
-			filter, err := filterOf(spec)
+			filter, err := contracted(spec)
 			if err != nil {
 				return err
 			}
@@ -227,6 +291,13 @@ func build(steps []any, pipeline *codeupipe.Pipeline) error {
 			tap, err := tapOf(spec)
 			if err != nil {
 				return err
+			}
+			contract, err := contractOf(spec)
+			if err != nil {
+				return err
+			}
+			if contract.Needs != nil {
+				tap = cup_ops.ContractedTap{Tap: tap, Needs: contract.Needs}
 			}
 			pipeline.AddTap(tap)
 		case "valve":
@@ -242,13 +313,17 @@ func build(steps []any, pipeline *codeupipe.Pipeline) error {
 			if err != nil {
 				return err
 			}
-			filter, err := filterOf(gated)
+			filter, err := contracted(gated)
 			if err != nil {
 				return err
 			}
 			pipeline.AddValve(predicate, filter)
 		case "pipeline":
-			inner := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{})
+			contract, err := contractOf(spec)
+			if err != nil {
+				return err
+			}
+			inner := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{Contract: contract})
 			steps, err := stepsOf(spec)
 			if err != nil {
 				return err
@@ -314,7 +389,11 @@ func runCase(spec map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pipeline := codeupipe.NewPipeline()
+	contract, err := contractOf(spec)
+	if err != nil {
+		return nil, err
+	}
+	pipeline := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{Contract: contract})
 	if err := build(steps, pipeline); err != nil {
 		return nil, err
 	}

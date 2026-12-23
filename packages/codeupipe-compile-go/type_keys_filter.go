@@ -18,9 +18,7 @@ func (TypeKeysFilter) Call(ctx context.Context, run *CompileRun) error {
 		return err
 	}
 	for _, key := range run.Keys.All {
-		if key.Type == "" {
-			key.Type = "any"
-		}
+		key.settle()
 	}
 	return nil
 }

@@ -16,6 +16,8 @@ type ModuleUses struct {
 	Snapshot bool // a step takes the Payload as a map: ToDict
 	Copies   bool // a step takes a copy of the Payload
 	Merges   bool // a step merges a copy into a Payload
+	Contract bool // a step or a pipeline has a step contract
+	Is       bool // a condition asks for the type of an any field
 }
 
 // cup: allow-plain the list that LowerStepsFilter fills

@@ -15,7 +15,7 @@ import (
 // The modules of tests/expected are what the compiler writes for the
 // fixtures. UPDATE_EXPECTED=1 writes them again.
 func TestTheCompilerWritesTheExpectedModules(t *testing.T) {
-	for fixture, pipeline := range map[string]string{"pricing": "PricingPipeline", "everything": "EverythingPipeline", "ledger": "LedgerPipeline"} {
+	for fixture, pipeline := range map[string]string{"pricing": "PricingPipeline", "everything": "EverythingPipeline", "ledger": "LedgerPipeline", "checked": "CheckedPipeline"} {
 		module, err := codeupipecompile.Compile([]string{"tests/fixtures/" + fixture}, pipeline, fixture)
 		if err != nil {
 			t.Fatal(err)
@@ -61,7 +61,31 @@ func TestEachShapeThatIsNotPlainDataIsRefused(t *testing.T) {
 		return "func (P) AddSteps(p *codeupipe.Pipeline) {\n" + body + "\n}\n" +
 			"func (S) Call(context.Context, *codeupipe.Payload) error { return nil }\n"
 	}
+	contract := func(methods string) string {
+		return steps("p.AddFilter(S{})") + "type Q struct{ Key string }\n" +
+			"func (Q) Test(context.Context, *codeupipe.Payload) bool { return true }\n" + methods
+	}
+	requires := func(body string) string {
+		return contract("func (s S) Requires() []codeupipe.Predicate {\n" + body + "\n}\n")
+	}
 	cases := map[string]struct{ source, message string }{
+		"conditions that are made":   {requires("list := []codeupipe.Predicate{Q{}}\nreturn list"), "only gives its conditions"},
+		"conditions from a call":     {requires("return shared()") + "func shared() []codeupipe.Predicate { return nil }\n", "only gives its conditions"},
+		"a condition from a call":    {requires("return []codeupipe.Predicate{newQ()}") + "func newQ() Q { return Q{} }\n", "make each step as"},
+		"a computed condition":       {requires("return []codeupipe.Predicate{Q{Key: s.Key + \"a\"}}"), "as a literal"},
+		"a nil condition":            {requires("return []codeupipe.Predicate{nil}"), "make each step as"},
+		"another result":             {contract("func (S) Requires() []codeupipe.KeyPredicate { return nil }\n"), "write it as `Requires() []codeupipe.Predicate`"},
+		"a parameter":                {contract("func (S) Ensures(n int) []codeupipe.Predicate { return nil }\n"), "write it as `Ensures() []codeupipe.Predicate`"},
+		"a pointer receiver":         {contract("func (*S) Ensures() []codeupipe.Predicate { return nil }\n"), "Add `&S{}`"},
+		"a type that does not exist": {requires("return []codeupipe.Predicate{codeupipe.KeyPredicate{Key: \"a\", Type: 9}}"), "has no type 9"},
+		"an embedded contract": {steps("p.AddFilter(E{})") + "type base struct{}\nfunc (base) Requires() []codeupipe.Predicate { return nil }\n" +
+			"type E struct{ base }\nfunc (E) Call(context.Context, *codeupipe.Payload) error { return nil }\n", "from a type that it embeds"},
+		"an embedded type from elsewhere": {steps("p.AddFilter(E{})") + "type E struct{ elsewhere.Base }\nfunc (E) Call(context.Context, *codeupipe.Payload) error { return nil }\n",
+			"not in the paths"},
+		"a tap that promises": {"func (P) AddSteps(p *codeupipe.Pipeline) { p.AddTap(S{}) }\nfunc (S) Observe(context.Context, *codeupipe.Payload) error { return nil }\n" +
+			"func (S) Ensures() []codeupipe.Predicate { return nil }\n", "a Tap has no Ensures"},
+		"a condition that writes": {"func (P) AddSteps(p *codeupipe.Pipeline) {}\nfunc (P) Requires() []codeupipe.Predicate { return []codeupipe.Predicate{S{}} }\n" +
+			"func (S) Test(_ context.Context, payload *codeupipe.Payload) bool {\npayload.Remove(\"a\")\nreturn true\n}\n", "only read the Payload"},
 		"another method":         {filter("_ = payload.Lineage()"), "is not in plain data"},
 		"a copy not kept":        {filter("_ = payload.Copy().ToDict()"), "is kept in a name"},
 		"a merge from elsewhere": {filter("payload.Merge(other())") + "func other() *codeupipe.Payload { return nil }\n", "did not make"},
