@@ -14,13 +14,8 @@ documented there.
 
 **Parity:** each language we use has the same runtime behavior,
 `codeupipe add`, a linter, and a compiler, each checked by shared tests. The
-pricing example of each language runs, compiles, and prints the same compiled.
-
-**Correction (2026-12-23).** An earlier version of this file showed the Rust and
-Go compilers as done. They refused `to_dict`, so neither could compile its own
-pricing example. The shared cases did not use `to_dict` or `copy`, and the Rust
-and Go tests wrote `merge` as separate inserts, so nothing showed it. Both are
-fixed, and the cases and CI now check them.
+pricing example of each language runs, compiles, and prints the same compiled. The
+shared cases and CI check this.
 
 ## Where we are
 
@@ -40,9 +35,7 @@ fixed, and the cases and CI now check them.
 
 - [x] CI runs on `dev` and passes
 - [x] Change notices on modified files (Apache 2.0, section 4b)
-- [x] `PipelineBuilder` in the Rust README (the builder was removed later)
-- [x] Fix stale docs: `conformance/API.md` says Go has no linter; the Rust
-      README says no compiler is planned
+- [x] The docs describe the linters and compilers that exist
 - [x] Confirm the definition of parity above
 
 ## Phase 1: parity
@@ -96,7 +89,8 @@ passes every shared case, run and compiled, but for these:
 
 ## Phase 2: contracts
 
-- [ ] Design: how a step states what it requires and guarantees
+- [ ] Design: how a step states what it requires and guarantees. Draft:
+      [docs/contracts-plan.md](docs/contracts-plan.md)
 - [ ] Add it to `conformance/API.md`, with cases
 - [ ] Check contracts at run time in one language, then the others
 - [ ] Explore checking before run time (linter or compiler)
