@@ -119,7 +119,8 @@ well, so nothing else shows the mistake. This rule shows it.
   A comment that allows no finding is itself a finding (CUP-I009), so an
   old one does not stay. Text in a doc comment or a string is not a marker.
 - **Files.** `--exclude GLOB`, or `lint.exclude` in the config file. In a
-  glob, `*` is any text, a `/` too.
+  glob, `*` is any text, a `/` too. Write `/` on Windows too: it matches the
+  `\` of a path.
 - **A rule, for the project.** `--disable RULE`, or `lint.disable` in the
   config file. A rule id that does not exist is an error.
 

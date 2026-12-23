@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """AddLauncher: plays the cases of ``codeupipe add`` for one target, and reports what it saw."""
 
 import hashlib
@@ -100,8 +101,9 @@ class AddLauncher:
             return subprocess.CompletedProcess(argv, 127, "", "cannot run %s: %s" % (argv[0], error))
 
     def fill(self, text, project, names=None):
-        values = {"repo": str(self.repo), "project": str(project), "python": sys.executable,
-                  "pathsep": os.pathsep}
+        # Paths have "/" on every system: a backslash has a meaning of its own in a shell command and in TOML.
+        values = {"repo": self.repo.as_posix(), "repo_url": self.repo.as_uri(), "project": project.as_posix(),
+                  "python": sys.executable, "pathsep": os.pathsep}
         values.update(names or {})
         for key, value in values.items():
             text = text.replace("{%s}" % key, value)

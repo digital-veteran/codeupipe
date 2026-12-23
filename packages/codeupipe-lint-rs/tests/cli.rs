@@ -1,3 +1,5 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 // The command: its exit codes, arguments, config file, and the linter on
 // the Rust code of this repository.
 mod common;
@@ -109,6 +111,19 @@ fn exclude_and_disable() {
         0
     );
     assert_eq!(run(&root, &["--disable", "CUP-I006", "."]).code, 1);
+}
+
+/// A glob is written with `/` on every system, or with the separator of the
+/// system.
+#[test]
+fn exclude_a_directory() {
+    let root = project(&[("generated/discount.rs", BAD)]);
+    let path = root.to_string_lossy();
+    assert_eq!(run(&root, &[&path]).code, 1);
+    let native = Path::new("*").join("generated").join("*");
+    for glob in ["*/generated/*", &native.to_string_lossy()] {
+        assert_eq!(run(&root, &["--exclude", glob, &path]).code, 0, "{glob}");
+    }
 }
 
 #[test]
