@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # The `add` contract
 
 This document defines `codeupipe add`, the command that adds components to
@@ -231,8 +232,8 @@ command made (each pair of printed files, component then test), that:
 1. **The linter finds nothing**, in strict mode, in the component file:
    `python -m codeupipe_lint.invariants --strict` and
    `python -m codeupipe_lint.anonymous_steps`, the TypeScript linter,
-   `codeupipe-lint --strict` for Rust. Go has no linter yet; for Go the judge
-   checks `gofmt -l` and `go vet`.
+   `codeupipe-lint --strict` for Rust. For Go the judge does not run
+   `codeupipe-lint` yet; it checks `gofmt -l` and `go vet`.
 2. **The component builds**, or imports.
 3. **The test fails with the known message.** One test runs, and it fails
    with `Write the acceptance case for <TypeName>.` Any other failure, such as

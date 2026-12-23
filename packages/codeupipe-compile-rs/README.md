@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # codeupipe-compile for Rust
 
 Writes a codeupipe pipeline in Rust as plain Rust: a struct with one field

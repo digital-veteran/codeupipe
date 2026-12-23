@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // The compiled modules in tests/expected/ give the output of the pipelines
 // that they come from: the same keys and values, and the same error.
 #[path = "fixtures/greet/mod.rs"]

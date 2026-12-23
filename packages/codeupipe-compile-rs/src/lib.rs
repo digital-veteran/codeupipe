@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 //! codeupipe-compile: writes a codeupipe pipeline in Rust as plain Rust: a
 //! struct with one field for each key, and one function for each step, with
 //! no codeupipe. Code that compiles gives the output of the pipeline. A

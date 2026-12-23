@@ -8,7 +8,7 @@ Last updated: 2026-12-23. This file lives on `dev`.
 2. Contracts in the spirit of Anthropic's Rattle.
 3. Stretch: C++ support, and a UI for new users.
 
-**Parity** (proposed definition): each language has the same runtime behavior,
+**Parity:** each language we use has the same runtime behavior,
 `codeupipe add`, a linter, and a compiler, each checked by shared tests.
 
 ## Where we are
@@ -26,14 +26,15 @@ Last updated: 2026-12-23. This file lives on `dev`.
 ## Phase 0: housekeeping
 
 - [x] CI runs on `dev` and passes
-- [ ] Change notices on modified files (Apache 2.0, section 4b)
-- [ ] `PipelineBuilder` in the Rust README
-- [ ] Fix stale docs: `conformance/API.md` says Go has no linter; the Rust
+- [x] Change notices on modified files (Apache 2.0, section 4b)
+- [x] `PipelineBuilder` in the Rust README
+- [x] Fix stale docs: `conformance/API.md` says Go has no linter; the Rust
       README says no compiler is planned
-- [ ] Confirm the definition of parity above
+- [x] Confirm the definition of parity above
 
 ## Phase 1: parity
 
+- [ ] Go compiler, with a conformance target (largest item)
 - [ ] Rust compiler: conformance target (do this first, to measure the rest)
 - [ ] Rust compiler: more data types (integers, lists, nested objects)
 - [ ] Rust compiler: timings
@@ -41,7 +42,6 @@ Last updated: 2026-12-23. This file lives on `dev`.
 - [ ] Rust runtime: async Hooks
 - [ ] TypeScript compiler: State and Hooks
 - [ ] Python compiler: async steps (or decide that parity does not need it)
-- [ ] Go compiler, with a conformance target (largest item)
 
 Done when: every language passes the same cases, run and compiled.
 
@@ -67,3 +67,6 @@ first step in that direction.
 | 2026-12-23 | Work stays in the fork; no pull requests to upstream for now |
 | 2026-12-23 | Async in Rust is a separate type, `AsyncPipeline` |
 | 2026-12-23 | Parity comes before contracts |
+| 2026-12-23 | Parity includes a compiler for every language we use |
+| 2026-12-23 | The Go compiler is next |
+| 2026-12-23 | Branches are named `type/short-description`, not by phase |
