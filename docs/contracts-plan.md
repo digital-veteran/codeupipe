@@ -3,8 +3,8 @@
 
 **Status: phases 1 to 3 are done: Python has all of it.** The other languages
 have none of it. The rules are in
-[conformance/API.md](../conformance/API.md), "Step contracts". What the trial
-showed is in "The trial", below. It is Phase 2 of the [roadmap](../ROADMAP.md).
+[conformance/API.md](../conformance/API.md), "Step contracts". What the trials
+showed is below. It is Phase 2 of the [roadmap](../ROADMAP.md).
 
 A step says what it needs and what it promises, and each run checks both.
 
@@ -32,12 +32,33 @@ yes-or-no question about the data, so there is no new primitive.
 
 Both stop the run with an error that names the step and the condition.
 
+## Where to put one
+
+**Where data comes in.** That is where step contracts help most
+([the second trial](#the-second-trial-where-contracts-help)):
+
+- **The input of the pipeline:** `requires` on the Pipeline.
+- **A step that brings data in** from a file, a database or a service: `ensures`
+  on that step. The `requires` of the pipeline cannot see that data.
+
+```python
+class PricingPipeline(Pipeline):
+    requires = (KeyPredicate("price", "number"), KeyPredicate("qty", "number"))
+```
+
+Write a `KeyPredicate` for each key that must be there. Add a Predicate of your
+own where a value of the right type can still be wrong, such as a price of -5.
+
+Put one on another step only where a wrong value costs much or is hard to
+trace. On every step they mostly find what a good test finds.
+
 ## What it gives, and what it does not
 
 1. **A fault shows where it starts.** Today `payload.get("price", 0)` turns a
    missing price into 0, and the wrong answer appears steps later.
 2. **What a step needs is written on it**, and a run checks that it is true.
-3. **The linter can check the wiring** before anything runs.
+3. **The linter can check the wiring** before anything runs, when most steps
+   have a step contract.
 
 **It is not proof.** Rattle proves a contract for every input. These checks see
 only the data of the runs that happen. A contract that is wrong or weak passes
@@ -141,8 +162,9 @@ for each case:
 | Later steps need a value | A Filter that writes the default and `ensures` it |
 
 **What this gives up:** a key that can be missing and has the wrong type when it
-is there is not found. A Predicate of your own can ask for that, and the wiring
-check cannot read it.
+is there is not found: a Valve that asks for the key with its type skips the Filter
+and says nothing. A Predicate of your own can ask for that, and the wiring check
+cannot read it.
 
 ### D8. No off switch in version one
 
@@ -221,11 +243,12 @@ check. It makes a run of trivial steps almost three times as long, and hardly sh
 in a step of real work. The other languages are not measured. Compiled Rust and Go will feel it
 most in proportion, since a whole run there takes nanoseconds.
 
-**For the developer.** One or two lines for a step, and one more thing to
+**For the developer.** Four or five conditions for the input of a small pipeline. On
+every step, one or two lines for each, and one more thing to
 learn. It must stay out of the first example in the README.
 
-**For this project.** Four runtimes, four compilers and four linters to change
-and keep the same.
+**For this project.** Four runtimes and four compilers to change and keep the
+same, and a linter rule in Python, TypeScript and Go.
 
 ## The conformance cases
 
@@ -253,14 +276,14 @@ A target that does not have step contracts yet shows ➖.
 | 1 | **Done.** The rules and cases. Python: the runtime | The cases pass on `python:run` and `python:run_async` |
 | 2 | **Done.** Try it: the pricing example and one larger pipeline, with and without, and a rough wiring check | You decide: go on, change the design, or stop |
 | 3 | **Done.** Python: the compiler, and the linter (the wiring, and the spelling) | The compiled targets pass, and the linter finds a wrong pipeline |
-| 4 | TypeScript, Rust, Go: the runtime, the compiler and the linter of each | Every target passes |
+| 4 | TypeScript, Rust, Go: the runtime, the compiler, and the spelling rule where a wrong spelling compiles | Every target passes |
 
 **Phase 2 could end it.** It looked at three things: did a contract find a mistake that
 a test did not, how many lines did it add, and would a new user understand the
 error with no help? It is much cheaper to change the design in one language
 than in four.
 
-## The trial
+## The first trial: planted faults
 
 Two pipelines, in Python: the pricing example, and the invariant linter of this
 repository (12 steps). The step contracts were put on copies. The linter's own
@@ -300,6 +323,48 @@ pricing run went from 0.84 to 1.4 µs.
 **What it showed about the design:** the same conditions are written again and
 again. Seven steps of the linter have the same `requires`.
 
+## The second trial: where contracts help
+
+The first trial had two weak points: its pipeline has very good tests, and most of its
+faults were in the code. The second one has three pipelines of 6 or 7 steps (an
+order, a sensor and a sign-up), and fixed rules made the faults, not a person. Each ran in two
+styles, `get("price", 0)` and `get("price")`. A range below is the two styles.
+
+**Bad data:** each key in turn is missing, null, of another type, or out of
+range. This is how often a bad value in a key that must be there gave an output
+and no error, of 186:
+
+| | Wrong output, no error | Conditions, in the three pipelines |
+|---|---|---|
+| No step contracts | 47 to 51% | 0 |
+| `KeyPredicate`s on the input of the pipeline | 16% | 12 |
+| The same, and Predicates for the range | 2% | 23 |
+| `KeyPredicate`s on the input and every step | 16% | 64 |
+| All of them on the input and every step | 1% | 90 |
+
+- **The error names the key** in 99% of the stops with `KeyPredicate`s, and never
+  in those of a run with no step contracts.
+- **No valid run was refused**, of 1,800.
+- **When a step in the middle loads the data**, `requires` on the input changes
+  nothing, and `ensures` on that step gives the same 16% and 2%.
+
+**Faults in the code:** 197 changes to one place, such as another key, another operator or a
+step left out.
+
+- **One test that compares the whole output found 87 to 88%.** Of the 24 to 26 that
+  it did not find, step contracts on every step stopped 4 or 5, and a crash
+  stopped 3 or 4 with no step contracts.
+- **One test that compares only the last value** missed 48 to 56. With step contracts
+  on every step, the same test found 16 to 21 of those. Many of them do not change the last value.
+- **A stop was at the step with the fault** in 95 to 96% of the cases, and in 12 to 41%
+  with no step contracts.
+
+**The limits.** The person who wrote the pipelines also wrote the rules for good data and the Predicates
+for the range, so 1% and 2% are the best case. A wrong type in a key that can be
+missing was never found (D7). Faults made by rules are not those that people
+make.
+
 ## To decide
 
-Phase 4: which language is next, or is Python enough for now?
+Phase 4: start with TypeScript? The wiring linter can stay in Python only until
+there is a need for it, because it needs a step contract on most steps.

@@ -195,6 +195,11 @@ neither runs with no checks.
         requires = (KeyPredicate("price", "number"),)
         ensures = (KeyPredicate("price", "number"),)
 
+Put them where data comes in: `requires` on the Pipeline for its input, and
+`ensures` on a step that loads data. On other steps they are for a value that is
+costly to get wrong or hard to trace
+([why](../docs/contracts-plan.md#where-to-put-one)).
+
 **This document is "the contract". The lists on a step are always called a
 "step contract".**
 
