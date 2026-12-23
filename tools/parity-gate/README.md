@@ -10,3 +10,12 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -e packages/codeupipe
 cargo run --manifest-path tools/parity-gate/Cargo.toml -- "$PWD"
 ```
+
+On Windows (Command Prompt):
+
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -e packages/codeupipe
+cargo run --manifest-path tools/parity-gate/Cargo.toml -- .
+```
