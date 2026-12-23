@@ -182,7 +182,7 @@ nothing unless you implement them.
 - **`get` gives `Option<&Value>`.** Absent is `None`. A default is
   `.unwrap_or(...)`. `Value` is JSON-shaped, with one number type: `1` and
   `1.0` are the same value.
-- **`run` is sync, and there is no `run_async` yet.** It takes `&self`, so a
+- **`run` is sync. Async steps go in `AsyncPipeline`**, a separate, thread-safe type with `run_async`, which takes sync steps too and brings no runtime. So a sync `Pipeline` cannot hold an async step. In `Pipeline`, `run` It takes `&self`, so a
   step can hold the pipeline that it is in (an `Rc`) and run it again; each
   run writes into a State of its own. Rust has no optional argument, so the
   run with the caller's State is `run_with_state(&input, &mut state)`.
