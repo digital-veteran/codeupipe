@@ -9,6 +9,7 @@ type Key struct {
 	Name  string
 	Field string
 	Type  string // "float64", "bool", "string" or "any"; "" while no step shows one
+	asked string // the type that the conditions of step contracts ask for
 }
 
 // Keys is the keys of the module, in the order in which the steps use them.
@@ -47,6 +48,25 @@ func (k *Key) see(found types.Type) {
 	case "", seen:
 		k.Type = seen
 	default:
+		k.Type = "any"
+	}
+}
+
+// ask records that a condition asks for the type found. A condition does not
+// give a key its type, because the value can be of another one.
+// cup: allow-plain the table that TypeKeysFilter fills
+func (k *Key) ask(found string) {
+	if k.asked == "" || k.asked == found {
+		k.asked = found
+	} else {
+		k.asked = "any"
+	}
+}
+
+// settle gives the key its type, when the steps and the conditions are read.
+// cup: allow-plain the table that TypeKeysFilter fills
+func (k *Key) settle() {
+	if k.Type == "" || k.asked != "" && k.asked != k.Type {
 		k.Type = "any"
 	}
 }

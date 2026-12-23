@@ -34,6 +34,24 @@ func (*Payload) Lineage() []string
 func (*Payload) Stamp(string)
 func NewPayload(map[string]any) *Payload
 
+type KeyType int
+
+const (
+	KeyNull KeyType = iota + 1
+	KeyBool
+	KeyNumber
+	KeyString
+	KeyList
+	KeyMap
+)
+
+type KeyPredicate struct {
+	Key  string
+	Type KeyType
+}
+
+func (KeyPredicate) Test(context.Context, *Payload) bool
+
 type Filter interface{ Call(context.Context, *Payload) error }
 type Predicate interface{ Test(context.Context, *Payload) bool }
 type Tap interface{ Observe(context.Context, *Payload) error }

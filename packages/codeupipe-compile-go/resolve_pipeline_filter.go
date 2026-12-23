@@ -12,7 +12,7 @@ type ResolvePipelineFilter struct{}
 
 func (ResolvePipelineFilter) Call(ctx context.Context, run *CompileRun) error {
 	resolver := &resolver{run: run, seen: map[string]bool{}}
-	plan, err := resolver.pipeline(run.Pipeline, true)
+	plan, err := resolver.pipeline(run.Pipeline, nil)
 	if err != nil {
 		return err
 	}

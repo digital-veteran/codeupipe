@@ -36,6 +36,15 @@ func (m *moduleWriter) write() (string, error) {
 	out.WriteString("}\n\n")
 	out.WriteString(m.payloadMethods(data))
 	out.WriteString(strings.ReplaceAll(support, "DATA", data))
+	if m.run.Uses.Contract {
+		out.WriteString(contractSupport)
+	}
+	if m.run.Plan.Contract != nil {
+		out.WriteString(failedSupport)
+	}
+	if m.run.Uses.Is {
+		out.WriteString(isSupport)
+	}
 	if hooks := m.run.Plan.Hooks; len(hooks) > 0 {
 		quoted := make([]string, len(hooks))
 		for i, hook := range hooks {
@@ -124,13 +133,29 @@ func (m *moduleWriter) plainRun(data string) string {
 	out := "// Run runs the steps on a copy of input. Nothing watches the run.\n" +
 		"func Run(ctx context.Context, input " + data + ") (" + data + ", error) {\n" +
 		"data := input\n" + m.normal()
-	if len(m.run.Plan.Steps) > 0 {
+	if len(m.run.Plan.Steps) > 0 || m.run.Plan.Contract != nil {
 		out += "payload := &data\n"
 	}
+	out += m.checks("requires", "return "+data+"{}, ", "")
 	for _, step := range m.run.Plan.Steps {
 		out += plainCall(step, "return "+data+"{}, err")
 	}
+	out += m.checks("ensures", "return "+data+"{}, ", "")
 	return out + "return data, nil\n}\n\n"
+}
+
+// checks writes one side of the step contract of the outer pipeline.
+// cup: allow-plain part of EmitModuleFilter
+func (m *moduleWriter) checks(side, before, after string) string {
+	contract := m.run.Plan.Contract
+	if contract == nil {
+		return ""
+	}
+	units := contract.Requires
+	if side == "ensures" {
+		units = contract.Ensures
+	}
+	return checks(units, m.run.Plan.Type, side, before, after)
 }
 
 // cup: allow-plain part of EmitModuleFilter
@@ -139,7 +164,8 @@ func (m *moduleWriter) observedRun(data string) string {
 		"// step. state can be nil.\n" +
 		"func RunObserved(ctx context.Context, input " + data + ", state *State, observers ...Observer) (" + data + ", error) {\n" +
 		"data := input\n" + m.normal() + "payload := &data\n" +
-		"watch := cupStart(ctx, state, observers, payload)\n"
+		"watch := cupStart(ctx, state, observers, payload)\n" +
+		m.checks("requires", "return "+data+"{}, watch.failed(", ")")
 	for _, step := range m.run.Plan.Steps {
 		label := strconv.Quote(step.Label)
 		if step.Kind == tapStep {
@@ -148,11 +174,12 @@ func (m *moduleWriter) observedRun(data string) string {
 		}
 		body := "return true, " + step.Func + "(ctx, payload)"
 		if step.Kind == valveStep {
-			body = "if !cup" + step.When.Name + "(ctx, payload) {\nreturn false, nil\n}\n" + body
+			body = "if !" + step.When.Ask + " {\nreturn false, nil\n}\n" + body
 		}
 		out += "if err := watch.step(" + label + ", func() (bool, error) {\n" + body + "\n}); err != nil {\n" +
 			"return " + data + "{}, err\n}\n"
 	}
+	out += m.checks("ensures", "return "+data+"{}, watch.failed(", ")")
 	return out + "watch.end()\nreturn data, nil\n}\n"
 }
 
@@ -163,6 +190,9 @@ func (m *moduleWriter) declarations() ([]string, error) {
 	writer := &stepWriter{run: m.run, uses: m.run.Uses}
 	reserved := map[string]bool{"Opt": true, "Some": true, "State": true, "StepFailure": true, "Observer": true,
 		"Run": true, "RunObserved": true, "SourceHooks": true, dataName(m.run.Pipeline): true}
+	if m.run.Uses.Contract {
+		reserved["StepContractError"] = true
+	}
 	var out []string
 	written := map[string]bool{}
 	for i := 0; i < len(m.run.Uses.Objects); i++ {

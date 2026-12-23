@@ -310,7 +310,7 @@ map and fails the comparison.
 | Label of a step | `type(step).__name__` | `step.constructor.name` | The name of the step's type, from `std::any::type_name` | The name of the step's type, from `reflect` |
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key | `packages/codeupipe-compile-go`: a struct with one field for each key |
 | Linter | `packages/codeupipe-lint` | `packages/codeupipe-lint-ts` | `packages/codeupipe-lint-rs` | `packages/codeupipe-lint-go` |
-| Step contracts | `requires` and `ensures`, a tuple or a list | Properties `requires` and `ensures`, a list | Methods `requires` and `ensures` of the trait, which give `Conditions`: a `Vec<Box<dyn Predicate>>` | not yet |
+| Step contracts | `requires` and `ensures`, a tuple or a list | Properties `requires` and `ensures`, a list | Methods `requires` and `ensures` of the trait, which give `Conditions`: a `Vec<Box<dyn Predicate>>` | Methods `Requires()` and `Ensures()`, which a step can have or not, and which give a `[]codeupipe.Predicate` |
 | A type of your own | Any object with `copy()` | `class Order implements PipelineData<Order>`, then `new Pipeline<Order>()`, `Filter<Order>` | `impl PipelineData for Order {}`, then `Pipeline<Order>`, `Filter<Order>` | A type with `Copy() *Order`, then `NewPipelineOf[*Order]()`, `FilterOf[*Order]` |
 
 Notes on TypeScript:
@@ -367,6 +367,12 @@ Notes on Go:
 - **Values.** A value is an `any` in the shapes that `encoding/json` gives:
   `nil`, `bool`, `float64`, `string`, `[]any`, `map[string]any`. A number of
   another Go type is kept as a `float64`. The keys have no order.
+- **Step contracts.** Go says nothing about a `Requires` that the Pipeline cannot
+  read: one with another result, or with a pointer receiver on a step that is not
+  a pointer. Such a step is refused with a panic when it is added, and so is
+  `Ensures` on a Tap. A `Require` is the linter's rule (`CUP-I010`). A Predicate
+  gives a `bool`, so a condition cannot fail with an error. A pipeline with a step
+  contract is a `NamedPipeline`, which reads it when it is made.
 - **A State for each run.** A Pipeline can be run from many goroutines at
   the same time, and each run writes into a State of its own. `State()` is
   the State of the run that started last, once it has ended, as in Rust.

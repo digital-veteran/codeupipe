@@ -55,6 +55,16 @@ _APPEND = """var list []any
     }}
     payload.Insert({key}, append(list, {value}))"""
 
+_EQUALS = """type EqualsPredicate struct {
+    Key   string
+    Value any
+}
+
+func (q EqualsPredicate) Test(ctx context.Context, payload *codeupipe.Payload) bool {
+    return reflect.DeepEqual(payload.Get(q.Key), q.Value)
+}
+"""
+
 
 # cup: allow-plain a writer that keeps the names of one case; WriteSourcesFilter is the step that uses it
 class CaseSource:
@@ -67,11 +77,11 @@ class CaseSource:
         self.items = []
 
     def write(self, package) -> str:
-        if "needs" in self.case:
+        if self.case.get("needs") == "sync_refusal":
             raise Unsupported("compiled Go has no run that could refuse an async step")
         if "pipeline_state" in self.case.get("expect", {}) and not self.case.get("given_state"):
             raise Unsupported("compiled code has no Pipeline object to ask for the State of its last run")
-        self.pipeline("CasePipeline", self.case["steps"])
+        self.pipeline("CasePipeline", self.case["steps"], self.case)
         return _HEAD.format(package=package) + "\n".join(self.items)
 
     def declare(self, prefix, name) -> str:
@@ -82,8 +92,30 @@ class CaseSource:
     def method(self, made, signature, body):
         self.items.append(f"type {made} struct{{}}\n\nfunc ({made}) {signature} {{\n    {body}\n}}\n")
 
+    def contract(self, made, spec):
+        """The methods ``Requires`` and ``Ensures`` of a step or a pipeline, when the case gives it conditions."""
+        for side in ("requires", "ensures"):
+            if side in spec:
+                conditions = ", ".join(self.condition(one) for one in spec[side])
+                self.items.append(f"func ({made}) {side.capitalize()}() []codeupipe.Predicate {{\n"
+                                  f"    return []codeupipe.Predicate{{{conditions}}}\n}}\n")
+
+    def condition(self, spec) -> str:
+        key = self.literal.text(spec.get("key", ""))
+        if spec["op"] == "key":
+            kind = f", Type: codeupipe.Key{spec['type'].capitalize()}" if "type" in spec else ""
+            return f"codeupipe.KeyPredicate{{Key: {key}{kind}}}"
+        if spec["op"] == "fail":
+            raise Unsupported("a Predicate in Go gives a bool, and cannot fail")
+        if spec["op"] != "equals":
+            raise Unsupported("a condition is a key, or equals a value, here")
+        if _EQUALS not in self.items:
+            self.items.append(_EQUALS)
+        return f"EqualsPredicate{{Key: {key}, Value: {self.literal.of(spec['value'])}}}"
+
     def filter(self, spec, name) -> str:
         made = self.declare("Step", name)
+        self.contract(made, spec)
         self.method(made, "Call(ctx context.Context, payload *codeupipe.Payload) error", self.body(spec))
         return made
 
@@ -139,10 +171,11 @@ class CaseSource:
             body = "return nil"
         else:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
+        self.contract(made, spec)
         self.method(made, "Observe(ctx context.Context, payload *codeupipe.Payload) error", body)
         return made
 
-    def pipeline(self, type_name, steps):
+    def pipeline(self, type_name, steps, spec):
         calls = []
         for step in steps:
             kind, name = step["kind"], step["name"]
@@ -155,7 +188,7 @@ class CaseSource:
                 calls.append(f"pipeline.AddValve({predicate}{{}}, {self.filter(step['filter'], name)}{{}})")
             elif kind == "pipeline":
                 inner = self.declare("Nested", name)
-                self.pipeline(inner, step["steps"])
+                self.pipeline(inner, step["steps"], step)
                 calls.append(f"pipeline.AddPipeline(codeupipe.NewNamedPipeline({inner}{{}}))")
             else:
                 raise Unsupported(f"unknown step kind {kind!r}")
@@ -163,4 +196,5 @@ class CaseSource:
             # The compiler reads the name only; the harness gives the Observer.
             calls.insert(0, "pipeline.UseHook(CaseHook{})")
         body = "\n    ".join(calls)
+        self.contract(type_name, spec)
         self.method(type_name, "AddSteps(pipeline *codeupipe.Pipeline)", body)

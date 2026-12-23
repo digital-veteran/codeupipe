@@ -112,8 +112,8 @@ Three more keys are for the cases about State and runs that overlap:
 A step contract is `"requires"` and `"ensures"`, lists of conditions, on a
 filter, on the `filter` of a valve, on a tap (`requires` only), on a nested
 pipeline, or on the case itself for its pipeline. Such a case has `"needs":
-"step_contracts"`, and is played on the targets that check them: those of
-Python, TypeScript and Rust, live and compiled.
+"step_contracts"`, and is played on the targets that check them: all of
+them, live and compiled.
 
 An async step is a filter step with `"async": true`, and an async Hook is
 `"hooks": "async"`. A case with

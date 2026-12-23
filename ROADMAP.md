@@ -99,7 +99,7 @@ passes every shared case, run and compiled, but for these:
 - [x] Measure where they help: [the second trial](docs/contracts-plan.md#the-second-trial-where-contracts-help)
 - [x] TypeScript: the runtime, the compiler and the spelling rule
 - [x] Rust: the runtime and the compiler
-- [ ] Go: the runtime, the compiler and the spelling rule
+- [x] Go: the runtime, the compiler and the spelling rule
 
 Run-time checks are not proofs. Rattle proves its guarantees; this would be a
 first step in that direction.

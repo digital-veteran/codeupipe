@@ -4,14 +4,31 @@ package codeupipecompile
 
 import (
 	"go/ast"
+	"go/types"
 )
 
 // unit reads how a step is made: `T{}`, `T{Field: literal}` or `&T{...}`.
-// cup: allow-plain part of ResolvePipelineFilter
 func (r *resolver) unit(expr ast.Expr, method string) (*StepUnit, error) {
+	return r.unitOf(expr, method, nil, nil)
+}
+
+// unitOf is unit for a condition of the step owner too, which can take a
+// setting of the step, by the name receiver.
+// cup: allow-plain part of ResolvePipelineFilter
+func (r *resolver) unitOf(expr ast.Expr, method string, owner *StepUnit, receiver types.Object) (*StepUnit, error) {
 	literal, name := r.composite(expr)
 	if literal == nil || name == "" {
 		return nil, refuse(r.run.Fset, expr.Pos(), "make each step as `T{}` or `T{Field: literal}`")
+	}
+	if r.isKeyPredicate(literal) {
+		r.units++
+		unit := &StepUnit{Type: name, Settings: map[string]Setting{"Key": {}, "Type": {}}, At: expr.Pos()}
+		if err := r.settings(unit, literal, []string{"Key", "Type"}, owner, receiver); err != nil {
+			return nil, err
+		}
+		test, err := r.keyTest(unit, expr.Pos())
+		unit.Key = test
+		return unit, err
 	}
 	spec := r.run.Decls.Types[name]
 	declared := r.run.Decls.Methods[name][method]
@@ -32,6 +49,12 @@ func (r *resolver) unit(expr ast.Expr, method string) (*StepUnit, error) {
 			unit.Settings[fieldName.Name] = Setting{Type: field.Type}
 		}
 	}
+	return unit, r.settings(unit, literal, order, owner, receiver)
+}
+
+// settings reads the fields of a composite literal into unit.
+// cup: allow-plain part of ResolvePipelineFilter
+func (r *resolver) settings(unit *StepUnit, literal *ast.CompositeLit, order []string, owner *StepUnit, receiver types.Object) error {
 	for i, element := range literal.Elts {
 		key, value := "", element
 		if pair, ok := element.(*ast.KeyValueExpr); ok {
@@ -39,17 +62,22 @@ func (r *resolver) unit(expr ast.Expr, method string) (*StepUnit, error) {
 		} else if i < len(order) {
 			key = order[i]
 		}
-		if !r.isLiteral(value) {
-			return nil, refuse(r.run.Fset, value.Pos(), "give each setting as a literal, and compute in the method of the step")
+		from, isGiven := r.given(value, owner, receiver)
+		if !isGiven && !r.isLiteral(value) {
+			return refuse(r.run.Fset, value.Pos(), "give each setting as a literal, and compute in the method of the step")
 		}
 		setting, known := unit.Settings[key]
 		if !known {
-			return nil, refuse(r.run.Fset, element.Pos(), "a setting of an embedded type is not compiled. Give `%s` fields of its own", name)
+			return refuse(r.run.Fset, element.Pos(), "a setting of an embedded type is not compiled. Give `%s` fields of its own", unit.Type)
 		}
-		setting.Value = value
+		if isGiven {
+			setting.Value, setting.Of, setting.Field = from.Value, from.Of, from.Field
+		} else {
+			setting.Value = value
+		}
 		unit.Settings[key] = setting
 	}
-	return unit, nil
+	return nil
 }
 
 // isLiteral is true for a constant, nil, and a list or a map of literals.
