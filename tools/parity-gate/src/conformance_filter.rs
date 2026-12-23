@@ -6,6 +6,13 @@ pub struct ConformanceFilter;
 
 impl Filter for ConformanceFilter {
     fn call(&self, payload: &mut Payload) -> Result<(), StepError> {
-        check(payload, ".", "python3", &["conformance/run.py", "rust:run"])
+        // Windows names the interpreter `python`, also in a venv.
+        let python = if cfg!(windows) { "python" } else { "python3" };
+        check(
+            payload,
+            ".",
+            python,
+            &["conformance/run.py", "rust:run", "rust:run_async"],
+        )
     }
 }
