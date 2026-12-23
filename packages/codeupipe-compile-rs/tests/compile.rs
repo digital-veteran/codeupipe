@@ -15,7 +15,9 @@ fn expect_module(fixture: &str, pipeline: &str, expected: &str) {
         let old = fs::read_to_string(&path).unwrap_or_default();
         let notice: String = old
             .lines()
-            .take_while(|line| line.starts_with("// Modified by"))
+            .take_while(|line| {
+                line.starts_with("// Modified by") || line.starts_with("// Added by")
+            })
             .map(|line| format!("{line}\n"))
             .collect();
         fs::write(&path, notice + &written).unwrap();
@@ -45,6 +47,11 @@ fn the_greet_pipeline_compiles_to_the_expected_module() {
 }
 
 #[test]
+fn lists_nested_objects_and_keys_of_any_value_compile_to_the_expected_module() {
+    expect_module("tags", "TagsPipeline", "tags.rs");
+}
+
+#[test]
 fn a_nested_pipeline_compiles_to_its_steps_in_place() {
     expect_module("nested", "CheckoutPipeline", "nested.rs");
 }
@@ -70,11 +77,11 @@ fn a_nested_pipeline_made_in_another_way_is_refused() {
 }
 
 /// A project of one step file and a pipeline file, in a new directory. The step is `step` added with `add`.
-fn refused(step: &str, add: &str) -> String {
+fn compile_one(step: &str, add: &str) -> Result<String, String> {
     let directory =
         std::env::temp_dir().join(format!("cup-compile-{}-{}", std::process::id(), fastrand()));
     fs::create_dir_all(&directory).unwrap();
-    fs::write(directory.join("step.rs"), step).unwrap();
+    fs::write(directory.join("lib.rs"), step).unwrap();
     fs::write(
         directory.join("the_pipeline.rs"),
         format!("use codeupipe::{{NamedPipeline, Pipeline}};\npub struct ThePipeline;\nimpl NamedPipeline for ThePipeline {{\n    fn add_steps(&self, pipeline: &mut Pipeline) {{\n        {add}\n    }}\n}}\n"),
@@ -82,9 +89,13 @@ fn refused(step: &str, add: &str) -> String {
     .unwrap();
     let out = compile(&[directory.to_string_lossy().to_string()], "ThePipeline");
     fs::remove_dir_all(&directory).unwrap();
-    match out {
+    out.map_err(|refusal| refusal.to_string())
+}
+
+fn refused(step: &str, add: &str) -> String {
+    match compile_one(step, add) {
         Ok(module) => panic!("compiled, and should be refused:\n{module}"),
-        Err(refusal) => refusal.to_string(),
+        Err(refusal) => refusal,
     }
 }
 
@@ -94,6 +105,8 @@ fn fastrand() -> usize {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+const HOOK: &str = "use codeupipe::Hook;\npub struct LogHook;\nimpl Hook for LogHook {}\n";
+
 const HEAD: &str = "use codeupipe::{Filter, Hook, Payload, Predicate, StepError, Value};\npub struct KeyFilter { key: String }\n";
 
 fn assert_refused(message: &str, what: &str, place: &str) {
@@ -102,12 +115,31 @@ fn assert_refused(message: &str, what: &str, place: &str) {
 }
 
 #[test]
-fn a_hook_is_refused() {
-    let step = "use codeupipe::{Hook, Payload};\npub struct LogHook;\nimpl Hook for LogHook {}\n";
+fn a_pipeline_with_a_hook_has_no_plain_run() {
+    let written = compile_one(HOOK, "pipeline.use_hook(LogHook);").unwrap();
+    assert!(written.contains("pub const SOURCE_HOOKS"), "{written}");
+    assert!(written.contains("\"LogHook\""), "{written}");
+    assert!(written.contains("pub fn run_observed"), "{written}");
+    assert!(!written.contains("pub fn run("), "{written}");
+}
+
+#[test]
+fn observe_compiles_with_timing_and_is_refused_with_lineage() {
+    compile_one("", "pipeline.observe(true, false);").unwrap();
     assert_refused(
-        &refused(step, "pipeline.use_hook(LogHook);"),
-        "A Hook",
+        &refused("", "pipeline.observe(true, true);"),
+        "lineage",
         "the_pipeline.rs:5",
+    );
+}
+
+#[test]
+fn a_hook_on_a_nested_pipeline_is_refused() {
+    let step = format!("{HOOK}pub struct Inner;\nimpl NamedPipeline for Inner {{ fn add_steps(&self, pipeline: &mut Pipeline) {{ pipeline.use_hook(LogHook); }} }}\n");
+    assert_refused(
+        &refused(&step, "pipeline.add_pipeline(Pipeline::named(Inner));"),
+        "A Hook on a nested pipeline",
+        "lib.rs:",
     );
 }
 
@@ -117,7 +149,7 @@ fn a_key_that_is_not_text_in_the_code_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(AnyFilter);"),
         "A key that is not text in the code",
-        "step.rs:7",
+        "lib.rs:7",
     );
 }
 
@@ -130,7 +162,7 @@ fn a_key_with_two_types_is_refused() {
             "pipeline.add_filter(AFilter);\n        pipeline.add_filter(BFilter);",
         ),
         "The key \"n\" is a number",
-        "step.rs:13",
+        "lib.rs:13",
     );
 }
 
@@ -140,7 +172,7 @@ fn the_payload_given_to_other_code_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(PrintFilter);"),
         "payload.to_dict()",
-        "step.rs:6",
+        "lib.rs:6",
     );
 }
 
@@ -150,7 +182,7 @@ fn a_read_with_no_type_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(MatchFilter);"),
         "and_then(Value::as_f64)",
-        "step.rs:6",
+        "lib.rs:6",
     );
 }
 
@@ -160,7 +192,7 @@ fn a_setting_that_the_constructor_computes_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(HalfFilter::new(1.0));"),
         "computes its setting",
-        "step.rs:6",
+        "lib.rs:6",
     );
 }
 
@@ -193,7 +225,7 @@ fn a_step_that_calls_a_method_of_its_own_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(HelpFilter);"),
         "self.rate()",
-        "step.rs:9",
+        "lib.rs:9",
     );
 }
 

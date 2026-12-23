@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 use std::collections::HashMap;
 
 use proc_macro2::TokenStream;
@@ -46,8 +47,24 @@ impl<'a> Calls<'a> {
         quote! {
             match #call {
                 Ok(()) => observer.executed(#label),
-                Err(error) => return Err(failed(observer, #label, error, &payload)),
+                Err(error) => {
+                    took(observer, #label, started);
+                    return Err(failed(observer, #label, error, &payload));
+                }
             }
+        }
+    }
+
+    /// A step that is told of and timed: the time starts before `before` and
+    /// ends after `after`, as in the live pipeline. A Tap is not timed.
+    fn watched(&self, label: &str, body: TokenStream) -> TokenStream {
+        let payload_type = &self.payload_type;
+        quote! {
+            let started = start::<#payload_type, O>(observer);
+            observer.before(Some(#label), &payload);
+            #body
+            observer.after(Some(#label), &payload);
+            took(observer, #label, started);
         }
     }
 
@@ -71,31 +88,25 @@ impl<'a> Calls<'a> {
                     let label = Self::label(&mut uses, &step.type_name);
                     let filter = self.next();
                     let call = Self::gated(&label, quote!(#filter(&mut payload)));
-                    quote! {
-                        observer.before(Some(#label), &payload);
-                        #call
-                        observer.after(Some(#label), &payload);
-                    }
+                    self.watched(&label, call)
                 }
                 StepPlan::Valve(_, step) => {
                     let label = Self::label(&mut uses, &step.type_name);
                     let (predicate, filter) = (self.next(), self.next());
                     let call = Self::gated(&label, quote!(#filter(&mut payload)));
-                    quote! {
-                        observer.before(Some(#label), &payload);
+                    let body = quote! {
                         if #predicate(&payload) {
                             #call
                         } else {
                             observer.skipped(#label);
                         }
-                        observer.after(Some(#label), &payload);
-                    }
+                    };
+                    self.watched(&label, body)
                 }
                 StepPlan::Nested(name, inner) => {
                     let label = Self::label(&mut uses, name);
                     let function = self.nested_function(inner);
-                    quote! {
-                        observer.before(Some(#label), &payload);
+                    let body = quote! {
                         // A failure inside leaves the outer data as it was. The
                         // copy is made only for an Observer that reads it.
                         let kept = if O::READS_DATA { Some(payload.clone()) } else { None };
@@ -105,11 +116,12 @@ impl<'a> Calls<'a> {
                                 if let Some(kept) = kept {
                                     payload = kept;
                                 }
+                                took(observer, #label, started);
                                 return Err(failed(observer, #label, error, &payload));
                             }
                         }
-                        observer.after(Some(#label), &payload);
-                    }
+                    };
+                    self.watched(&label, body)
                 }
             });
         }
@@ -174,23 +186,49 @@ pub(crate) fn support() -> TokenStream {
             fn skipped(&mut self, _step: &'static str) {}
             #[doc = " A Tap failed. The run goes on."]
             fn tap_error(&mut self, _step: &'static str, _error: StepError) {}
+            #[doc = " `true` to time each step. No clock is read when it is `false`."]
+            fn timing(&self) -> bool {
+                false
+            }
+            #[doc = " How long a step took, when `timing` is `true`. A Tap is not timed."]
+            fn timed(&mut self, _step: &'static str, _time: ::std::time::Duration) {}
         }
 
         impl<D> Observer<D> for () {
             const READS_DATA: bool = false;
         }
 
-        #[doc = " What happened in one run."]
+        #[doc = " What happened in one run. It is emptied when a run starts."]
         #[allow(dead_code)]
         #[derive(Debug, Default)]
         pub struct RunState {
             pub executed: Vec<&'static str>,
             pub skipped: Vec<&'static str>,
             pub errors: Vec<(&'static str, StepError)>,
+            #[doc = " Set it to time each step."]
+            pub timing: bool,
+            #[doc = " The time of each step, in order, when `timing` is set."]
+            pub timings: Vec<(&'static str, ::std::time::Duration)>,
+            #[doc = " The caller's name for the run. A run does not change it."]
+            pub trace_id: Option<String>,
         }
 
         impl<D> Observer<D> for RunState {
             const READS_DATA: bool = false;
+            fn before(&mut self, step: Option<&'static str>, _data: &D) {
+                if step.is_none() {
+                    self.executed.clear();
+                    self.skipped.clear();
+                    self.errors.clear();
+                    self.timings.clear();
+                }
+            }
+            fn timing(&self) -> bool {
+                self.timing
+            }
+            fn timed(&mut self, step: &'static str, time: ::std::time::Duration) {
+                self.timings.push((step, time));
+            }
             fn executed(&mut self, step: &'static str) {
                 self.executed.push(step);
             }
@@ -229,6 +267,27 @@ pub(crate) fn support() -> TokenStream {
                 let text = error.to_string();
                 Observer::<D>::tap_error(&mut self.0, step, error);
                 Observer::<D>::tap_error(&mut self.1, step, text.into());
+            }
+            fn timing(&self) -> bool {
+                self.0.timing() || self.1.timing()
+            }
+            fn timed(&mut self, step: &'static str, time: ::std::time::Duration) {
+                self.0.timed(step, time);
+                self.1.timed(step, time);
+            }
+        }
+
+        fn start<D, O: Observer<D>>(observer: &O) -> Option<::std::time::Instant> {
+            observer.timing().then(::std::time::Instant::now)
+        }
+
+        fn took<D>(
+            observer: &mut impl Observer<D>,
+            step: &'static str,
+            started: Option<::std::time::Instant>,
+        ) {
+            if let Some(started) = started {
+                observer.timed(step, started.elapsed());
             }
         }
 

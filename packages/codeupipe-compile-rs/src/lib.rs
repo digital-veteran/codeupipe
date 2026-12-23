@@ -9,6 +9,7 @@ mod compile_pipeline;
 mod compile_run;
 mod emit_calls;
 mod emit_module_filter;
+mod emit_value;
 mod key_type;
 mod key_use;
 mod lower_steps_filter;

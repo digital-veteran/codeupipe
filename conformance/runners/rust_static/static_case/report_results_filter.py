@@ -27,6 +27,9 @@ class ReportResultsFilter:
         result = {"id": case["id"], "taps": ran["taps"],
                   "input_after": case["input"] if ran["same"] else "changed",
                   "state": {key: named(ran[key]) for key in ("executed", "skipped", "errors")}}
+        if "inner_states" in case.get("expect", {}):
+            result["inner_states"] = [{key: named(labels) for key, labels in state.items()}
+                                      for state in ran["inner"]]
         if ran["error"] is None:
             # A key that no step uses has no field: it stays with the caller, unchanged.
             kept = {key: value for key, value in case["input"].items() if key not in module["fields"]}

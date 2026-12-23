@@ -1,4 +1,20 @@
 [
   {"id": "run/refuses-an-async-step-before-any-step-runs", "needs": "sync_refusal", "hooks": true, "steps": [{"kind": "filter", "name": "first", "op": "set", "key": "first", "value": 1}, {"kind": "tap", "name": "seen", "op": "record", "key": "first"}, {"kind": "filter", "name": "waits", "op": "set", "key": "waits", "value": 1, "async": true}], "input": {}, "expect": {"error": {"message_contains": "cannot run async step"}, "state": {"executed": [], "skipped": [], "errors": []}, "taps": [], "hooks": []}},
-  {"id": "run/refuses-an-async-step-in-a-nested-pipeline", "needs": "sync_refusal", "hooks": true, "steps": [{"kind": "filter", "name": "first", "op": "set", "key": "first", "value": 1}, {"kind": "tap", "name": "seen", "op": "record", "key": "first"}, {"kind": "pipeline", "name": "inner", "steps": [{"kind": "filter", "name": "waits", "op": "set", "key": "waits", "value": 1, "async": true}]}], "input": {}, "expect": {"error": {"message_contains": "cannot run async step"}, "state": {"executed": [], "skipped": [], "errors": []}, "taps": [], "hooks": []}}
+  {"id": "run/refuses-an-async-step-in-a-nested-pipeline", "needs": "sync_refusal", "hooks": true, "steps": [{"kind": "filter", "name": "first", "op": "set", "key": "first", "value": 1}, {"kind": "tap", "name": "seen", "op": "record", "key": "first"}, {"kind": "pipeline", "name": "inner", "steps": [{"kind": "filter", "name": "waits", "op": "set", "key": "waits", "value": 1, "async": true}]}], "input": {}, "expect": {"error": {"message_contains": "cannot run async step"}, "state": {"executed": [], "skipped": [], "errors": []}, "taps": [], "hooks": []}},
+  {
+    "id": "run/refuses-an-async-hook-before-any-step-runs",
+    "needs": "sync_refusal",
+    "hooks": "async",
+    "steps": [
+      {"kind": "filter", "name": "first", "op": "set", "key": "first", "value": 1},
+      {"kind": "tap", "name": "seen", "op": "record", "key": "first"}
+    ],
+    "input": {},
+    "expect": {
+      "error": {"message_contains": "cannot run async step"},
+      "state": {"executed": [], "skipped": [], "errors": []},
+      "taps": [],
+      "hooks": []
+    }
+  }
 ]

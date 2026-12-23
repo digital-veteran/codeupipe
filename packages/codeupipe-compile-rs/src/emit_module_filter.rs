@@ -4,6 +4,7 @@ use quote::{format_ident, quote};
 
 use crate::compile_run::CompileRun;
 use crate::emit_calls::{support, Calls};
+use crate::emit_value::value_support;
 use crate::key_type::KeyType;
 
 /// The compiled module: the struct of the keys, the struct that the steps
@@ -12,8 +13,37 @@ use crate::key_type::KeyType;
 pub struct EmitModuleFilter;
 
 impl EmitModuleFilter {
-    /// The struct that borrows the caller's text, and `run` on it: the text
-    /// that no step wrote is copied into the output at the end.
+    /// `run`, and the doc of `run_observed`. A pipeline with Hooks has no
+    /// `run`: its caller gives an Observer, so the Hooks are not lost unseen.
+    fn entry(run: &CompileRun, run_doc: &[String]) -> (proc_macro2::TokenStream, String) {
+        if run.hooks.is_empty() {
+            let data = format_ident!("{}", run.data);
+            let plain = quote! {
+                #(#[doc = #run_doc])*
+                pub fn run(input: &#data) -> Result<#data, StepError> {
+                    run_observed(input, &mut ())
+                }
+            };
+            return (
+                plain,
+                " `run`, telling `observer` what happens.".to_string(),
+            );
+        }
+        let pipeline = &run.pipeline;
+        let hooks = &run.hooks;
+        let plain = quote! {
+            #[doc = " The Hooks of the pipeline. Their code is not compiled: give"]
+            #[doc = " `run_observed` an Observer that does their work."]
+            pub const SOURCE_HOOKS: &[&str] = &[#(#hooks),*];
+        };
+        let doc = format!(
+            " Runs the steps of {pipeline}, in order, telling `observer` what happens.\n {pipeline} has Hooks, so there is no `run`: give `&mut ()` to run with none."
+        );
+        (plain, doc)
+    }
+
+    /// The struct that borrows the caller's text and values, and `run` on it:
+    /// what no step wrote is copied into the output at the end.
     fn work_and_run(run: &CompileRun, work: &str) -> proc_macro2::TokenStream {
         let data = format_ident!("{}", run.data);
         let work = format_ident!("{}", work);
@@ -31,11 +61,20 @@ impl EmitModuleFilter {
         let mut to_output = Vec::new();
         for (_, field, key_type) in &run.keys {
             let field = format_ident!("{}", field);
-            if *key_type == KeyType::Text {
-                fields.push(quote!(pub #field: Option<::std::borrow::Cow<'a, str>>,));
-                from_input.push(
-                    quote!(#field: input.#field.as_deref().map(::std::borrow::Cow::Borrowed),),
-                );
+            if let KeyType::Text | KeyType::Any = key_type {
+                let borrowed = if *key_type == KeyType::Text {
+                    quote!(str)
+                } else {
+                    quote!(Value)
+                };
+                let read = if *key_type == KeyType::Text {
+                    quote!(as_deref())
+                } else {
+                    quote!(as_ref())
+                };
+                fields.push(quote!(pub #field: Option<::std::borrow::Cow<'a, #borrowed>>,));
+                from_input
+                    .push(quote!(#field: input.#field.#read.map(::std::borrow::Cow::Borrowed),));
                 to_output.push(quote!(#field: payload.#field.map(::std::borrow::Cow::into_owned),));
             } else {
                 let ty = key_type.rust();
@@ -49,6 +88,7 @@ impl EmitModuleFilter {
         let mut calls = Calls::new(&run.functions, quote!(#work<'_>));
         let observed = calls.observed(&run.steps);
         let nested = &calls.nested;
+        let (plain, observed_doc) = Self::entry(run, &run_doc);
         quote! {
             #(#[doc = #work_doc])*
             #[derive(Clone)]
@@ -58,11 +98,8 @@ impl EmitModuleFilter {
             #(#constants)*
             #(#functions)*
             #(#nested)*
-            #(#[doc = #run_doc])*
-            pub fn run(input: &#data) -> Result<#data, StepError> {
-                run_observed(input, &mut ())
-            }
-            #[doc = " `run`, telling `observer` what happens."]
+            #plain
+            #[doc = #observed_doc]
             pub fn run_observed<O: for<'a> Observer<#work<'a>>>(
                 input: &#data,
                 observer: &mut O,
@@ -92,7 +129,9 @@ impl Filter<CompileRun> for EmitModuleFilter {
         ];
         let struct_doc =
             format!(" The data of {pipeline}: one field for each key that its steps use.");
-        let run_doc = format!(" Runs the steps of {pipeline}, in order, on a copy of `input`.");
+        let run_doc = [format!(
+            " Runs the steps of {pipeline}, in order, on a copy of `input`."
+        )];
         let fields = run.keys.iter().map(|(key, field, key_type)| {
             let field = format_ident!("{}", field);
             let ty = key_type.rust();
@@ -103,21 +142,20 @@ impl Filter<CompileRun> for EmitModuleFilter {
         let imports = &run.imports;
         let constants = &run.constants;
         let support = support();
+        let value = value_support(run);
         let rest = match &run.work {
             Some(work) => Self::work_and_run(run, work),
             None => {
                 let mut calls = Calls::new(&run.functions, quote!(#data));
                 let observed = calls.observed(&run.steps);
                 let nested = &calls.nested;
+                let (plain, observed_doc) = Self::entry(run, &run_doc);
                 quote! {
                     #(#constants)*
                     #(#functions)*
                     #(#nested)*
-                    #[doc = #run_doc]
-                    pub fn run(input: &#data) -> Result<#data, StepError> {
-                        run_observed(input, &mut ())
-                    }
-                    #[doc = " `run`, telling `observer` what happens."]
+                    #plain
+                    #[doc = #observed_doc]
                     pub fn run_observed<O: Observer<#data>>(
                         input: &#data,
                         observer: &mut O,
@@ -141,6 +179,7 @@ impl Filter<CompileRun> for EmitModuleFilter {
             pub struct #data {
                 #(#fields)*
             }
+            #value
             #support
             #rest
         };

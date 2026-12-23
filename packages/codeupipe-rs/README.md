@@ -188,12 +188,31 @@ pipeline.add_filter(DiscountFilter::new(0.1));
 let result = pipeline.run_async(&Payload::new()).await?;
 ```
 
-- `run` is for sync steps. With an async step, also in a nested pipeline, it
-  runs nothing and fails with `AsyncStepInSyncRun`.
-- `run_async` runs sync and async steps. The crate brings no async runtime:
+- `run` is for sync steps and Hooks. With an async one, also in a nested
+  pipeline, it runs nothing and fails with `AsyncStepInSyncRun`.
+- `run_async` runs sync and async steps and Hooks. The crate brings no async runtime:
   your executor drives it.
 - With the caller's State it is `run_async_with_state(&input, &mut state)`.
-- Hooks are sync.
+
+A Hook that waits implements `AsyncHook`, and goes to the same `use_hook`.
+Implement the methods that you need:
+
+```rust
+use codeupipe::{AsyncHook, HookFuture, Payload};
+
+pub struct AuditHook;
+
+impl AsyncHook for AuditHook {
+    fn after<'a>(&'a self, step: Option<&'a str>, _payload: &'a Payload) -> HookFuture<'a> {
+        Box::pin(async move {
+            // Await your own I/O here.
+            println!("after {step:?}");
+        })
+    }
+}
+```
+
+`run_async` awaits each Hook before it goes on, in the order they were added.
 
 ## Names
 
@@ -201,7 +220,7 @@ The names are the names of the contract.
 
 | Contract | Rust |
 |---|---|
-| `add_filter`, `add_valve`, `add_tap`, `add_pipeline`, `use_hook` | the same, for sync and async steps |
+| `add_filter`, `add_valve`, `add_tap`, `add_pipeline`, `use_hook` | the same, for sync and async steps and Hooks |
 | `run_async(p)`, `run_async(p, state)` | `run_async(&p)`, `run_async_with_state(&p, &mut state)` |
 | `run(p)`, `run(p, state)`, `state`, `labels` | `run(&p)`, `run_with_state(&p, &mut state)`, `state()`, `labels()` |
 | `observe(timing, lineage)` | `observe(timing, lineage)`, two `bool`s |
@@ -225,8 +244,8 @@ nothing unless you implement them.
 - **`get` gives `Option<&Value>`.** Absent is `None`. A default is
   `.unwrap_or(...)`. `Value` is JSON-shaped, with one number type: `1` and
   `1.0` are the same value.
-- **An async step implements its own trait** (`AsyncFilter`, `AsyncTap`), as
-  Rust has no way to tell from `call` alone. A type implements one of the two,
+- **An async step or Hook implements its own trait** (`AsyncFilter`,
+  `AsyncTap`, `AsyncHook`), as Rust has no way to tell from `call` alone. A type implements one of the two,
   not both.
 - **Steps and Hooks are `Send` and `Sync`**, so that one pipeline can serve
   many threads. Use `Arc` and `Mutex` to share a value, not `Rc` and

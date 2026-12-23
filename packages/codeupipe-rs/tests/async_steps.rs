@@ -208,3 +208,86 @@ fn run_async_runs_a_pipeline_of_sync_steps() {
         pipeline.run(&input(0.0)).unwrap().get("value")
     );
 }
+
+/// Records each event after it has really waited.
+struct SlowRecordHook(Arc<Mutex<Vec<String>>>);
+impl AsyncHook for SlowRecordHook {
+    fn before<'a>(&'a self, step: Option<&'a str>, _payload: &'a Payload) -> HookFuture<'a> {
+        Box::pin(async move {
+            Yield(false).await;
+            self.0.lock().unwrap().push(format!("before {step:?}"));
+        })
+    }
+    fn after<'a>(&'a self, step: Option<&'a str>, _payload: &'a Payload) -> HookFuture<'a> {
+        Box::pin(async move {
+            Yield(false).await;
+            self.0.lock().unwrap().push(format!("after {step:?}"));
+        })
+    }
+    fn on_error<'a>(
+        &'a self,
+        step: Option<&'a str>,
+        _error: &'a StepError,
+        payload: &'a Payload,
+    ) -> HookFuture<'a> {
+        Box::pin(async move {
+            Yield(false).await;
+            let n = payload.get("n").and_then(Value::as_f64);
+            self.0.lock().unwrap().push(format!("error {step:?} {n:?}"));
+        })
+    }
+}
+
+struct SilentHook;
+impl AsyncHook for SilentHook {}
+
+#[test]
+fn run_async_tells_an_async_hook_what_it_tells_a_sync_one() {
+    for n in [1.0, 500.0] {
+        let (sync_seen, async_seen) = (Arc::default(), Arc::default());
+        let mut sync = Pipeline::new();
+        sync.add_valve(NeverPredicate, AddFilter);
+        sync.add_filter(AddFilter);
+        sync.use_hook(RecordHook(Arc::clone(&sync_seen)));
+        let mut waiting = Pipeline::new();
+        waiting.add_valve(NeverPredicate, AddFilter);
+        waiting.add_filter(AddFilter);
+        waiting.use_hook(SlowRecordHook(Arc::clone(&async_seen)));
+        waiting.use_hook(SilentHook);
+
+        let input = Payload::from_map(Map::from([("n", n)]));
+        let ran = sync.run(&input).is_ok();
+        assert_eq!(block_on(waiting.run_async(&input)).is_ok(), ran);
+        let sync_seen: &Mutex<Vec<String>> = &sync_seen;
+        assert_eq!(*async_seen.lock().unwrap(), *sync_seen.lock().unwrap());
+    }
+}
+
+/// A pipeline whose only async work is its Hook.
+struct HookedPipeline(Arc<Mutex<Vec<String>>>);
+impl NamedPipeline for HookedPipeline {
+    fn add_steps(&self, pipeline: &mut Pipeline) {
+        pipeline.add_filter(AddFilter);
+        pipeline.use_hook(SlowRecordHook(Arc::clone(&self.0)));
+    }
+}
+
+#[test]
+fn run_refuses_an_async_hook_before_any_step_also_in_a_nested_pipeline() {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let inner = Pipeline::named(HookedPipeline(Arc::clone(&seen)));
+    let error = inner.run(&Payload::new()).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<AsyncStepInSyncRun>().unwrap().step,
+        "hook SlowRecordHook"
+    );
+
+    let mut outer = Pipeline::new();
+    outer.add_filter(AddFilter);
+    outer.add_pipeline(inner);
+    assert!(outer.run(&Payload::new()).is_err());
+    assert!(outer.state().executed().is_empty());
+    assert!(seen.lock().unwrap().is_empty());
+    block_on(outer.run_async(&Payload::new())).unwrap();
+    assert!(!seen.lock().unwrap().is_empty());
+}

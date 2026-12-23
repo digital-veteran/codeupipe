@@ -310,6 +310,28 @@ impl ResolvePipelineFilter {
         }
     }
 
+    /// The type of the Hook in `use_hook(Name)`, `use_hook(Name::new(..))` or
+    /// `use_hook(Name { .. })`.
+    fn hook_name(expr: &Expr) -> Option<String> {
+        match expr {
+            Expr::Path(path) => Some(Self::last_name(&path.path)),
+            Expr::Struct(made) => Some(Self::last_name(&made.path)),
+            Expr::Call(call) => match &*call.func {
+                Expr::Path(func) => {
+                    let segments = &func.path.segments;
+                    let at = segments.len().saturating_sub(2);
+                    Some(segments[at].ident.to_string())
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn is_false(expr: &Expr) -> bool {
+        matches!(expr, Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(flag), .. }) if !flag.value)
+    }
+
     /// The steps of `add_steps`, with the steps of each nested pipeline in
     /// place. `within` holds the pipelines that are being read, so that a
     /// pipeline nested in itself is refused.
@@ -318,6 +340,7 @@ impl ResolvePipelineFilter {
         source: &Source,
         imp: &ItemImpl,
         within: &mut Vec<String>,
+        hooks: &mut Vec<String>,
     ) -> Result<Vec<StepPlan>, Refusal> {
         if let Some((_, path, _)) = &imp.trait_ {
             if let syn::PathArguments::AngleBracketed(args) =
@@ -369,11 +392,31 @@ impl ResolvePipelineFilter {
                     Self::step(sources, &source.path, predicate, Role::Predicate)?,
                     Self::step(sources, &source.path, filter, Role::Filter)?,
                 ),
-                ("use_hook", _) | ("observe", _) => {
+                ("use_hook", [hook]) => {
+                    if within.len() > 1 {
+                        return Err(Refusal::new(
+                            place,
+                            "A Hook on a nested pipeline: its steps are compiled in place",
+                            "Add the Hook to the outer pipeline",
+                        ));
+                    }
+                    let Some(name) = Self::hook_name(hook) else {
+                        return Err(Refusal::new(
+                            place,
+                            "A Hook that is made in another way",
+                            "Make it as use_hook(T), T::new(..) or T { .. }",
+                        ));
+                    };
+                    hooks.push(name);
+                    continue;
+                }
+                // Timing is the choice of the caller of a compiled run.
+                ("observe", [_, lineage]) if Self::is_false(lineage) => continue,
+                ("observe", _) => {
                     return Err(Refusal::new(
                         place,
-                        "A Hook, or observe(): the compiled code has no lifecycle and no State",
-                        "Run the pipeline itself, or take the Hook out",
+                        "observe() with lineage: the compiled code has no Payload to label",
+                        "Turn lineage off, or run the pipeline itself",
                     ))
                 }
                 ("add_pipeline", [nested]) => {
@@ -399,7 +442,7 @@ impl ResolvePipelineFilter {
                         ));
                     };
                     within.push(name.clone());
-                    let inner_steps = Self::steps(sources, inner_source, inner, within)?;
+                    let inner_steps = Self::steps(sources, inner_source, inner, within, hooks)?;
                     within.pop();
                     StepPlan::Nested(name, inner_steps)
                 }
@@ -441,7 +484,9 @@ impl Filter<CompileRun> for ResolvePipelineFilter {
             .unwrap_or(&run.pipeline);
         run.data = format!("{}Data", if name.is_empty() { &run.pipeline } else { name });
         let mut within = vec![run.pipeline.clone()];
-        run.steps = Self::steps(&run.sources, source, imp, &mut within)?;
+        let mut hooks = Vec::new();
+        run.steps = Self::steps(&run.sources, source, imp, &mut within, &mut hooks)?;
+        run.hooks = hooks;
         Ok(())
     }
 }

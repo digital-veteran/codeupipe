@@ -23,9 +23,9 @@ documented there.
 | `codeupipe add` | yes | yes | yes | yes |
 | Linter | yes | yes | yes | yes |
 | Compiler | yes | yes | partial | **none** |
-| State and Hooks in compiled code | yes | no | partial | n/a |
+| State and Hooks in compiled code | yes | no | yes | n/a |
 | Async steps in compiled code | no | yes | no | n/a |
-| Compiler in conformance | yes | yes | yes (22 of 32 cases) | n/a |
+| Compiler in conformance | yes | yes | yes (29 of 33 cases) | n/a |
 
 ## Phase 0: housekeeping
 
@@ -50,11 +50,11 @@ In this order:
 **1. Rust**
 
 - [x] Compiler conformance target, `rust:static`
-- [ ] Compiler: more data types (integers, lists, nested objects, and the
+- [x] Compiler: more data types (integers, lists, nested objects, and the
       type of a key from `has` or from another key)
-- [ ] Compiler: State and Hooks complete
-- [ ] Compiler: timings
-- [ ] Runtime: async Hooks
+- [x] Compiler: State and Hooks complete
+- [x] Compiler: timings
+- [x] Runtime: async Hooks
 
 **2. Go**
 

@@ -6,7 +6,7 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use codeupipe::{Filter, Hook, Payload, Pipeline, Predicate, State, StepError, Tap};
 
-use crate::cup_ops::{AwaitedFilter, AwaitedTap, NestedPipeline};
+use crate::cup_ops::{AwaitedFilter, AwaitedHook, AwaitedTap, NestedPipeline};
 
 pub trait Target: 'static {
     fn root() -> Self;
@@ -21,6 +21,8 @@ pub trait Target: 'static {
     fn tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T);
     fn pipeline(&mut self, inner: Self);
     fn hook<H: Hook + Send + Sync + 'static>(&mut self, hook: H);
+    /// `hook` as an async Hook (`"hooks": "async"` in a case).
+    fn waiting_hook<H: Hook + Send + Sync + 'static>(&mut self, hook: H);
     fn step_labels(&self) -> Vec<String>;
     fn run_once(&self, input: &Payload) -> Result<Payload, StepError>;
     fn run_into(&self, input: &Payload, state: &mut State) -> Result<Payload, StepError>;
@@ -55,6 +57,9 @@ impl Target for Pipeline {
     }
     fn hook<H: Hook + Send + Sync + 'static>(&mut self, hook: H) {
         self.use_hook(hook);
+    }
+    fn waiting_hook<H: Hook + Send + Sync + 'static>(&mut self, hook: H) {
+        self.use_hook(AwaitedHook(hook));
     }
     fn step_labels(&self) -> Vec<String> {
         self.labels()
@@ -131,6 +136,9 @@ impl Target for Mixed {
     }
     fn hook<H: Hook + Send + Sync + 'static>(&mut self, hook: H) {
         self.pipeline.use_hook(hook);
+    }
+    fn waiting_hook<H: Hook + Send + Sync + 'static>(&mut self, hook: H) {
+        self.pipeline.use_hook(AwaitedHook(hook));
     }
     fn step_labels(&self) -> Vec<String> {
         self.pipeline.labels()

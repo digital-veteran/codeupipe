@@ -111,6 +111,7 @@ impl LowerStepsFilter {
             payload: payload.clone(),
             settings: &step.settings,
             writes: step.role == Role::Filter,
+            keys: &run.keys,
             uses: Vec::new(),
             constants: Vec::new(),
             in_key: false,
@@ -199,6 +200,12 @@ impl LowerStepsFilter {
 
 impl Filter<CompileRun> for LowerStepsFilter {
     fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
+        // This step runs twice: before the keys have types, and after, when a
+        // read can be written for the type of its key.
+        run.functions.clear();
+        run.uses.clear();
+        run.constants.clear();
+        run.imports.clear();
         let plans = run.steps.clone();
         Self::lower_all(run, &plans, &mut 0)?;
         Ok(())

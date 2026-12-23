@@ -17,6 +17,10 @@ mod pricing_compiled;
 mod signup;
 #[path = "expected/signup.rs"]
 mod signup_compiled;
+#[path = "fixtures/tags/mod.rs"]
+mod tags;
+#[path = "expected/tags.rs"]
+mod tags_compiled;
 
 use codeupipe::{Payload, Pipeline, Value};
 
@@ -87,7 +91,7 @@ fn the_compiled_signup_gives_the_output_of_the_pipeline_and_the_same_error() {
         }
         let data = signup_compiled::SignupData {
             email: email.map(String::from),
-            coupon: coupon.map(String::from),
+            coupon: coupon.map(signup_compiled::Value::from),
             message: message.map(String::from),
             discount,
             ..Default::default()
@@ -98,7 +102,7 @@ fn the_compiled_signup_gives_the_output_of_the_pipeline_and_the_same_error() {
             email: text(&out, "email"),
             welcome: out.get("welcome").and_then(Value::as_bool),
             message: text(&out, "message"),
-            coupon: text(&out, "coupon"),
+            coupon: text(&out, "coupon").map(signup_compiled::Value::from),
             discount: out.get("discount").and_then(Value::as_f64),
         });
         assert_eq!(
@@ -129,7 +133,7 @@ fn the_compiled_greet_gives_back_the_callers_text_that_no_step_writes() {
         }
         let data = greet_compiled::GreetData {
             name: name.map(String::from),
-            vip: vip.map(String::from),
+            vip: vip.map(greet_compiled::Value::from),
             note: note.map(String::from),
             badge: None,
         };
@@ -137,7 +141,7 @@ fn the_compiled_greet_gives_back_the_callers_text_that_no_step_writes() {
         let compiled = greet_compiled::run(&data).map_err(|error| error.to_string());
         let dynamic = dynamic.map(|out| greet_compiled::GreetData {
             name: text(&out, "name"),
-            vip: text(&out, "vip"),
+            vip: text(&out, "vip").map(greet_compiled::Value::from),
             note: text(&out, "note"),
             badge: text(&out, "badge"),
         });
@@ -268,4 +272,87 @@ fn a_compiled_run_keeps_the_error_of_a_tap() {
     assert_eq!(state.executed, ["DiscountFilter", "AuditTap"]);
     assert_eq!(state.skipped, ["MarkBulkFilter"]);
     assert_eq!(state.errors[0].0, "AuditTap");
+}
+
+/// A value of the runtime as the value of a compiled module.
+fn tagged(value: &Value) -> tags_compiled::Value {
+    use tags_compiled::Value as Compiled;
+    match value {
+        Value::Null => Compiled::Null,
+        Value::Bool(v) => Compiled::Bool(*v),
+        Value::Number(v) => Compiled::Number(*v),
+        Value::String(v) => Compiled::String(v.clone()),
+        Value::List(v) => Compiled::List(v.iter().map(tagged).collect()),
+        Value::Map(v) => {
+            let mut map = tags_compiled::Map::new();
+            for (key, value) in v.iter() {
+                map.insert(key, tagged(value));
+            }
+            Compiled::Map(map)
+        }
+    }
+}
+
+#[test]
+fn the_compiled_tags_gives_the_output_of_the_pipeline_for_any_value() {
+    let pipeline = Pipeline::named(tags::tags_pipeline::TagsPipeline);
+    let list = Value::List(vec![Value::from("a"), Value::from(2)]);
+    let inputs = [
+        (Some(list.clone()), Some(Value::from("ada")), None),
+        (Some(list), None, Some(Value::from("hi"))),
+        (None, Some(Value::Null), Some(Value::Null)),
+        (Some(Value::from("not a list")), Some(Value::from(7)), None),
+        (None, None, None),
+    ];
+    for (tag_list, owner, note) in inputs {
+        let mut payload = Payload::new();
+        for (key, value) in [("tags", &tag_list), ("owner", &owner), ("note", &note)] {
+            if let Some(value) = value {
+                payload.insert(key, value.clone());
+            }
+        }
+        let data = tags_compiled::TagsData {
+            tags: tag_list.as_ref().map(tagged),
+            owner: owner.as_ref().map(tagged),
+            note: note.as_ref().map(tagged),
+            ..Default::default()
+        };
+        let dynamic = pipeline.run(&payload).unwrap();
+        let read = |key: &str| dynamic.get(key).map(tagged);
+        let expected = tags_compiled::TagsData {
+            tags: read("tags"),
+            owner: read("owner"),
+            count: read("count"),
+            first_run: dynamic.get("first_run").and_then(Value::as_f64),
+            note: read("note"),
+            noted: dynamic.get("noted").and_then(Value::as_bool),
+            summary: read("summary"),
+            copy: read("copy"),
+        };
+        assert_eq!(tags_compiled::run(&data).unwrap(), expected);
+    }
+}
+
+#[test]
+fn the_compiled_greet_times_the_steps_that_the_pipeline_times() {
+    let mut pipeline = Pipeline::named(greet::greet_pipeline::GreetPipeline);
+    pipeline.observe(true, false);
+    let mut live = codeupipe::State::new();
+    pipeline.run_with_state(&Payload::new(), &mut live).unwrap();
+    let live: Vec<&str> = live.timings().iter().map(|(step, _)| &**step).collect();
+
+    let mut state = greet_compiled::RunState {
+        timing: true,
+        ..Default::default()
+    };
+    greet_compiled::run_observed(&Default::default(), &mut state).unwrap();
+    let compiled: Vec<&str> = state.timings.iter().map(|(step, _)| *step).collect();
+    // The skipped Valve is timed too.
+    assert_eq!(compiled, live);
+    assert_eq!(compiled, ["TrimNameFilter", "NoteFilter"]);
+
+    // Off, which is the default: no times.
+    let mut state = greet_compiled::RunState::default();
+    greet_compiled::run_observed(&Default::default(), &mut state).unwrap();
+    assert!(state.timings.is_empty());
 }
