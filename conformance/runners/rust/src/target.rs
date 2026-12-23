@@ -12,6 +12,8 @@ pub trait Target: 'static {
     fn root() -> Self;
     fn nested() -> Self;
     fn filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F);
+    /// `filter` as an async step (`"async": true` in a case).
+    fn waiting_filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F);
     fn valve<Q, F>(&mut self, predicate: Q, filter: F)
     where
         Q: Predicate + Send + Sync + 'static,
@@ -34,6 +36,9 @@ impl Target for Pipeline {
     }
     fn filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F) {
         self.add_filter(filter);
+    }
+    fn waiting_filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F) {
+        self.add_filter(AwaitedFilter(filter));
     }
     fn valve<Q, F>(&mut self, predicate: Q, filter: F)
     where
@@ -99,6 +104,9 @@ impl Target for Mixed {
         } else {
             self.pipeline.add_filter(filter);
         }
+    }
+    fn waiting_filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F) {
+        self.pipeline.add_filter(AwaitedFilter(filter));
     }
     fn valve<Q, F>(&mut self, predicate: Q, filter: F)
     where

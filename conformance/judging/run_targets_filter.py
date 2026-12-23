@@ -1,6 +1,11 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """RunTargetsFilter: run the cases on each target."""
 
 from codeupipe import Payload
+
+# A case can need something that not each target has. The judge does not send it to the others, and reports it as
+# unsupported there. "sync_refusal": a sync ``run`` beside ``run_async``, which refuses an async step.
+_HAVE = {"sync_refusal": ("python:run", "rust:run")}
 
 
 class RunTargetsFilter:
@@ -21,9 +26,15 @@ class RunTargetsFilter:
         targets, cases = payload.get("targets"), payload.get("cases")
         results, errors = {}, {}
         for name in payload.get("names"):
-            found, error = self.launcher.run(targets[name], cases)
+            playable = [case for case in cases if self.can_play(name, case)]
+            found, error = self.launcher.run(targets[name], playable)
             if error:
                 errors[name] = error
             else:
-                results[name] = found
+                left_out = {case["id"]: {"id": case["id"], "unsupported": f"the target has no {case['needs']}"}
+                            for case in cases if not self.can_play(name, case)}
+                results[name] = {**found, **left_out}
         return payload.insert("results", results).insert("target_errors", errors)
+
+    def can_play(self, name, case) -> bool:
+        return "needs" not in case or name in _HAVE[case["needs"]]
