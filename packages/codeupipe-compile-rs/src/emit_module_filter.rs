@@ -2,8 +2,8 @@ use codeupipe::{Filter, StepError};
 use quote::{format_ident, quote};
 
 use crate::compile_run::CompileRun;
+use crate::emit_calls::{support, Calls};
 use crate::key_type::KeyType;
-use crate::step::{Role, StepPlan};
 
 /// The compiled module: the struct of the keys, the struct that the steps
 /// work on (when a key is text), the function of each text setting and of
@@ -13,11 +13,7 @@ pub struct EmitModuleFilter;
 impl EmitModuleFilter {
     /// The struct that borrows the caller's text, and `run` on it: the text
     /// that no step wrote is copied into the output at the end.
-    fn work_and_run(
-        run: &CompileRun,
-        work: &str,
-        calls: &[proc_macro2::TokenStream],
-    ) -> proc_macro2::TokenStream {
+    fn work_and_run(run: &CompileRun, work: &str) -> proc_macro2::TokenStream {
         let data = format_ident!("{}", run.data);
         let work = format_ident!("{}", work);
         let pipeline = &run.pipeline;
@@ -35,31 +31,45 @@ impl EmitModuleFilter {
         for (_, field, key_type) in &run.keys {
             let field = format_ident!("{}", field);
             if *key_type == KeyType::Text {
-                fields.push(quote!(#field: Option<::std::borrow::Cow<'a, str>>,));
+                fields.push(quote!(pub #field: Option<::std::borrow::Cow<'a, str>>,));
                 from_input.push(
                     quote!(#field: input.#field.as_deref().map(::std::borrow::Cow::Borrowed),),
                 );
                 to_output.push(quote!(#field: payload.#field.map(::std::borrow::Cow::into_owned),));
             } else {
                 let ty = key_type.rust();
-                fields.push(quote!(#field: Option<#ty>,));
+                fields.push(quote!(pub #field: Option<#ty>,));
                 from_input.push(quote!(#field: input.#field,));
                 to_output.push(quote!(#field: payload.#field,));
             }
         }
         let constants = &run.constants;
         let functions = run.functions.iter().map(|lowered| &lowered.item);
+        let mut calls = Calls::new(&run.functions, quote!(#work<'_>));
+        let observed = calls.observed(&run.steps);
+        let nested = &calls.nested;
         quote! {
             #(#[doc = #work_doc])*
-            struct #work<'a> {
+            #[derive(Clone)]
+            pub struct #work<'a> {
                 #(#fields)*
             }
             #(#constants)*
             #(#functions)*
+            #(#nested)*
             #(#[doc = #run_doc])*
             pub fn run(input: &#data) -> Result<#data, StepError> {
+                run_observed(input, &mut ())
+            }
+            #[doc = " `run`, telling `observer` what happens."]
+            pub fn run_observed<O: for<'a> Observer<#work<'a>>>(
+                input: &#data,
+                observer: &mut O,
+            ) -> Result<#data, StepError> {
                 let mut payload = #work { #(#from_input)* };
-                #(#calls)*
+                observer.before(None, &payload);
+                #(#observed)*
+                observer.after(None, &payload);
                 Ok(#data { #(#to_output)* })
             }
         }
@@ -76,8 +86,8 @@ impl Filter<CompileRun> for EmitModuleFilter {
             ),
             String::new(),
             " Plain Rust, with no codeupipe: a struct with one field for each key that".to_string(),
-            " the steps use, and one function for each step. It has no State and no".to_string(),
-            " Hooks. A Tap failure does not stop the run.".to_string(),
+            " the steps use, and one function for each step. An Observer can watch a".to_string(),
+            " run. A Tap failure does not stop the run.".to_string(),
         ];
         let struct_doc =
             format!(" The data of {pipeline}: one field for each key that its steps use.");
@@ -89,44 +99,36 @@ impl Filter<CompileRun> for EmitModuleFilter {
             quote!(#[doc = #doc] pub #field: Option<#ty>,)
         });
         let functions = run.functions.iter().map(|lowered| &lowered.item);
-        let mut lowered = run.functions.iter();
-        let mut calls = Vec::new();
-        for plan in &run.steps {
-            let mut next =
-                || format_ident!("{}", lowered.next().expect("a function for each step").name);
-            calls.push(match plan {
-                StepPlan::Filter(_) => {
-                    let f = next();
-                    quote!(#f(&mut payload)?;)
-                }
-                StepPlan::Valve(..) => {
-                    let (predicate, filter) = (next(), next());
-                    quote!(if #predicate(&payload) { #filter(&mut payload)?; })
-                }
-                StepPlan::Tap(_) => {
-                    let t = next();
-                    quote!(let _ = #t(&payload);)
-                }
-            });
-        }
-        debug_assert!(run
-            .functions
-            .iter()
-            .all(|f| matches!(f.role, Role::Filter | Role::Predicate | Role::Tap)));
         let imports = &run.imports;
         let constants = &run.constants;
+        let support = support();
         let rest = match &run.work {
-            Some(work) => Self::work_and_run(run, work, &calls),
-            None => quote! {
-                #(#constants)*
-                #(#functions)*
-                #[doc = #run_doc]
-                pub fn run(input: &#data) -> Result<#data, StepError> {
-                    let mut payload = input.clone();
-                    #(#calls)*
-                    Ok(payload)
+            Some(work) => Self::work_and_run(run, work),
+            None => {
+                let mut calls = Calls::new(&run.functions, quote!(#data));
+                let observed = calls.observed(&run.steps);
+                let nested = &calls.nested;
+                quote! {
+                    #(#constants)*
+                    #(#functions)*
+                    #(#nested)*
+                    #[doc = #run_doc]
+                    pub fn run(input: &#data) -> Result<#data, StepError> {
+                        run_observed(input, &mut ())
+                    }
+                    #[doc = " `run`, telling `observer` what happens."]
+                    pub fn run_observed<O: Observer<#data>>(
+                        input: &#data,
+                        observer: &mut O,
+                    ) -> Result<#data, StepError> {
+                        let mut payload = input.clone();
+                        observer.before(None, &payload);
+                        #(#observed)*
+                        observer.after(None, &payload);
+                        Ok(payload)
+                    }
                 }
-            },
+            }
         };
         let file = quote! {
             #(#![doc = #head])*
@@ -138,6 +140,7 @@ impl Filter<CompileRun> for EmitModuleFilter {
             pub struct #data {
                 #(#fields)*
             }
+            #support
             #rest
         };
         let tree: syn::File = syn::parse2(file)?;

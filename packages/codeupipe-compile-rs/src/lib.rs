@@ -6,6 +6,7 @@
 mod borrow_text_filter;
 mod compile_pipeline;
 mod compile_run;
+mod emit_calls;
 mod emit_module_filter;
 mod key_type;
 mod key_use;

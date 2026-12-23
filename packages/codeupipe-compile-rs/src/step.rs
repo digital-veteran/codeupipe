@@ -27,4 +27,7 @@ pub enum StepPlan {
     /// The Predicate, then the Filter.
     Valve(Step, Step),
     Tap(Step),
+    /// A nested pipeline, which is one step to State and to an Observer: its
+    /// label, and its own steps.
+    Nested(String, Vec<StepPlan>),
 }

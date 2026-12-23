@@ -397,10 +397,10 @@ impl ResolvePipelineFilter {
                             "Give the file of each pipeline",
                         ));
                     };
-                    within.push(name);
-                    steps.extend(Self::steps(sources, inner_source, inner, within)?);
+                    within.push(name.clone());
+                    let inner_steps = Self::steps(sources, inner_source, inner, within)?;
                     within.pop();
-                    continue;
+                    StepPlan::Nested(name, inner_steps)
                 }
                 (method, _) => {
                     return Err(Refusal::new(

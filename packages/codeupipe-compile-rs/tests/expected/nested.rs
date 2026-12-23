@@ -1,8 +1,8 @@
 //! Written by codeupipe-compile from CheckoutPipeline. Do not edit it: compile again.
 //!
 //! Plain Rust, with no codeupipe: a struct with one field for each key that
-//! the steps use, and one function for each step. It has no State and no
-//! Hooks. A Tap failure does not stop the run.
+//! the steps use, and one function for each step. An Observer can watch a
+//! run. A Tap failure does not stop the run.
 /// The error of a step.
 pub type StepError = Box<dyn std::error::Error + Send + Sync>;
 /// The data of CheckoutPipeline: one field for each key that its steps use.
@@ -10,6 +10,87 @@ pub type StepError = Box<dyn std::error::Error + Send + Sync>;
 pub struct CheckoutData {
     /// The key "price".
     pub price: Option<f64>,
+}
+/// Watches a run: the Hooks of compiled code. Implement what you need. `()`
+/// watches nothing and costs nothing.
+#[allow(dead_code)]
+pub trait Observer<D> {
+    /// `false` when the data is not read, so that no copy is made for it.
+    const READS_DATA: bool = true;
+    /// Before a step, or before the run (`step` is `None`).
+    fn before(&mut self, _step: Option<&'static str>, _data: &D) {}
+    /// After a step, or after the run (`step` is `None`).
+    fn after(&mut self, _step: Option<&'static str>, _data: &D) {}
+    /// A step failed: told for the step, then for the run (`step` is `None`).
+    fn on_error(&mut self, _step: Option<&'static str>, _error: &StepError, _data: &D) {}
+    /// A step ran.
+    fn executed(&mut self, _step: &'static str) {}
+    /// A Valve did not run its Filter.
+    fn skipped(&mut self, _step: &'static str) {}
+    /// A Tap failed. The run goes on.
+    fn tap_error(&mut self, _step: &'static str, _error: StepError) {}
+}
+impl<D> Observer<D> for () {
+    const READS_DATA: bool = false;
+}
+/// What happened in one run.
+#[allow(dead_code)]
+#[derive(Debug, Default)]
+pub struct RunState {
+    pub executed: Vec<&'static str>,
+    pub skipped: Vec<&'static str>,
+    pub errors: Vec<(&'static str, StepError)>,
+}
+impl<D> Observer<D> for RunState {
+    const READS_DATA: bool = false;
+    fn executed(&mut self, step: &'static str) {
+        self.executed.push(step);
+    }
+    fn skipped(&mut self, step: &'static str) {
+        self.skipped.push(step);
+    }
+    fn tap_error(&mut self, step: &'static str, error: StepError) {
+        self.errors.push((step, error));
+    }
+}
+/// Two observers of one run, such as a RunState and your own.
+impl<D, A: Observer<D>, B: Observer<D>> Observer<D> for (A, B) {
+    const READS_DATA: bool = A::READS_DATA || B::READS_DATA;
+    fn before(&mut self, step: Option<&'static str>, data: &D) {
+        self.0.before(step, data);
+        self.1.before(step, data);
+    }
+    fn after(&mut self, step: Option<&'static str>, data: &D) {
+        self.0.after(step, data);
+        self.1.after(step, data);
+    }
+    fn on_error(&mut self, step: Option<&'static str>, error: &StepError, data: &D) {
+        self.0.on_error(step, error, data);
+        self.1.on_error(step, error, data);
+    }
+    fn executed(&mut self, step: &'static str) {
+        Observer::<D>::executed(&mut self.0, step);
+        Observer::<D>::executed(&mut self.1, step);
+    }
+    fn skipped(&mut self, step: &'static str) {
+        Observer::<D>::skipped(&mut self.0, step);
+        Observer::<D>::skipped(&mut self.1, step);
+    }
+    fn tap_error(&mut self, step: &'static str, error: StepError) {
+        let text = error.to_string();
+        Observer::<D>::tap_error(&mut self.0, step, error);
+        Observer::<D>::tap_error(&mut self.1, step, text.into());
+    }
+}
+fn failed<D, O: Observer<D>>(
+    observer: &mut O,
+    step: &'static str,
+    error: StepError,
+    data: &D,
+) -> StepError {
+    observer.on_error(Some(step), &error, data);
+    observer.on_error(None, &error, data);
+    error
 }
 /// HasPricePredicate
 fn cup_01_when_has_price_predicate(payload: &CheckoutData) -> bool {
@@ -30,12 +111,55 @@ fn cup_02_flat_fee_filter(payload: &mut CheckoutData) -> Result<(), StepError> {
     payload.price = Some(::core::convert::Into::into(price + 2.0));
     Ok(())
 }
+/// FlatFeeFilter
+fn cup_03_flat_fee_filter(payload: &mut CheckoutData) -> Result<(), StepError> {
+    let price = payload.price.unwrap_or(0.0);
+    if price < 0.0 {
+        return Err("a price is not negative".into());
+    }
+    payload.price = Some(::core::convert::Into::into(price + 2.0));
+    Ok(())
+}
+fn cup_nested_01(payload: &mut CheckoutData) -> Result<(), StepError> {
+    if cup_01_when_has_price_predicate(payload) {
+        cup_01_discount_filter(payload)?;
+    }
+    cup_02_flat_fee_filter(payload)?;
+    Ok(())
+}
 /// Runs the steps of CheckoutPipeline, in order, on a copy of `input`.
 pub fn run(input: &CheckoutData) -> Result<CheckoutData, StepError> {
+    run_observed(input, &mut ())
+}
+/// `run`, telling `observer` what happens.
+pub fn run_observed<O: Observer<CheckoutData>>(
+    input: &CheckoutData,
+    observer: &mut O,
+) -> Result<CheckoutData, StepError> {
     let mut payload = input.clone();
-    if cup_01_when_has_price_predicate(&payload) {
-        cup_01_discount_filter(&mut payload)?;
+    observer.before(None, &payload);
+    observer.before(Some("BulkOrderPipeline"), &payload);
+    let kept = if O::READS_DATA {
+        Some(payload.clone())
+    } else {
+        None
+    };
+    match cup_nested_01(&mut payload) {
+        Ok(()) => observer.executed("BulkOrderPipeline"),
+        Err(error) => {
+            if let Some(kept) = kept {
+                payload = kept;
+            }
+            return Err(failed(observer, "BulkOrderPipeline", error, &payload));
+        }
     }
-    cup_02_flat_fee_filter(&mut payload)?;
+    observer.after(Some("BulkOrderPipeline"), &payload);
+    observer.before(Some("FlatFeeFilter"), &payload);
+    match cup_03_flat_fee_filter(&mut payload) {
+        Ok(()) => observer.executed("FlatFeeFilter"),
+        Err(error) => return Err(failed(observer, "FlatFeeFilter", error, &payload)),
+    }
+    observer.after(Some("FlatFeeFilter"), &payload);
+    observer.after(None, &payload);
     Ok(payload)
 }

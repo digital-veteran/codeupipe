@@ -178,3 +178,90 @@ fn the_compiled_nested_pipeline_gives_the_output_of_the_pipeline_and_the_same_er
         assert_eq!(compiled, dynamic, "price {price:?}");
     }
 }
+
+type Events = Vec<String>;
+
+struct RecordHook(std::rc::Rc<std::cell::RefCell<Events>>);
+
+impl codeupipe::Hook for RecordHook {
+    fn before(&self, step: Option<&str>, payload: &Payload) {
+        let price = payload.get("price").and_then(Value::as_f64);
+        self.0
+            .borrow_mut()
+            .push(format!("before {step:?} {price:?}"));
+    }
+    fn after(&self, step: Option<&str>, payload: &Payload) {
+        let price = payload.get("price").and_then(Value::as_f64);
+        self.0
+            .borrow_mut()
+            .push(format!("after {step:?} {price:?}"));
+    }
+    fn on_error(&self, step: Option<&str>, _error: &codeupipe::StepError, payload: &Payload) {
+        let price = payload.get("price").and_then(Value::as_f64);
+        self.0
+            .borrow_mut()
+            .push(format!("error {step:?} {price:?}"));
+    }
+}
+
+#[derive(Default)]
+struct RecordObserver(Events);
+
+impl nested_compiled::Observer<nested_compiled::CheckoutData> for RecordObserver {
+    fn before(&mut self, step: Option<&'static str>, data: &nested_compiled::CheckoutData) {
+        self.0.push(format!("before {step:?} {:?}", data.price));
+    }
+    fn after(&mut self, step: Option<&'static str>, data: &nested_compiled::CheckoutData) {
+        self.0.push(format!("after {step:?} {:?}", data.price));
+    }
+    fn on_error(
+        &mut self,
+        step: Option<&'static str>,
+        _error: &nested_compiled::StepError,
+        data: &nested_compiled::CheckoutData,
+    ) {
+        self.0.push(format!("error {step:?} {:?}", data.price));
+    }
+}
+
+#[test]
+fn a_compiled_run_tells_an_observer_what_the_pipeline_tells_a_hook_and_state() {
+    // -8 fails inside the nested pipeline, after its first step has written.
+    for price in [Some(100.0), Some(-8.0), None] {
+        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut pipeline = Pipeline::named(nested::checkout_pipeline::CheckoutPipeline);
+        pipeline.use_hook(RecordHook(events.clone()));
+        let mut payload = Payload::new();
+        if let Some(price) = price {
+            payload.insert("price", price);
+        }
+        let dynamic_failed = pipeline.run(&payload).is_err();
+        let state = pipeline.state();
+
+        let mut observer = (
+            nested_compiled::RunState::default(),
+            RecordObserver::default(),
+        );
+        let data = nested_compiled::CheckoutData { price };
+        let compiled_failed = nested_compiled::run_observed(&data, &mut observer).is_err();
+
+        assert_eq!(compiled_failed, dynamic_failed, "price {price:?}");
+        assert_eq!(observer.1 .0, *events.borrow(), "price {price:?}");
+        assert_eq!(observer.0.executed, state.executed(), "price {price:?}");
+        assert_eq!(observer.0.skipped, state.skipped(), "price {price:?}");
+    }
+}
+
+#[test]
+fn a_compiled_run_keeps_the_error_of_a_tap() {
+    let mut state = pricing_compiled::RunState::default();
+    let data = pricing_compiled::PricingData {
+        price: Some(-5.0),
+        qty: Some(1.0),
+        bulk: None,
+    };
+    pricing_compiled::run_observed(&data, &mut state).unwrap();
+    assert_eq!(state.executed, ["DiscountFilter", "AuditTap"]);
+    assert_eq!(state.skipped, ["MarkBulkFilter"]);
+    assert_eq!(state.errors[0].0, "AuditTap");
+}

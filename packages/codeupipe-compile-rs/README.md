@@ -104,7 +104,7 @@ key that the steps only test (`has`) or remove is text. Each field is an
 
 | Shape | What to do |
 |---|---|
-| A Hook, or `observe(...)` on the pipeline | The compiled code has no lifecycle and no State. Run the pipeline itself |
+| A Hook added in `add_steps`, or `observe(...)` | Give an `Observer` to `run_observed`; for timing and lineage, run the pipeline itself |
 | A nested pipeline made in another way than `Pipeline::named(T)`, or nested in itself | Make it as `Pipeline::named(T)` |
 | A pipeline of a type of your own (`NamedPipeline<Order>`) | It is plain data already |
 | A setting that is not a literal, or that the constructor computes | Give each setting as a literal, and compute in the method of the step |
@@ -128,10 +128,8 @@ runtime's own pricing example is refused, because its Tap prints
 
 ## What the compiled code does not have
 
-- **State.** No `executed`, `skipped`, `errors` or `timings`.
-- **Hooks.** A pipeline with a Hook is refused.
-- **Tap errors.** They are contained, as in the pipeline, but not recorded.
-- **Labels.** A function has a name such as `cup_01_discount_filter`.
+- **Timings and lineage.**
+- **Your `Hook` types.** A pipeline with a Hook is refused. `run_observed(input, &mut observer)` takes an `Observer`, which reads the compiled struct. `RunState` is the Observer that records `executed`, `skipped` and Tap errors. `run` watches nothing and costs nothing extra.
 - **A Payload.** The caller gives and gets the struct.
 
 ## How fast
