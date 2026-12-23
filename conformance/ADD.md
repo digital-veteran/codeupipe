@@ -219,8 +219,9 @@ target is a file in [add/targets/](add/targets/), with these keys:
 | `lint` | A list of steps, each `{"cmd", "env", "quiet"}`. Each must exit 0; with `"quiet": true`, it must also print nothing (`gofmt -l`) |
 | `test` | One step, `{"cmd", "env"}`: it runs the test file that the command made |
 
-In a text of a target, `{repo}` is the root of this repository, `{project}`
-the project of the case, `{python}` the Python that runs the judge,
+In a text of a target, `{repo}` is the root of this repository,
+`{repo_url}` the same as a `file:` URL (Node imports no Windows path),
+`{project}` the project of the case, `{python}` the Python that runs the judge,
 `{pathsep}` the separator of a path list, and, in `lint` and `test`,
 `{component}`, `{test}`, `{test_stem}` and `{component_dir}` the files that
 the command printed. A target uses the packages of this repository, so the

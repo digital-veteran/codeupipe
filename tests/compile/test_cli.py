@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """`python -m codeupipe.compile module:name --out DIR`: the export as a command."""
 
 import importlib
@@ -33,7 +34,7 @@ def test_exports_a_module_level_pipeline_that_matches_the_dynamic_run(tmp_path, 
     exported = load_export(out)
     for data in INPUTS:
         assert exported.run(dict(data)) == cli_targets.PRICING.run(Payload(dict(data))).to_dict()
-    assert "src/steps/pipeline.py" in capsys.readouterr().out
+    assert str(out / "src" / "steps" / "pipeline.py") in capsys.readouterr().out.splitlines()
 
 
 def test_exports_what_a_builder_function_returns(tmp_path):

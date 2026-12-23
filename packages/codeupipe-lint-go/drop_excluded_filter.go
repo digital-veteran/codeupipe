@@ -1,7 +1,10 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 package codeupipelint
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 )
 
@@ -9,7 +12,8 @@ import (
 //
 // A glob follows Python's fnmatch, as the Rust linter has it. "*" is any
 // text, a "/" too. "?" is one character. "[abc]" is one of the characters,
-// "[a-z]" is a range, and "[!a]" is any character but those.
+// "[a-z]" is a range, and "[!a]" is any character but those. On Windows, "/"
+// and "\" are the same.
 //
 // Reads Exclude and Files. Writes Files.
 type DropExcludedFilter struct{}
@@ -26,7 +30,7 @@ func (f DropExcludedFilter) Call(ctx context.Context, run *LintRun) error {
 
 // glob tells whether path matches pattern.
 func (f DropExcludedFilter) glob(path, pattern string) bool {
-	return f.matches([]rune(path), []rune(pattern))
+	return f.matches([]rune(filepath.ToSlash(path)), []rune(filepath.ToSlash(pattern)))
 }
 
 // matches tells whether path matches pattern, one rune at a time.

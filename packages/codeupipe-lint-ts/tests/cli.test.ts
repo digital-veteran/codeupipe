@@ -1,7 +1,7 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -54,6 +54,17 @@ test("--exclude and --disable", () => {
   assert.equal(run(root, "--exclude", "*/discount.ts", "--exclude", "discount.ts", ".").code, 0);
   assert.equal(run(root, "--disable", "CUP-I006", "--disable", "CUP-I007", ".").code, 0);
   assert.equal(run(root, "--disable", "CUP-I006", ".").code, 1);
+});
+
+// A glob is written with "/" on every system, or with the separator of the system.
+test("--exclude a directory", () => {
+  const root = project({});
+  mkdirSync(join(root, "generated"));
+  writeFileSync(join(root, "generated", "discount.ts"), BAD);
+  assert.equal(run(root, root).code, 1);
+  for (const glob of ["*/generated/*", join("*", "generated", "*")]) {
+    assert.equal(run(root, "--exclude", glob, root).code, 0, glob);
+  }
 });
 
 test("with no paths, they come from cup.config.json", () => {

@@ -1,9 +1,14 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+import { sep } from "node:path";
+
 /**
- * Whether `path` matches `pattern`, with the rules of a shell glob as
+ * Whether `path` matches `glob`, with the rules of a shell glob as
  * Python's fnmatch has them: `*` is any text (a `/` too), `?` is one
- * character, `[abc]` is one of the characters.
+ * character, `[abc]` is one of the characters. On Windows, `/` and `\` are
+ * the same.
  */
-export function fnmatch(path: string, pattern: string): boolean {
+export function fnmatch(path: string, glob: string): boolean {
+  const pattern = glob.replaceAll(sep, "/");
   let expression = "";
   for (let index = 0; index < pattern.length; index++) {
     const char = pattern[index] ?? "";
@@ -24,5 +29,5 @@ export function fnmatch(path: string, pattern: string): boolean {
       expression += char.replace(/[.+^${}()|\\\]]/g, "\\$&");
     }
   }
-  return new RegExp(`^${expression}$`, "s").test(path);
+  return new RegExp(`^${expression}$`, "s").test(path.replaceAll(sep, "/"));
 }

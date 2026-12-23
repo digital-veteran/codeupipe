@@ -1,10 +1,14 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
+use std::path::MAIN_SEPARATOR;
+
 /// Whether `path` matches `pattern`, with the rules of a shell glob as
 /// Python's fnmatch has them: `*` is any text (a `/` too), `?` is one
 /// character, `[abc]` is one of the characters, `[a-z]` a range, and `[!a]`
-/// any character but those.
+/// any character but those. On Windows, `/` and `\` are the same.
 pub fn fnmatch(path: &str, pattern: &str) -> bool {
-    let path: Vec<char> = path.chars().collect();
-    let pattern: Vec<char> = pattern.chars().collect();
+    let path: Vec<char> = path.replace(MAIN_SEPARATOR, "/").chars().collect();
+    let pattern: Vec<char> = pattern.replace(MAIN_SEPARATOR, "/").chars().collect();
     matches(&path, &pattern)
 }
 

@@ -115,7 +115,8 @@ mistake.
   `allow-name`, `allow-plain` or `allow-unchecked-contract` for a CUP-I finding. Any text can follow the marker.
   A comment that allows no finding is itself a finding (CUP-I009), so an old one does not stay.
 - **Files.** `--exclude GLOB`, or `lint.exclude` in the config file. In a
-  glob, `*` is any text, a `/` too.
+  glob, `*` is any text, a `/` too. Write `/` on Windows too: it matches the
+  `\` of a path.
 - **A rule, for the project.** `--disable RULE`, or `lint.disable` in the
   config file. A rule id that does not exist is an error.
 
