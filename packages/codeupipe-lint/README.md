@@ -125,6 +125,8 @@ Each finding has the path and line of the class of the step, or of what
 linter cannot see that. So the exit code is **0**, or **1** with `--strict` when
 there is a warning, or **2** when a pipeline could not be loaded.
 
+- **It helps when most steps have a step contract.** With one only on the input
+  of the pipeline there is little to follow.
 - **It reads `KeyPredicate` only**, on a step or in a Valve. The last line of
   the report says how many conditions it did not read.
 - **What a Filter in a Valve ensures does not count** for later steps, because
