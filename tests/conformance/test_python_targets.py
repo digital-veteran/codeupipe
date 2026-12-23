@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """Python must pass the cross-runtime conformance suite on every target.
 
 The same cases every target is judged by (conformance/README.md), so a
@@ -37,7 +38,10 @@ def test_target_passes_every_case_it_can_express(report, target):
 
 def test_observable_export_is_judged_on_state_and_hooks_too(report):
     """static-observe exposes the State and the Hooks that the dynamic run does, so it passes
-    each case outright, but for the one that asks for the State on the Pipeline object."""
+    each case outright, but for the one that asks for the State on the Pipeline object, and the
+    cases about what a sync ``run`` refuses, which it cannot express."""
     summary = report["targets"]["python:static-observe"]
-    assert summary["unsupported"] == 0, summary
-    assert summary["pass"] == report["cases"] - len(NEEDS_A_PIPELINE_OBJECT), summary
+    needs = [case for path in (CONFORMANCE / "cases").glob("*.json")
+             for case in json.loads(path.read_text()) if "needs" in case]
+    assert summary["unsupported"] == len(needs), summary
+    assert summary["pass"] == report["cases"] - len(NEEDS_A_PIPELINE_OBJECT) - len(needs), summary

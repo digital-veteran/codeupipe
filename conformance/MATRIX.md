@@ -5,7 +5,9 @@ A snapshot of `python conformance/run.py`. Regenerate with that command; the
 live copy is `results/latest.md` (not committed). The command exits non-zero
 if any target has a ❌.
 
-**Every target passes every case, and nothing is unsupported.** The targets
+**No target fails a case.** The two `run/` cases are about a sync `run`
+beside `run_async`, so only `python:run` and `rust:run` play them; the
+others show ➖. The targets
 are the Python dynamic run, async run and three compiled forms, the
 TypeScript run and its compiled form, the Rust run and async run, and the Go
 run.
@@ -38,6 +40,8 @@ function and has no such object. See
 | `pipeline/steps-run-in-order` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ |
 | `pipeline/filter-error-halts-the-run` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ |
 | `pipeline/nested-pipeline-is-a-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ |
+| `run/refuses-an-async-step-before-any-step-runs` | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ |
+| `run/refuses-an-async-step-in-a-nested-pipeline` | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ |
 | `state/the-caller-gives-the-state-of-a-run` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ |
 | `state/a-run-that-starts-inside-another-run-has-its-own-state` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ |
 | `state/with-no-state-from-the-caller-the-pipeline-has-the-state-of-the-run-that-started-last` | ✅ | ✅ | ✅* | ✅* | ✅* | ✅ | ✅* | ✅ | ✅ | ✅ |
@@ -51,15 +55,15 @@ function and has no such object. See
 | `valve/sees-upstream-changes` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ |
 | `valve/independent-gates` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ |
 
-- **python:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:run_async**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:static-steps**: 11 pass, 19 pass*, 0 fail, 0 unsupported
-- **python:static-inline**: 11 pass, 19 pass*, 0 fail, 0 unsupported
-- **python:static-observe**: 29 pass, 1 pass*, 0 fail, 0 unsupported
-- **typescript:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **typescript:static**: 11 pass, 19 pass*, 0 fail, 0 unsupported
-- **rust:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **rust:run_async**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **go:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run_async**: 30 pass, 0 pass*, 0 fail, 2 unsupported
+- **python:static-steps**: 11 pass, 19 pass*, 0 fail, 2 unsupported
+- **python:static-inline**: 11 pass, 19 pass*, 0 fail, 2 unsupported
+- **python:static-observe**: 29 pass, 1 pass*, 0 fail, 2 unsupported
+- **typescript:run**: 30 pass, 0 pass*, 0 fail, 2 unsupported
+- **typescript:static**: 11 pass, 19 pass*, 0 fail, 2 unsupported
+- **rust:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
+- **rust:run_async**: 30 pass, 0 pass*, 0 fail, 2 unsupported
+- **go:run**: 30 pass, 0 pass*, 0 fail, 2 unsupported
 
 ✅* passed everything the target can observe; it does not expose State or Hooks (the fast mode). ➖ the target cannot express the case.

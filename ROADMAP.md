@@ -19,7 +19,7 @@ documented there.
 
 | | Python | TypeScript | Rust | Go |
 |---|---|---|---|---|
-| Runtime (30 conformance cases) | yes | yes | yes, sync and async | yes |
+| Runtime (conformance cases) | yes | yes | yes, sync and async | yes |
 | `codeupipe add` | yes | yes | yes | yes |
 | Linter | yes | yes | yes | yes |
 | Compiler | yes | yes | partial | **none** |
@@ -39,8 +39,8 @@ documented there.
 ## Phase 1: parity
 
 - [x] Rust: one `Pipeline` with `run` and `run_async`, as in the contract
-- [ ] Conformance case: `run` refuses an async step (Python and Rust have
-      their own tests; no shared case)
+- [x] Conformance cases: `run` refuses an async step, also in a nested
+      pipeline (Python and Rust)
 - [ ] Go compiler, with a conformance target (largest item)
 - [ ] Rust compiler: conformance target (do this first, to measure the rest)
 - [ ] Rust compiler: more data types (integers, lists, nested objects)

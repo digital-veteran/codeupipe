@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """TypeScript must pass the same conformance cases as Python.
 
 The test needs a Node that runs a .ts file as it is (22.18 or later). On a
@@ -20,7 +21,7 @@ pytestmark = pytest.mark.skipif(not conformance_run._node_runs_typescript(),
 
 
 def test_typescript_passes_every_case(tmp_path):
-    cases = conformance_run.load_cases()
+    cases = [case for case in conformance_run.load_cases() if "needs" not in case]
     results, error = conformance_run.run_target(
         "typescript:run", conformance_run.TARGETS["typescript:run"], cases)
     assert error is None, error
@@ -32,7 +33,7 @@ def test_typescript_passes_every_case(tmp_path):
 @pytest.mark.skipif("typescript:static" not in conformance_run.default_targets(),
                     reason="needs the compile package to be installed")
 def test_the_compiled_pipeline_passes_every_case_on_what_it_can_show():
-    cases = conformance_run.load_cases()
+    cases = [case for case in conformance_run.load_cases() if "needs" not in case]
     results, error = conformance_run.run_target(
         "typescript:static", conformance_run.TARGETS["typescript:static"], cases)
     assert error is None, error

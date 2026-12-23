@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """Reference steps for the conformance vocabulary (conformance/README.md).
 
 Ordinary CUP components configured through their constructors, so the
@@ -7,6 +8,7 @@ step in each file.
 
 from .add_filter import AddFilter
 from .async_run_again_filter import AsyncRunAgainFilter
+from .awaited_filter import AwaitedFilter
 from .append_filter import AppendFilter
 from .copy_filter import CopyFilter
 from .fail_filter import FailFilter
@@ -27,6 +29,7 @@ __all__ = [
     "AddFilter",
     "AppendFilter",
     "AsyncRunAgainFilter",
+    "AwaitedFilter",
     "CopyFilter",
     "FailFilter",
     "FailTap",

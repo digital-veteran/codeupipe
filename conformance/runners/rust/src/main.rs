@@ -75,6 +75,14 @@ impl<T: Target> UseFilter for AsFilter<'_, T> {
     }
 }
 
+struct AsWaiting<'a, T>(&'a mut T);
+
+impl<T: Target> UseFilter for AsWaiting<'_, T> {
+    fn add<F: Filter + Send + Sync + 'static>(self, filter: F) {
+        self.0.waiting_filter(filter);
+    }
+}
+
 struct AsValve<'a, T, P>(&'a mut T, P);
 
 impl<T: Target, P: Predicate + Send + Sync + 'static> UseFilter for AsValve<'_, T, P> {
@@ -175,6 +183,9 @@ fn build<T: Target>(steps: &[Value], pipeline: &mut T) -> Result<(), Unsupported
             .as_map()
             .ok_or_else(|| Unsupported("a step is not an object".to_string()))?;
         match text(step, "kind")?.as_str() {
+            "filter" if step.get("async") == Some(&Value::Bool(true)) => {
+                add_filter(step, AsWaiting(pipeline))?
+            }
             "filter" => add_filter(step, AsFilter(pipeline))?,
             "tap" => add_tap(step, pipeline)?,
             "valve" => add_valve(map(step, "when")?, map(step, "filter")?, pipeline)?,

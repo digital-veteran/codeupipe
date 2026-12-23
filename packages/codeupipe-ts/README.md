@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # codeupipe for TypeScript
 
 codeupipe is a library for writing a program as a pipeline of small steps.
@@ -5,7 +6,7 @@ This is the TypeScript runtime. It has no dependencies. The built JavaScript
 runs in a browser and in Node.
 
 It implements the same contract as the Python
-package, and the same 30 conformance cases judge it:
+package, and the same conformance cases judge it:
 [conformance/API.md](../../conformance/API.md).
 
 The version is below 1.0: the package is not stable yet, and a new version
