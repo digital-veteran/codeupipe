@@ -14,13 +14,13 @@ import (
 // Step contracts in Go: what the shared cases (conformance/cases/contract.json) do not show.
 
 type BelowPredicate struct {
-	Key  string
-	Most float64
+	Key   string
+	Limit float64
 }
 
 func (q BelowPredicate) Test(_ context.Context, payload *codeupipe.Payload) bool {
 	value, ok := payload.Get(q.Key).(float64)
-	return ok && value < q.Most
+	return ok && value < q.Limit
 }
 
 // CheckedFilter has conditions about its settings.
@@ -37,7 +37,7 @@ func (CheckedFilter) Call(_ context.Context, payload *codeupipe.Payload) error {
 func (f CheckedFilter) Requires() []codeupipe.Predicate {
 	return []codeupipe.Predicate{
 		codeupipe.KeyPredicate{Key: f.Key, Type: codeupipe.KeyNumber},
-		BelowPredicate{f.Key, f.Most},
+		BelowPredicate{Key: f.Key, Limit: f.Most},
 	}
 }
 
