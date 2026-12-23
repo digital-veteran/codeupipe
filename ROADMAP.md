@@ -121,3 +121,4 @@ first step in that direction.
 | 2026-12-23 | ~~A key used as two types compiles to `any` in Go (Rust refuses it)~~ (replaced) |
 | 2026-12-23 | A key used as two types holds any value in compiled Go and Rust |
 | 2026-12-23 | A compiler is done only when its language's example compiles |
+| 2026-12-23 | A fix for an example works generally and comes with a shared conformance case; no special cases for the example |
