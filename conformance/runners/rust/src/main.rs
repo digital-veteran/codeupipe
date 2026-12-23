@@ -4,6 +4,7 @@
 //!
 //! Targets
 //!     run         the Pipeline of packages/codeupipe-rs
+//!     run_async   its AsyncPipeline, with async and sync steps in turn
 //!     bench:run   the same, timed on the scenarios of conformance/bench
 //!
 //! The runner never judges; conformance/run.py compares the results of every
@@ -11,19 +12,21 @@
 mod bench;
 mod cup_ops;
 mod json;
+mod target;
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use codeupipe::{Filter, Map, Payload, Pipeline, Predicate, State, Value};
 use cup_ops::{
     sink, AddFilter, AppendFilter, CopyFilter, EqualsPredicate, FailFilter, FailTap, HasFilter,
-    MergeFilter, MutateFilter, NestedPipeline, NoopHook, NoopTap, RecordHook, RecordTap,
-    RemoveFilter, RunAgainFilter, SetFilter, TruthyPredicate,
+    MergeFilter, MutateFilter, NoopHook, NoopTap, RecordHook, RecordTap, RemoveFilter,
+    RunAgainFilter, SetFilter, TruthyPredicate,
 };
+use target::{Mixed, Target};
 
 /// A case that this runner cannot express. It is reported, never judged.
 struct Unsupported(String);
@@ -60,22 +63,22 @@ fn value(spec: &Map, name: &str) -> Result<Value, Unsupported> {
 /// `add_valve` take the type of the step, which gives its label, so the
 /// Filter is handed over by its own type and not as a `Box<dyn Filter>`.
 trait UseFilter {
-    fn add<F: Filter + 'static>(self, filter: F);
+    fn add<F: Filter + Send + Sync + 'static>(self, filter: F);
 }
 
-struct AsFilter<'a>(&'a mut Pipeline);
+struct AsFilter<'a, T>(&'a mut T);
 
-impl UseFilter for AsFilter<'_> {
-    fn add<F: Filter + 'static>(self, filter: F) {
-        self.0.add_filter(filter);
+impl<T: Target> UseFilter for AsFilter<'_, T> {
+    fn add<F: Filter + Send + Sync + 'static>(self, filter: F) {
+        self.0.filter(filter);
     }
 }
 
-struct AsValve<'a, P>(&'a mut Pipeline, P);
+struct AsValve<'a, T, P>(&'a mut T, P);
 
-impl<P: Predicate + 'static> UseFilter for AsValve<'_, P> {
-    fn add<F: Filter + 'static>(self, filter: F) {
-        self.0.add_valve(self.1, filter);
+impl<T: Target, P: Predicate + Send + Sync + 'static> UseFilter for AsValve<'_, T, P> {
+    fn add<F: Filter + Send + Sync + 'static>(self, filter: F) {
+        self.0.valve(self.1, filter);
     }
 }
 
@@ -124,22 +127,22 @@ fn add_filter(spec: &Map, to: impl UseFilter) -> Result<(), Unsupported> {
 }
 
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
-fn add_tap(spec: &Map, pipeline: &mut Pipeline) -> Result<(), Unsupported> {
+fn add_tap(spec: &Map, pipeline: &mut impl Target) -> Result<(), Unsupported> {
     match text(spec, "op")?.as_str() {
-        "record" => pipeline.add_tap(RecordTap {
+        "record" => pipeline.tap(RecordTap {
             key: text(spec, "key")?,
         }),
-        "fail" => pipeline.add_tap(FailTap {
+        "fail" => pipeline.tap(FailTap {
             message: text(spec, "message")?,
         }),
-        "noop" => pipeline.add_tap(NoopTap),
+        "noop" => pipeline.tap(NoopTap),
         op => return Err(Unsupported(format!("unknown tap op '{op}'"))),
     }
     Ok(())
 }
 
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
-fn add_valve(when: &Map, filter: &Map, pipeline: &mut Pipeline) -> Result<(), Unsupported> {
+fn add_valve(when: &Map, filter: &Map, pipeline: &mut impl Target) -> Result<(), Unsupported> {
     match text(when, "op")?.as_str() {
         "equals" => {
             let predicate = EqualsPredicate {
@@ -165,7 +168,7 @@ fn steps_of(spec: &Map) -> Result<&[Value], Unsupported> {
 }
 
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
-fn build(steps: &[Value], pipeline: &mut Pipeline) -> Result<(), Unsupported> {
+fn build<T: Target>(steps: &[Value], pipeline: &mut T) -> Result<(), Unsupported> {
     for step in steps {
         let step = step
             .as_map()
@@ -175,9 +178,9 @@ fn build(steps: &[Value], pipeline: &mut Pipeline) -> Result<(), Unsupported> {
             "tap" => add_tap(step, pipeline)?,
             "valve" => add_valve(map(step, "when")?, map(step, "filter")?, pipeline)?,
             "pipeline" => {
-                let mut inner = Pipeline::named(NestedPipeline);
+                let mut inner = T::nested();
                 build(steps_of(step)?, &mut inner)?;
-                pipeline.add_pipeline(inner);
+                pipeline.pipeline(inner);
             }
             kind => return Err(Unsupported(format!("unknown step kind '{kind}'"))),
         }
@@ -190,9 +193,9 @@ fn build(steps: &[Value], pipeline: &mut Pipeline) -> Result<(), Unsupported> {
 /// order of the case, so the two lists are side by side. A label that the
 /// runtime reports and that is not in this map stays as it is, and fails the
 /// comparison.
-fn names_by_label(pipeline: &Pipeline, steps: &[Value]) -> HashMap<String, String> {
+fn names_by_label(pipeline: &impl Target, steps: &[Value]) -> HashMap<String, String> {
     pipeline
-        .labels()
+        .step_labels()
         .into_iter()
         .zip(steps)
         .map(|(label, step)| {
@@ -215,9 +218,9 @@ fn names(labels: &[String], named: &impl Fn(&str) -> String) -> Value {
 }
 
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
-fn run_case(spec: &Map) -> Result<Value, Unsupported> {
+fn run_case<T: Target>(spec: &Map) -> Result<Value, Unsupported> {
     let steps = steps_of(spec)?;
-    let mut pipeline = Pipeline::new();
+    let mut pipeline = T::root();
     build(steps, &mut pipeline)?;
     let by_label = names_by_label(&pipeline, steps);
     let named = |label: &str| {
@@ -227,10 +230,10 @@ fn run_case(spec: &Map) -> Result<Value, Unsupported> {
             .unwrap_or_else(|| label.to_string())
     };
     let hooks = spec.get("hooks") == Some(&Value::Bool(true));
-    let events = Rc::new(RefCell::new(Vec::new()));
+    let events = Arc::new(Mutex::new(Vec::new()));
     if hooks {
-        pipeline.use_hook(RecordHook {
-            events: Rc::clone(&events),
+        pipeline.hook(RecordHook {
+            events: Arc::clone(&events),
         });
     }
 
@@ -240,7 +243,7 @@ fn run_case(spec: &Map) -> Result<Value, Unsupported> {
     sink::set_run_again(Some(Rc::new(move |input: Map| {
         let pipeline = again.upgrade().ok_or("the pipeline is gone")?;
         let mut state = State::new();
-        let result = pipeline.run_with_state(&Payload::from_map(input), &mut state);
+        let result = pipeline.run_into(&Payload::from_map(input), &mut state);
         sink::keep_inner_state(state);
         result.map(|_| ())
     })));
@@ -251,8 +254,8 @@ fn run_case(spec: &Map) -> Result<Value, Unsupported> {
     // With "given_state", the caller gives the State of the run. If not, the run makes one.
     let mut given = (spec.get("given_state") == Some(&Value::Bool(true))).then(State::new);
     let ran = match given.as_mut() {
-        Some(state) => pipeline.run_with_state(&input, state),
-        None => pipeline.run(&input),
+        Some(state) => pipeline.run_into(&input, state),
+        None => pipeline.run_once(&input),
     };
     match ran {
         Ok(output) => result.insert("output", output.to_dict()),
@@ -271,7 +274,7 @@ fn run_case(spec: &Map) -> Result<Value, Unsupported> {
             ("errors", names(&errors, &named)),
         ]))
     };
-    let last = pipeline.state();
+    let last = pipeline.last_state();
     result.insert("state", report(given.as_ref().unwrap_or(&last)));
     result.insert("pipeline_state", report(&last));
     let inner: Vec<Value> = sink::take_inner_states().iter().map(report).collect();
@@ -279,7 +282,8 @@ fn run_case(spec: &Map) -> Result<Value, Unsupported> {
     result.insert("taps", sink::take());
     if hooks {
         let events: Vec<Value> = events
-            .borrow()
+            .lock()
+            .expect("no step panics while it holds the events")
             .iter()
             .map(|event| {
                 let (kind, label) = event.split_once(':').unwrap_or((event, ""));
@@ -312,10 +316,11 @@ fn bench_case(spec: &Map) -> Result<Value, Unsupported> {
 fn main() -> ExitCode {
     let target = std::env::args().nth(1).unwrap_or_default();
     let run: fn(&Map) -> Result<Value, Unsupported> = match target.as_str() {
-        "run" => run_case,
+        "run" => run_case::<Pipeline>,
+        "run_async" => run_case::<Mixed>,
         "bench:run" => bench_case,
         _ => {
-            eprintln!("unknown target '{target}'. The targets are: run, bench:run");
+            eprintln!("unknown target '{target}'. The targets are: run, run_async, bench:run");
             return ExitCode::from(2);
         }
     };

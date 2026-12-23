@@ -2,6 +2,8 @@
 //! TypeScript runner uses, so that the labels are the same.
 mod add_filter;
 mod append_filter;
+mod awaited_filter;
+mod awaited_tap;
 mod copy_filter;
 mod equals_predicate;
 mod fail_filter;
@@ -19,9 +21,12 @@ mod run_again_filter;
 mod set_filter;
 pub mod sink;
 mod truthy_predicate;
+mod yield_once;
 
 pub use add_filter::AddFilter;
 pub use append_filter::AppendFilter;
+pub use awaited_filter::AwaitedFilter;
+pub use awaited_tap::AwaitedTap;
 pub use copy_filter::CopyFilter;
 pub use equals_predicate::EqualsPredicate;
 pub use fail_filter::FailFilter;
@@ -38,3 +43,4 @@ pub use remove_filter::RemoveFilter;
 pub use run_again_filter::RunAgainFilter;
 pub use set_filter::SetFilter;
 pub use truthy_predicate::TruthyPredicate;
+pub use yield_once::YieldOnce;

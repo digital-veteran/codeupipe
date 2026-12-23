@@ -92,6 +92,7 @@ TARGETS = {
     "typescript:run": _typescript("run"),
     "typescript:static": _typescript("static"),
     "rust:run": _rust("run"),
+    "rust:run_async": _rust("run_async"),
     "go:run": _go("run"),
 }
 
