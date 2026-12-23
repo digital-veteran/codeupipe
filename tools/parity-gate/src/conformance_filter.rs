@@ -25,6 +25,8 @@ impl Filter for ConformanceFilter {
                 "rust:run",
                 "rust:run_async",
                 "rust:static",
+                "go:run",
+                "go:static",
             ],
         )
     }

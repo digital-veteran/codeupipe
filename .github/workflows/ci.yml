@@ -177,21 +177,24 @@ jobs:
           go-version: stable
           cache: false
       - name: Format
-        run: test -z "$(gofmt -l packages/codeupipe-go conformance/runners/go packages/codeupipe-add-go)"
+        run: test -z "$(gofmt -l packages/codeupipe-go conformance/runners/go packages/codeupipe-add-go packages/codeupipe-compile-go)"
       - name: Vet
         run: |
           (cd packages/codeupipe-go && go vet ./...)
           (cd conformance/runners/go && go vet ./...)
           (cd packages/codeupipe-add-go && go vet ./...)
+          (cd packages/codeupipe-compile-go && go vet ./...)
       - name: Staticcheck
         run: |
           (cd packages/codeupipe-go && go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...)
           (cd conformance/runners/go && go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...)
           (cd packages/codeupipe-add-go && go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...)
+          (cd packages/codeupipe-compile-go && go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...)
       - name: Tests
         run: |
           (cd packages/codeupipe-go && go test -race ./...)
           (cd packages/codeupipe-add-go && go test -race ./...)
+          (cd packages/codeupipe-compile-go && go test -race ./...)
       - name: Example
         working-directory: packages/codeupipe-go
         run: go run ./examples/pricing
@@ -199,7 +202,7 @@ jobs:
         # conformance/run.py is a codeupipe pipeline (conformance/judging/).
         run: python -m pip install -e packages/codeupipe
       - name: Conformance
-        run: python conformance/run.py go:run
+        run: python conformance/run.py go:run go:static
       - name: codeupipe add, judged by the cases of conformance/ADD.md
         # The judge builds with GOPROXY=off, so the module is downloaded first.
         run: |
@@ -211,6 +214,7 @@ jobs:
         run: |
           (cd packages/codeupipe-go && go test -race ./...)
           (cd packages/codeupipe-add-go && go test -race ./...)
+          (cd packages/codeupipe-compile-go && go test -race ./...)
 
   rust-add:
     name: Rust codeupipe add
@@ -272,7 +276,9 @@ jobs:
       - name: Tests
         run: go test -race ./...
       - name: The linter on the Go code of this repository
-        run: go run ./codeupipe-lint --strict . ../codeupipe-go ../../conformance/runners/go
+        run: |
+          go run ./codeupipe-lint --strict . ../codeupipe-go ../../conformance/runners/go
+          go run ./codeupipe-lint --strict --exclude '*/tests/*' ../codeupipe-compile-go
       - name: The oldest Go that the module supports (go.mod)
         env:
           GOTOOLCHAIN: go1.22.12

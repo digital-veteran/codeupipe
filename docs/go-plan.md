@@ -1,3 +1,4 @@
+<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # Plan: codeupipe for Go
 
 This is a plan, not a reference. It says how the fourth runtime is added: a
@@ -440,7 +441,9 @@ not reading a marker on the line above failed 8. CI has a `go-lint` job.
 
 ## Phase 3: compile
 
-A later version, with a plan of its own when it starts. Both use only the
+Built: see
+[packages/codeupipe-compile-go](../packages/codeupipe-compile-go/README.md).
+Both use only the
 standard library (`go/parser`, `go/ast`, `go/types`, `go/format`). The compiler
 starts only after phase 2 measures `go:run`, as the Rust compiler waited for
 `rust:run`: it is worth writing only if the number leaves room for a gain.
@@ -452,5 +455,5 @@ starts only after phase 2 measures `go:run`, as the Rust compiler waited for
 | 0 | Settle D1 to D12. **Done** (2026-10-29) | One review of this page |
 | 1 | Core package, example, README | About 500 lines of source and 600 of tests (TypeScript: 450 lines of source) |
 | 2 | Runner, `run.py`, bench, CI, documents | About 300 lines: no JSON reader to write |
-| 3 | Compiler | Later |
+| 3 | Compiler. **Done** (2026-12-23) | See its README |
 | 4 | Linter. **Done** (2026-11-05) | About 2,000 lines of source and 1,950 of tests |
