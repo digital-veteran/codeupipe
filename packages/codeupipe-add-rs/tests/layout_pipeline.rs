@@ -1,7 +1,10 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 // LayoutPipeline: `codeupipe add --layout` on a project of its own, in a
 // temporary directory (conformance/ADD.md, "Phase 2: a layout").
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeupipe_add::{layout, LayoutRun, Refusal};
 
@@ -19,14 +22,18 @@ components:
     hooks: [PrintSteps]
 ";
 
+/// How many projects this run made: two tests can read the same time.
+static MADE: AtomicUsize = AtomicUsize::new(0);
+
 /// A new project for one test, with the layout in `cup.layout.yaml`.
 fn project(layout_text: &str) -> PathBuf {
     let directory = std::env::temp_dir().join(format!(
-        "cup-add-layout-rs-{}-{}",
+        "cup-add-layout-rs-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos())
+            .map_or(0, |since| since.as_nanos()),
+        MADE.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir_all(directory.join("src")).expect("the project can be made");
     fs::write(

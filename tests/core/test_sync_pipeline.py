@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """
 Tests for Pipeline — the zero-asyncio pipeline orchestrator.
 
@@ -210,15 +211,15 @@ class TestSyncPipelinePerformance:
         asyncio.run(ap.run_async(p))
 
         n = 200
-        t0 = time.monotonic()
+        t0 = time.perf_counter()
         for _ in range(n):
             sp.run(p)
-        sync_total = time.monotonic() - t0
+        sync_total = time.perf_counter() - t0
 
-        t0 = time.monotonic()
+        t0 = time.perf_counter()
         for _ in range(n):
             asyncio.run(ap.run_async(p))
-        async_total = time.monotonic() - t0
+        async_total = time.perf_counter() - t0
 
         sync_us = (sync_total / n) * 1_000_000
         async_us = (async_total / n) * 1_000_000

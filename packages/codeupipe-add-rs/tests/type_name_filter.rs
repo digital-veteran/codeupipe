@@ -1,18 +1,25 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 // TypeNameFilter: the type name and the file name, from the kind and the
 // name, and the refusals of a kind or a name that cannot be used.
 use codeupipe_add::{add, AddRun};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How many projects this run made: two tests can read the same time.
+static MADE: AtomicUsize = AtomicUsize::new(0);
 
 /// A new, empty project for one call, so that no test writes where the tests
 /// run. It stays: the machine clears it.
 fn project() -> PathBuf {
     let directory = std::env::temp_dir().join(format!(
-        "cup-add-names-{}-{}",
+        "cup-add-names-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.subsec_nanos())
+            .map_or(0, |since| since.subsec_nanos()),
+        MADE.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir_all(&directory).expect("the project can be made");
     directory
