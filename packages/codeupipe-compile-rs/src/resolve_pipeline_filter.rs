@@ -1,6 +1,6 @@
 use codeupipe::{Filter, StepError};
 use syn::spanned::Spanned;
-use syn::{Expr, Fields, ImplItem, Item, Lit, Member, Stmt, Type, UnOp};
+use syn::{Expr, Fields, ImplItem, Item, ItemImpl, Lit, Member, Stmt, Type, UnOp};
 
 use crate::compile_run::CompileRun;
 use crate::place::Place;
@@ -268,12 +268,13 @@ impl ResolvePipelineFilter {
     }
 }
 
-impl Filter<CompileRun> for ResolvePipelineFilter {
-    fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
-        let found = run.sources.iter().find_map(|source| {
+impl ResolvePipelineFilter {
+    /// `impl NamedPipeline for name`, and its file.
+    fn pipeline_impl<'a>(sources: &'a [Source], name: &str) -> Option<(&'a Source, &'a ItemImpl)> {
+        sources.iter().find_map(|source| {
             source.tree.items.iter().find_map(|item| match item {
                 Item::Impl(imp)
-                    if Self::type_name(&imp.self_ty) == run.pipeline
+                    if Self::type_name(&imp.self_ty) == name
                         && imp.trait_.as_ref().is_some_and(|(_, path, _)| {
                             Self::last_name(path) == "NamedPipeline"
                         }) =>
@@ -282,8 +283,142 @@ impl Filter<CompileRun> for ResolvePipelineFilter {
                 }
                 _ => None,
             })
+        })
+    }
+
+    /// The name in `Pipeline::named(Name)`.
+    fn nested_name(expr: &Expr) -> Option<String> {
+        let Expr::Call(call) = expr else { return None };
+        let Expr::Path(func) = &*call.func else {
+            return None;
+        };
+        let segments: Vec<String> = func
+            .path
+            .segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .collect();
+        if !segments.ends_with(&["Pipeline".to_string(), "named".to_string()]) {
+            return None;
+        }
+        match call.args.first() {
+            Some(Expr::Path(p)) if call.args.len() == 1 && p.path.segments.len() == 1 => {
+                Some(Self::last_name(&p.path))
+            }
+            _ => None,
+        }
+    }
+
+    /// The steps of `add_steps`, with the steps of each nested pipeline in
+    /// place. `within` holds the pipelines that are being read, so that a
+    /// pipeline nested in itself is refused.
+    fn steps(
+        sources: &[Source],
+        source: &Source,
+        imp: &ItemImpl,
+        within: &mut Vec<String>,
+    ) -> Result<Vec<StepPlan>, Refusal> {
+        if let Some((_, path, _)) = &imp.trait_ {
+            if let syn::PathArguments::AngleBracketed(args) =
+                &path.segments.last().expect("a trait has a name").arguments
+            {
+                let payload = args.args.iter().all(|arg| matches!(arg, syn::GenericArgument::Type(ty) if Self::type_name(ty) == "Payload"));
+                if !payload {
+                    return Err(Refusal::new(
+                        Place::of(&source.path, path.span()),
+                        "A pipeline of a type of your own",
+                        "It is plain data already: compile a pipeline of Payload",
+                    ));
+                }
+            }
+        }
+        let add_steps = imp.items.iter().find_map(|item| match item {
+            ImplItem::Fn(func) if func.sig.ident == "add_steps" => Some(func),
+            _ => None,
         });
-        let Some((source, imp)) = found else {
+        let Some(add_steps) = add_steps else {
+            return Err(Refusal::new(
+                Place::of(&source.path, imp.span()),
+                "The pipeline has no add_steps",
+                "Add its steps in add_steps",
+            ));
+        };
+        let mut steps = Vec::new();
+        for stmt in &add_steps.block.stmts {
+            let Stmt::Expr(Expr::MethodCall(call), Some(_)) = stmt else {
+                if matches!(stmt, Stmt::Local(_)) {
+                    continue; // a name for a setting: the step that uses it is refused, since a setting is a literal
+                }
+                return Err(Refusal::new(
+                    Place::of(&source.path, stmt.span()),
+                    "add_steps does more than add steps",
+                    "Keep only the add_... calls",
+                ));
+            };
+            let place = Place::of(&source.path, call.span());
+            let args: Vec<&Expr> = call.args.iter().collect();
+            let plan = match (call.method.to_string().as_str(), args.as_slice()) {
+                ("add_filter", [step]) => {
+                    StepPlan::Filter(Self::step(sources, &source.path, step, Role::Filter)?)
+                }
+                ("add_tap", [step]) => {
+                    StepPlan::Tap(Self::step(sources, &source.path, step, Role::Tap)?)
+                }
+                ("add_valve", [predicate, filter]) => StepPlan::Valve(
+                    Self::step(sources, &source.path, predicate, Role::Predicate)?,
+                    Self::step(sources, &source.path, filter, Role::Filter)?,
+                ),
+                ("use_hook", _) | ("observe", _) => {
+                    return Err(Refusal::new(
+                        place,
+                        "A Hook, or observe(): the compiled code has no lifecycle and no State",
+                        "Run the pipeline itself, or take the Hook out",
+                    ))
+                }
+                ("add_pipeline", [nested]) => {
+                    let Some(name) = Self::nested_name(nested) else {
+                        return Err(Refusal::new(
+                            place,
+                            "A nested pipeline that is made in another way",
+                            "Make it as Pipeline::named(T)",
+                        ));
+                    };
+                    if within.contains(&name) {
+                        return Err(Refusal::new(
+                            place,
+                            format!("`{name}` is nested in itself"),
+                            "Take the inner add_pipeline out",
+                        ));
+                    }
+                    let Some((inner_source, inner)) = Self::pipeline_impl(sources, &name) else {
+                        return Err(Refusal::new(
+                            place,
+                            format!("There is no `impl NamedPipeline for {name}` in the paths"),
+                            "Give the file of each pipeline",
+                        ));
+                    };
+                    within.push(name);
+                    steps.extend(Self::steps(sources, inner_source, inner, within)?);
+                    within.pop();
+                    continue;
+                }
+                (method, _) => {
+                    return Err(Refusal::new(
+                        place,
+                        format!("`{method}` is not a call that adds a step"),
+                        "Keep only the add_... calls",
+                    ))
+                }
+            };
+            steps.push(plan);
+        }
+        Ok(steps)
+    }
+}
+
+impl Filter<CompileRun> for ResolvePipelineFilter {
+    fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
+        let Some((source, imp)) = Self::pipeline_impl(&run.sources, &run.pipeline) else {
             let path = run.paths.first().cloned().unwrap_or_default();
             return Err(Refusal::new(
                 Place {
@@ -299,92 +434,13 @@ impl Filter<CompileRun> for ResolvePipelineFilter {
             )
             .into());
         };
-        if let Some((_, path, _)) = &imp.trait_ {
-            if let syn::PathArguments::AngleBracketed(args) =
-                &path.segments.last().expect("a trait has a name").arguments
-            {
-                let payload = args.args.iter().all(|arg| matches!(arg, syn::GenericArgument::Type(ty) if Self::type_name(ty) == "Payload"));
-                if !payload {
-                    return Err(Refusal::new(
-                        Place::of(&source.path, path.span()),
-                        "A pipeline of a type of your own",
-                        "It is plain data already: compile a pipeline of Payload",
-                    )
-                    .into());
-                }
-            }
-        }
         let name = run
             .pipeline
             .strip_suffix("Pipeline")
             .unwrap_or(&run.pipeline);
         run.data = format!("{}Data", if name.is_empty() { &run.pipeline } else { name });
-        let add_steps = imp.items.iter().find_map(|item| match item {
-            ImplItem::Fn(func) if func.sig.ident == "add_steps" => Some(func),
-            _ => None,
-        });
-        let Some(add_steps) = add_steps else {
-            return Err(Refusal::new(
-                Place::of(&source.path, imp.span()),
-                "The pipeline has no add_steps",
-                "Add its steps in add_steps",
-            )
-            .into());
-        };
-        let mut steps = Vec::new();
-        for stmt in &add_steps.block.stmts {
-            let Stmt::Expr(Expr::MethodCall(call), Some(_)) = stmt else {
-                if matches!(stmt, Stmt::Local(_)) {
-                    continue; // a name for a setting: the step that uses it is refused, since a setting is a literal
-                }
-                return Err(Refusal::new(
-                    Place::of(&source.path, stmt.span()),
-                    "add_steps does more than add steps",
-                    "Keep only the add_... calls",
-                )
-                .into());
-            };
-            let place = Place::of(&source.path, call.span());
-            let args: Vec<&Expr> = call.args.iter().collect();
-            let plan = match (call.method.to_string().as_str(), args.as_slice()) {
-                ("add_filter", [step]) => {
-                    StepPlan::Filter(Self::step(&run.sources, &source.path, step, Role::Filter)?)
-                }
-                ("add_tap", [step]) => {
-                    StepPlan::Tap(Self::step(&run.sources, &source.path, step, Role::Tap)?)
-                }
-                ("add_valve", [predicate, filter]) => StepPlan::Valve(
-                    Self::step(&run.sources, &source.path, predicate, Role::Predicate)?,
-                    Self::step(&run.sources, &source.path, filter, Role::Filter)?,
-                ),
-                ("use_hook", _) | ("observe", _) => {
-                    return Err(Refusal::new(
-                        place,
-                        "A Hook, or observe(): the compiled code has no lifecycle and no State",
-                        "Run the pipeline itself, or take the Hook out",
-                    )
-                    .into())
-                }
-                ("add_pipeline", _) => {
-                    return Err(Refusal::new(
-                        place,
-                        "A nested pipeline is not compiled yet",
-                        "Add its steps to this pipeline",
-                    )
-                    .into())
-                }
-                (method, _) => {
-                    return Err(Refusal::new(
-                        place,
-                        format!("`{method}` is not a call that adds a step"),
-                        "Keep only the add_... calls",
-                    )
-                    .into())
-                }
-            };
-            steps.push(plan);
-        }
-        run.steps = steps;
+        let mut within = vec![run.pipeline.clone()];
+        run.steps = Self::steps(&run.sources, source, imp, &mut within)?;
         Ok(())
     }
 }

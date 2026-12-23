@@ -37,6 +37,31 @@ fn the_greet_pipeline_compiles_to_the_expected_module() {
     expect_module("greet", "GreetPipeline", "greet.rs");
 }
 
+#[test]
+fn a_nested_pipeline_compiles_to_its_steps_in_place() {
+    expect_module("nested", "CheckoutPipeline", "nested.rs");
+}
+
+#[test]
+fn a_pipeline_nested_in_itself_is_refused() {
+    let step = "pub struct Unused;\n";
+    assert_refused(
+        &refused(step, "pipeline.add_pipeline(Pipeline::named(ThePipeline));"),
+        "nested in itself",
+        "the_pipeline.rs:5",
+    );
+}
+
+#[test]
+fn a_nested_pipeline_made_in_another_way_is_refused() {
+    let step = "pub struct Unused;\n";
+    assert_refused(
+        &refused(step, "pipeline.add_pipeline(Pipeline::new());"),
+        "nested pipeline that is made in another way",
+        "the_pipeline.rs:5",
+    );
+}
+
 /// A project of one step file and a pipeline file, in a new directory. The step is `step` added with `add`.
 fn refused(step: &str, add: &str) -> String {
     let directory =

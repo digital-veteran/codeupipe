@@ -4,6 +4,10 @@
 mod greet;
 #[path = "expected/greet.rs"]
 mod greet_compiled;
+#[path = "fixtures/nested/mod.rs"]
+mod nested;
+#[path = "expected/nested.rs"]
+mod nested_compiled;
 #[path = "fixtures/pricing/mod.rs"]
 mod pricing;
 #[path = "expected/pricing.rs"]
@@ -153,4 +157,24 @@ fn the_input_is_not_changed() {
     let before = data.clone();
     pricing_compiled::run(&data).unwrap();
     assert_eq!(data, before);
+}
+
+#[test]
+fn the_compiled_nested_pipeline_gives_the_output_of_the_pipeline_and_the_same_error() {
+    let pipeline = Pipeline::named(nested::checkout_pipeline::CheckoutPipeline);
+    for price in [Some(100.0), Some(0.0), Some(-8.0), None] {
+        let mut payload = Payload::new();
+        if let Some(price) = price {
+            payload.insert("price", price);
+        }
+        let data = nested_compiled::CheckoutData { price };
+        let dynamic = pipeline
+            .run(&payload)
+            .map(|out| nested_compiled::CheckoutData {
+                price: out.get("price").and_then(Value::as_f64),
+            })
+            .map_err(|error| error.to_string());
+        let compiled = nested_compiled::run(&data).map_err(|error| error.to_string());
+        assert_eq!(compiled, dynamic, "price {price:?}");
+    }
 }
