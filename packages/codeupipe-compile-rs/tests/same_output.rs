@@ -1,6 +1,10 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // The compiled modules in tests/expected/ give the output of the pipelines
 // that they come from: the same keys and values, and the same error.
+#[path = "fixtures/copies/mod.rs"]
+mod copies;
+#[path = "expected/copies.rs"]
+mod copies_compiled;
 #[path = "fixtures/greet/mod.rs"]
 mod greet;
 #[path = "expected/greet.rs"]
@@ -334,6 +338,88 @@ fn the_compiled_tags_gives_the_output_of_the_pipeline_for_any_value() {
             copy: read("copy"),
         };
         assert_eq!(tags_compiled::run(&data).unwrap(), expected);
+    }
+}
+
+#[test]
+fn a_copied_key_keeps_its_type_whatever_type_a_later_step_reads() {
+    let pipeline = Pipeline::named(copies::copies_pipeline::CopiesPipeline);
+    let inputs = [
+        (Some(2.5), Some(true), Some("hi")),
+        (Some(0.0), Some(false), Some("7")),
+        (None, Some(true), Some("")),
+        (Some(1.0), None, Some("hi")),
+        (Some(1.0), Some(true), None),
+    ];
+    for (number, flag, text) in inputs {
+        let mut payload = Payload::new();
+        if let Some(number) = number {
+            payload.insert("number", number);
+        }
+        if let Some(flag) = flag {
+            payload.insert("flag", flag);
+        }
+        if let Some(text) = text {
+            payload.insert("text", text);
+        }
+        let data = copies_compiled::CopiesData {
+            number,
+            flag,
+            text: text.map(String::from),
+            ..Default::default()
+        };
+        // The printed values show the type of each one: 1 is not true, and "7" is not 7.
+        let live = pipeline.run(&payload).map_err(|error| error.to_string());
+        let compiled = copies_compiled::run(&data).map_err(|error| error.to_string());
+        let (live, compiled) = match (live, compiled) {
+            (Ok(live), Ok(compiled)) => (live, compiled),
+            (live, compiled) => {
+                assert_eq!(live.err(), compiled.err());
+                continue;
+            }
+        };
+        macro_rules! same {
+            ($($key:ident),*) => {
+                $(assert_eq!(
+                    format!("{:?}", compiled.$key.map(copies_compiled::Value::from)),
+                    format!("{:?}", live.get(stringify!($key))),
+                    "{} of {number:?}, {flag:?}, {text:?}",
+                    stringify!($key)
+                );)*
+            };
+        }
+        same!(
+            whole_number_as_number,
+            whole_number_as_flag,
+            whole_number_as_text,
+            whole_flag_as_number,
+            whole_flag_as_flag,
+            whole_flag_as_text,
+            whole_text_as_number,
+            whole_text_as_flag,
+            whole_text_as_text,
+            typed_number_as_number,
+            typed_number_as_flag,
+            typed_number_as_text,
+            typed_flag_as_number,
+            typed_flag_as_flag,
+            typed_flag_as_text,
+            typed_text_as_number,
+            typed_text_as_flag,
+            typed_text_as_text,
+            saw_whole,
+            saw_typed,
+            saw_computed,
+            scaled,
+            stepped,
+            picked,
+            above,
+            size,
+            count,
+            small,
+            maybe,
+            greeting
+        );
     }
 }
 

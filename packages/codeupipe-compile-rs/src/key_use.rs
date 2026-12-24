@@ -2,8 +2,8 @@
 use crate::key_type::KeyType;
 use crate::place::Place;
 
-/// How a step uses a key: a read or a write with a type, or a use with no
-/// type (`has`, `remove`, `.cloned()`, a write of an expression).
+/// How a step uses a key: a write, a read with a type, or a use with no
+/// type (`has`, `remove`, `.cloned()`).
 #[derive(Clone, Debug)]
 pub struct KeyUse {
     pub key: String,

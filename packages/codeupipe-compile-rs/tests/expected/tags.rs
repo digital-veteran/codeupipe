@@ -156,8 +156,28 @@ impl From<f32> for Value {
         Value::Number(v.into())
     }
 }
+impl From<i8> for Value {
+    fn from(v: i8) -> Self {
+        Value::Number(v.into())
+    }
+}
+impl From<i16> for Value {
+    fn from(v: i16) -> Self {
+        Value::Number(v.into())
+    }
+}
 impl From<i32> for Value {
     fn from(v: i32) -> Self {
+        Value::Number(v.into())
+    }
+}
+impl From<u8> for Value {
+    fn from(v: u8) -> Self {
+        Value::Number(v.into())
+    }
+}
+impl From<u16> for Value {
+    fn from(v: u16) -> Self {
         Value::Number(v.into())
     }
 }
@@ -168,6 +188,11 @@ impl From<u32> for Value {
 }
 impl From<i64> for Value {
     fn from(v: i64) -> Self {
+        Value::Number(v as f64)
+    }
+}
+impl From<isize> for Value {
+    fn from(v: isize) -> Self {
         Value::Number(v as f64)
     }
 }

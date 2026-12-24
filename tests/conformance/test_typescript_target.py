@@ -40,7 +40,7 @@ def test_the_compiled_pipeline_passes_every_case_on_what_it_can_show():
     verdicts = {case["id"]: conformance_run.judge(case, results.get(case["id"])) for case in cases}
     wrong = {case_id: verdict for case_id, verdict in verdicts.items() if verdict[0] not in ("pass", "partial")}
     assert wrong == {}, json.dumps(wrong, indent=2)
-    assert sum(1 for verdict in verdicts.values() if verdict[0] == "pass") == 33
+    assert sum(1 for verdict in verdicts.values() if verdict[0] == "pass") == 34
 
 
 def test_a_target_that_cannot_run_is_a_failure(monkeypatch, tmp_path):

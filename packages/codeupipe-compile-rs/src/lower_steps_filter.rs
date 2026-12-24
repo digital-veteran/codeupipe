@@ -12,6 +12,7 @@ use crate::key_use::KeyUse;
 use crate::lowered_step::LoweredStep;
 use crate::payload_rewriter::PayloadRewriter;
 use crate::refusal::Refusal;
+use crate::shape_scope::ShapeScope;
 use crate::source::Source;
 use crate::step::{Role, Step, StepPlan};
 
@@ -190,6 +191,7 @@ impl LowerStepsFilter {
             uses: Vec::new(),
             constants: Vec::new(),
             in_key: false,
+            shapes: ShapeScope::new(&step.settings),
             refusal: None,
         };
         let mut block = method.block.clone();
