@@ -174,6 +174,16 @@ class StepIR:  # cup: allow-plain a record of data: it checks its own fields whe
     requires: tuple = ()
     ensures: tuple = ()
 
+    @property
+    def is_async(self) -> bool:
+        """The step's ``call`` (or ``observe``, for a Tap) is a coroutine."""
+        return isinstance(self.call_ast, ast.AsyncFunctionDef)
+
+    @property
+    def predicate_is_async(self) -> bool:
+        """A Valve's predicate ``test`` is a coroutine."""
+        return isinstance(self.predicate_ast, ast.AsyncFunctionDef)
+
     def __post_init__(self):
         # IR built by hand (tests, the import direction) names steps with
         # identifiers already; default ``ident`` to that name.
@@ -196,9 +206,20 @@ class HookIR:
 
 @dataclass(frozen=True)
 class PipelineIR:
-    """The full canonical representation of a pipeline."""
+    """The full canonical representation of a pipeline.
+
+    ``async_hooks``: a Hook of the live pipeline has a coroutine method. The
+    Hooks themselves are passed to ``run`` at run time, so only the source
+    says whether they are async.
+    """
 
     steps: List[StepIR] = field(default_factory=list)
     hooks: List[HookIR] = field(default_factory=list)
     meta: PipelineMeta = field(default_factory=PipelineMeta)
     test_spec: Dict[str, Any] = field(default_factory=dict)
+    async_hooks: bool = False
+
+    @property
+    def is_async(self) -> bool:
+        """The compiled ``run`` is a coroutine: some step or Hook is async."""
+        return self.async_hooks or any(step.is_async or step.predicate_is_async for step in self.steps)

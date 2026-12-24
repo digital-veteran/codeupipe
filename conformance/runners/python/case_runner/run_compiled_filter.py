@@ -1,6 +1,8 @@
 """RunCompiledFilter: run the case as compiled code."""
 
+import asyncio
 import copy
+import inspect
 
 import conformance_sink as sink
 from codeupipe import Payload
@@ -37,9 +39,9 @@ class RunCompiledFilter:
         sink.RUN_AGAIN[0] = again
         try:
             if observe:
-                result["output"] = package.run(data, state=state, hooks=hooks)
+                result["output"] = self.settle(package.run(data, state=state, hooks=hooks))
             else:
-                result["output"] = package.run(data)
+                result["output"] = self.settle(package.run(data))
         except Exception as error:  # noqa: BLE001
             result["error"] = f"{type(error).__name__}: {error}"
         if observe:
@@ -49,6 +51,10 @@ class RunCompiledFilter:
                 result["hooks"] = list(sink.HOOKS)
         result["input_after"] = data
         return payload.insert("result", result)
+
+    def settle(self, output):
+        """The output of a run. Compiled code with an async step is a coroutine: it is run to its end."""
+        return asyncio.run(output) if inspect.isawaitable(output) else output
 
     def report(self, state) -> dict:
         return {"executed": list(state["executed"]), "skipped": list(state["skipped"]),

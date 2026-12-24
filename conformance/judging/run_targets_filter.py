@@ -6,7 +6,9 @@ from codeupipe import Payload
 # A case can need something that not each target has. The judge does not send it to the others, and reports it as
 # unsupported there. "sync_refusal": a sync ``run`` beside ``run_async``, which refuses an async step.
 # "step_contracts": ``requires`` and ``ensures``, which every target has.
+# "compiled_async": async steps in a compiled form, which only the Python static targets export so far.
 _HAVE = {"sync_refusal": ("python:run", "rust:run"),
+         "compiled_async": ("python:static-steps", "python:static-inline", "python:static-observe"),
          "step_contracts": ("python:run", "python:run_async",
                             "python:static-steps", "python:static-inline", "python:static-observe",
                             "typescript:run", "typescript:static",

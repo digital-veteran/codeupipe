@@ -49,7 +49,14 @@ class WritePredicatesFilter:
             body = f"bool(payload.get({key}))"
         else:
             raise Unsupported(f"unknown valve op {when['op']!r}")
+        # an "async": true predicate awaits before it answers, so its test is a coroutine
+        if when.get("async"):
+            test = f"    async def test(self, payload):\n        await asyncio.sleep(0)\n        return {body}\n"
+            imports = "import asyncio\n\n\n"
+        else:
+            test = f"    def test(self, payload):\n        return {body}\n"
+            imports = ""
         # a predicate object (conformance/API.md, "Valve"): a class with test(),
         # plus a module-level instance under the name the builders look up
-        return (f"class When_{name}:\n    def test(self, payload):\n        return {body}\n\n\n"
+        return (f"{imports}class When_{name}:\n{test}\n\n"
                 f"when_{name} = When_{name}()\n")

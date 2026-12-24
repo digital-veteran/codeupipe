@@ -192,9 +192,6 @@ class _PayloadToDictTransformer(ast.NodeTransformer):
                               f"({', '.join(sorted(_LOWERED_MEMBERS))}).")
         return self.generic_visit(node)
 
-    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef):
-        raise self._error(node, "AsyncFunctionDef", "Static run() is sync; make the step sync to export it.")
-
     def visit_FunctionDef(self, node: ast.FunctionDef):
         node = self.generic_visit(node)
         node.name = self.fn_name
@@ -204,6 +201,9 @@ class _PayloadToDictTransformer(ast.NodeTransformer):
         node.args.kw_defaults = []
         node.args.defaults = []
         return node
+
+    # An async step keeps its ``async def``: the emitted code awaits it.
+    visit_AsyncFunctionDef = visit_FunctionDef
 
     def visit_Call(self, node: ast.Call):
         if self._is_payload(node):

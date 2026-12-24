@@ -53,7 +53,7 @@ class EmitPlainFilesFilter:
                     moved = EmitPlainFilesFilter._unused_name(f"{wanted}_impl", definitions)
                     for tree in [*definitions, call_ast, predicate]:
                         EmitPlainFilesFilter._rename(tree, wanted, moved)
-                if isinstance(predicate, ast.FunctionDef):
+                if isinstance(predicate, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     predicate.name = wanted
 
             header = ""

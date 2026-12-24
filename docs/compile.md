@@ -80,9 +80,45 @@ generated `run()` (scorecard findings F3–F8).
 | Type hints on a step (`Payload[Reads] -> Payload[Writes]`, hinted locals) | erased: compiled code carries no hints and never imports their names | `test_export_typed_steps` |
 | Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops_filter` |
 | The Payload parameter under any name (`call(self, order)`, `test(self, p)`) | the same, followed by its name: an unrelated local called `payload` stays separate | `test_export_parameter_name` |
+| Async step (async `call`, async `observe` of a Tap, async `test` of a Valve's predicate) | an `async def` awaited in `run`, which is then `async def run` (below) | `test_export_async`, `conformance/cases/compiled_async.json` |
+| Async Hook (a coroutine `before`, `after` or `on_error`), observable mode | awaited through `_settle` in `run` | `test_export_async` |
 
 Evidence: every conformance case that compiled code can play, on both layouts (`python:static-steps`,
 `python:static-inline`), and the parity spike at 2400/2400 inputs.
+
+## Async steps
+
+A pipeline with an async step, an async Valve predicate or an async Hook
+exports as **`async def run`**. It is called with `await` (or `asyncio.run`):
+
+```python
+import asyncio
+result = asyncio.run(run({"price": 100.0}))                 # fast
+result = asyncio.run(run(data, state=state, hooks=[h]))     # observable
+```
+
+- Each async `call` (and an async Tap's `observe`, and an async predicate's
+  `test`) is awaited in place. Sync steps stay sync inside that run, as in
+  the dynamic `run_async`.
+- Each Hook method is awaited when it is a coroutine. A sync Hook passed to
+  an async run is fine: its `None` return is not awaited.
+- A failing async Tap is contained as a sync one is (Plane B). A failing
+  async step raises, and `on_error` fires as for a sync failure.
+- A pipeline with no async step, predicate or Hook is exported exactly as
+  before: `def run(data)`, no `async`, no `await`.
+- Both layouts (`steps` and `inline`) support async steps. In `inline`, an
+  async step is always its own `async def`, awaited, so that its body keeps
+  the `await`s.
+
+The dynamic `run()` is unchanged: it still raises `AsyncStepInSyncRun` for an
+async pipeline. Use `run_async()` to compare.
+
+**Known difference: an async Valve predicate.** The dynamic `run_async` does
+not await a predicate's `test`: it gets a coroutine, which is truthy, so the
+Valve always runs its filter. The compiled `run` awaits the predicate and
+gives the answer `test` returns. So for an async predicate the two differ
+until the core awaits it. A sync predicate, the case in the Predicate
+contract, is identical in both.
 
 ## What is refused
 
@@ -95,7 +131,6 @@ and the older shape tests beside it.
 | **Hooks**, in the fast mode | the fast code has no lifecycle to hook into | compile with `observe=True`, or remove them |
 | **Hooks on a nested pipeline**, in either mode | they belong to the inner run, which is flattened away | move them to the top-level pipeline |
 | `observe=True` with `lowering="inline"` (`ValueError`) | inline writes the payload in place, so a Hook holding it would see later steps' writes | use the default `steps` layout |
-| **Async steps** (async `call`/`observe`, Valve around one, async `test`) | static `run` is sync, as the dynamic `run` is: it raises `AsyncStepInSyncRun` on the same pipeline | make the step sync |
 | **`payload.trace_id`, `payload.lineage`, `payload.with_trace`** | a plain dict carries neither | keep the step dynamic |
 | any other attribute of the Payload parameter (`payload._data`, `order.price` on a type of your own, ...) | same: only the operations above have a dict form. The refusal names the parameter as the step wrote it | use a compilable operation, or keep a step over a type of your own dynamic |
 | callables or objects on `self` (filter, predicate, or condition of a step contract), steps writing `self.x` | no source or literal to compile in | literal settings (predicates and filters are module-level classes anyway: the runtime refuses anything else) |

@@ -22,6 +22,16 @@ _FILTERS = {
     "fork": lambda spec: ops.ForkFilter(spec["key"], spec["value"], spec["to"]),
 }
 _ASYNC_FILTERS = {**_FILTERS, "run_again": lambda spec: ops.AsyncRunAgainFilter(spec["input"])}
+# An "async": true step whose op has a native async form: a coroutine with literal settings, so that
+# compiled code can await it. Any other op is wrapped (AwaitedFilter), as before.
+_NATIVE_ASYNC_FILTERS = {
+    "set": lambda spec: ops.AsyncSetFilter(spec["key"], spec["value"]),
+    "fail": lambda spec: ops.AsyncFailFilter(spec["message"]),
+}
+_NATIVE_ASYNC_TAPS = {
+    "record": lambda spec: ops.AsyncRecordTap(spec["key"]),
+    "fail": lambda spec: ops.AsyncFailTap(spec["message"]),
+}
 _TAPS = {
     "record": lambda spec: ops.RecordTap(spec["key"]),
     "fail": lambda spec: ops.FailTap(spec["message"]),
@@ -78,6 +88,8 @@ class BuildPipelineFilter:
         return pipeline
 
     def filter(self, spec, run_async=False):
+        if spec.get("async") and spec["op"] in _NATIVE_ASYNC_FILTERS:
+            return self.contract(_NATIVE_ASYNC_FILTERS[spec["op"]](spec), spec)
         make = (_ASYNC_FILTERS if run_async else _FILTERS).get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown filter op {spec['op']!r}")
@@ -85,6 +97,8 @@ class BuildPipelineFilter:
         return self.contract(ops.AwaitedFilter(made) if spec.get("async") else made, spec)
 
     def tap(self, spec):
+        if spec.get("async") and spec["op"] in _NATIVE_ASYNC_TAPS:
+            return self.contract(_NATIVE_ASYNC_TAPS[spec["op"]](spec), spec)
         make = _TAPS.get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
