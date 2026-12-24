@@ -17,7 +17,8 @@ fn expect_module(pipeline: &str, expected: &str) -> String {
     let same_layout = |text: &str| prettyplease::unparse(&syn::parse_file(text).unwrap());
     assert_eq!(
         same_layout(&written),
-        same_layout(&fs::read_to_string(&path).unwrap()),
+        // A checkout with CRLF line endings puts \r inside a doc comment: compare with LF.
+        same_layout(&fs::read_to_string(&path).unwrap().replace("\r\n", "\n")),
         "{path}"
     );
     written
