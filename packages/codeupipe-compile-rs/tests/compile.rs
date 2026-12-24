@@ -67,6 +67,51 @@ fn step_contracts_compile_to_the_expected_modules() {
     expect_module("checked", "ScalePipeline", "scale.rs");
 }
 
+#[test]
+fn copies_of_keys_compile_to_the_expected_module() {
+    expect_module("copies", "CopiesPipeline", "copies.rs");
+}
+
+#[test]
+fn a_key_has_a_plain_type_only_when_each_write_shows_it() {
+    let field = |write: &str| {
+        let step = format!("use codeupipe::*;\npub struct Step;\nimpl Filter for Step {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        let n = payload.get(\"n\").and_then(Value::as_f64);\n        {write}\n        let _ = payload.get(\"out\").and_then(Value::as_f64);\n        Ok(())\n    }}\n}}\n");
+        let module = compile_one(&step, "pipeline.add_filter(Step);").unwrap();
+        let line = module.lines().find(|line| line.contains("pub out:"));
+        line.unwrap().trim().to_string()
+    };
+    let numbers = [
+        "payload.insert(\"out\", 1);",
+        "if let Some(n) = n { payload.insert(\"out\", n * 2.0); }",
+        "let Some(n) = n else { return Ok(()) }; payload.insert(\"out\", -n);",
+        "let out = n.ok_or(\"no n\")?; payload.insert(\"out\", out);",
+        "let out: f64 = other(); payload.insert(\"out\", out);",
+        "payload.insert(\"out\", other() as f64);",
+        "payload.insert(\"out\", if n.is_some() { 1.0 } else { 2.0 });",
+        "payload.insert(\"out\", n.map_or(0.0, |n| n.sqrt()));",
+        "match n { Some(n) if n > 1.0 => { payload.insert(\"out\", n); } _ => {} }",
+        "payload.merge(&Payload::from_map(Map::from([(\"out\", n.unwrap_or(0.0))])));",
+    ];
+    for write in numbers {
+        assert_eq!(field(write), "pub out: Option<f64>,", "{write}");
+    }
+    let others = [
+        "payload.insert(\"out\", n);",
+        "payload.insert(\"out\", other());",
+        "payload.insert(\"out\", n.is_some());",
+        "let out = 1; payload.insert(\"out\", out);",
+        "let out = 1.0; { let out = true; payload.insert(\"out\", out); }",
+        "let out = 1.0; for out in [true] { payload.insert(\"out\", out); }",
+        "let out = true; if let Some(out) = n { let _ = out; } payload.insert(\"out\", out);",
+        "let out = 1.0; [true].iter().for_each(|out| { payload.insert(\"out\", *out); });",
+        "let out = 1.0; match n.is_some() { out => { payload.insert(\"out\", out); } }",
+        "if let Some(out) = payload.get(\"n\").cloned() { payload.insert(\"out\", out); }",
+    ];
+    for write in others {
+        assert_eq!(field(write), "pub out: Option<Value>,", "{write}");
+    }
+}
+
 /// A Filter with this `requires`, and what it needs.
 fn with_requires(body: &str) -> String {
     format!(

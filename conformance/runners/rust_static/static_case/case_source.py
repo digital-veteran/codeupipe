@@ -159,10 +159,8 @@ class CaseSource:
         return f"payload.merge(&Payload::from_map(Map::from([{pairs}])));"
 
     def copy(self, source, target) -> str:
-        kind = self.types.get(source, "any")
-        default = {"bool": "false", "number": "0.0", "text": '""', "any": "Value::Null"}[kind]
-        owned = ".to_string()" if kind == "text" else ""
-        return (f"let copied = {self.read(source)}.unwrap_or({default}){owned};\n"
+        """A copy of any value, null for a key that is not there, whatever type the case shows for the key."""
+        return (f"let copied = payload.get({self.literal.text(source)}).cloned().unwrap_or(Value::Null);\n"
                 f"        payload.insert({self.literal.text(target)}, copied);")
 
     def predicate(self, when, name) -> str:

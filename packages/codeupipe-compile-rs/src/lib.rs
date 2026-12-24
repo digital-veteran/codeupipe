@@ -21,6 +21,8 @@ mod read_contract;
 mod read_sources_filter;
 mod refusal;
 mod resolve_pipeline_filter;
+mod shape;
+mod shape_scope;
 mod source;
 mod step;
 mod text_write_rewriter;

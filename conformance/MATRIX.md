@@ -53,6 +53,7 @@ function and has no such object. See
 | `payload/insert-adds-a-key` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/insert-overwrites` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/missing-key-reads-as-null` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `payload/a-copied-key-keeps-its-type` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/nested-input-is-never-mutated` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/json-value-types-round-trip` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/remove-drops-a-key` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -84,17 +85,17 @@ function and has no such object. See
 | `valve/sees-upstream-changes` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `valve/independent-gates` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-- **python:run**: 58 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:run_async**: 55 pass, 0 pass*, 0 fail, 3 unsupported
-- **python:static-steps**: 24 pass, 31 pass*, 0 fail, 3 unsupported
-- **python:static-inline**: 24 pass, 31 pass*, 0 fail, 3 unsupported
-- **python:static-observe**: 54 pass, 1 pass*, 0 fail, 3 unsupported
-- **typescript:run**: 55 pass, 0 pass*, 0 fail, 3 unsupported
-- **typescript:static**: 54 pass, 1 pass*, 0 fail, 3 unsupported
-- **rust:run**: 57 pass, 0 pass*, 0 fail, 1 unsupported
-- **rust:run_async**: 54 pass, 0 pass*, 0 fail, 4 unsupported
-- **rust:static**: 53 pass, 0 pass*, 0 fail, 5 unsupported
-- **go:run**: 54 pass, 0 pass*, 0 fail, 4 unsupported
-- **go:static**: 53 pass, 0 pass*, 0 fail, 5 unsupported
+- **python:run**: 59 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run_async**: 56 pass, 0 pass*, 0 fail, 3 unsupported
+- **python:static-steps**: 24 pass, 32 pass*, 0 fail, 3 unsupported
+- **python:static-inline**: 24 pass, 32 pass*, 0 fail, 3 unsupported
+- **python:static-observe**: 55 pass, 1 pass*, 0 fail, 3 unsupported
+- **typescript:run**: 56 pass, 0 pass*, 0 fail, 3 unsupported
+- **typescript:static**: 55 pass, 1 pass*, 0 fail, 3 unsupported
+- **rust:run**: 58 pass, 0 pass*, 0 fail, 1 unsupported
+- **rust:run_async**: 55 pass, 0 pass*, 0 fail, 4 unsupported
+- **rust:static**: 54 pass, 0 pass*, 0 fail, 5 unsupported
+- **go:run**: 55 pass, 0 pass*, 0 fail, 4 unsupported
+- **go:static**: 54 pass, 0 pass*, 0 fail, 5 unsupported
 
 ✅* passed everything the target can observe; it does not expose State or Hooks (the fast mode). ➖ the target cannot express the case.

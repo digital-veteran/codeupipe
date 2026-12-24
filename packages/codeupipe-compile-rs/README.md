@@ -116,12 +116,22 @@ A key `K` is text in the code: a literal, or a setting that the pipeline
 gives as text. Its field has the name of the key; a character that a Rust
 name cannot have becomes `_`.
 
-**The type of a key.** A key is a number (`f64`), true or false (`bool`) or text (`String`) when the
-code shows that type: a read with `as_f64`, `as_bool` or `as_str`, or a write of
-a literal, a `format!`, a comparison or `has(..)`. Each other key is a `Value`,
-which the module defines itself: a list, a nested object, null, or a key that
-the code reads with `.cloned()`, only tests with `has`, or writes from a value
-whose type the code does not show. An integer is a number, as in the Payload.
+**The type of a key.** A key is a number (`f64`), true or false (`bool`) or text (`String`) when
+each typed read and each write of it shows that one type. Each other key is a `Value`,
+which the module defines itself: a list, a nested object, null, a key with two
+types, or a key that the code only tests with `has` or reads with `.cloned()`. An
+integer is a number, as in the Payload.
+
+- **A read shows a type** with `as_f64`, `as_bool` or `as_str`.
+- **A write shows a type** when the compiler can follow the value to a literal, a
+  setting, a typed read, a `format!`, a comparison, a cast such as `as f64`, or a
+  name with a written type (`let total: f64 = ..`). It follows names, arithmetic,
+  `if let`, `match`, `?`, and common methods such as `unwrap_or`, `map` and `round`.
+- **A write that shows no type makes the key a `Value`.** A copy with `.cloned()` is
+  one, and so is a length (`list.len()`). A `Value` holds what the step wrote, so a
+  later read gives what the live run gives. It is slower than a plain field: to have
+  a number, write `list.len() as f64`.
+
 A `Value` key borrows the caller's value until a step writes it, as text does. Each field is an
 `Option`, because a Payload can lack a key.
 

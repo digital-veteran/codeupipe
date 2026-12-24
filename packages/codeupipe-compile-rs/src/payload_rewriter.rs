@@ -10,6 +10,7 @@ use crate::key_type::KeyType;
 use crate::key_use::KeyUse;
 use crate::place::Place;
 use crate::refusal::Refusal;
+use crate::shape_scope::ShapeScope;
 
 const USE_ONLY: &str =
     "Use the Payload only through get(..).and_then(Value::as_...), get(..).cloned(), has, insert, remove, merge, copy and to_dict";
@@ -43,6 +44,8 @@ pub struct PayloadRewriter<'a> {
     pub constants: Vec<syn::ItemFn>,
     /// True while the rewriter reads a key: a setting is then its literal.
     pub in_key: bool,
+    /// The type that each name shows, at the place that is read.
+    pub shapes: ShapeScope<'a>,
     pub refusal: Option<Refusal>,
 }
 
@@ -70,83 +73,12 @@ impl PayloadRewriter<'_> {
         field
     }
 
-    /// The type of a value that a step writes, when the code shows it.
-    fn written_type(expr: &Expr) -> Option<KeyType> {
-        match expr {
-            Expr::Lit(lit) => match lit.lit {
-                Lit::Float(_) | Lit::Int(_) => Some(KeyType::Number),
-                Lit::Bool(_) => Some(KeyType::Bool),
-                Lit::Str(_) => Some(KeyType::Text),
-                _ => None,
-            },
-            Expr::Unary(unary) => {
-                Self::written_type(&unary.expr).filter(|ty| *ty == KeyType::Number)
-            }
-            Expr::Paren(paren) => Self::written_type(&paren.expr),
-            Expr::Macro(mac) if mac.mac.path.is_ident("format") => Some(KeyType::Text),
-            Expr::Call(call) if matches!(&*call.func, Expr::Path(p) if p.path.segments.len() == 2 && p.path.segments[0].ident == "String") => {
-                Some(KeyType::Text)
-            }
-            Expr::MethodCall(call)
-                if ["to_string", "to_owned", "to_lowercase", "to_uppercase"]
-                    .contains(&call.method.to_string().as_str()) =>
-            {
-                Some(KeyType::Text)
-            }
-            Expr::Binary(binary)
-                if matches!(
-                    binary.op,
-                    syn::BinOp::Eq(_)
-                        | syn::BinOp::Ne(_)
-                        | syn::BinOp::Lt(_)
-                        | syn::BinOp::Le(_)
-                        | syn::BinOp::Gt(_)
-                        | syn::BinOp::Ge(_)
-                        | syn::BinOp::And(_)
-                        | syn::BinOp::Or(_)
-                ) =>
-            {
-                Some(KeyType::Bool)
-            }
-            // `payload.has(..)` is rewritten to this before it is typed.
-            Expr::MethodCall(call) if call.method == "is_some" || call.method == "is_none" => {
-                Some(KeyType::Bool)
-            }
-            Expr::Macro(mac) if mac.mac.path.is_ident("vec") => Some(KeyType::Any),
-            Expr::MethodCall(call) if call.method == "to_dict" => Some(KeyType::Any),
-            Expr::Call(call) if matches!(&*call.func, Expr::Path(p) if p.path.segments.len() == 2 && p.path.segments[0].ident == "Value") => {
-                Some(KeyType::Any)
-            }
-            Expr::Path(path)
-                if path.path.segments.len() == 2 && path.path.segments[0].ident == "Value" =>
-            {
-                Some(KeyType::Any)
-            }
-            _ => None,
-        }
-    }
-
-    /// The type that `Value::as_f64`, `Value::as_bool` or `Value::as_str` reads, from `.and_then(..)`.
-    fn read_type(arg: &Expr) -> Option<KeyType> {
-        let name = match arg {
-            Expr::Path(path)
-                if path.path.segments.len() == 2 && path.path.segments[0].ident == "Value" =>
-            {
-                path.path.segments[1].ident.to_string()
-            }
-            Expr::Closure(closure) if closure.inputs.len() == 1 => match &*closure.body {
-                Expr::MethodCall(call) if call.args.is_empty() => call.method.to_string(),
-                _ => return None,
-            },
-            _ => return None,
-        };
-        match name.as_str() {
-            "as_f64" => Some(KeyType::Number),
-            "as_bool" => Some(KeyType::Bool),
-            "as_str" => Some(KeyType::Text),
-            "as_list" | "as_map" => Some(KeyType::Any),
-            _ => None,
-        }
+    /// The type that a write gives a key. The key is any value when the code does not show the type,
+    /// so that it holds what the step writes, whatever the other steps read it as.
+    fn written_type(&self, value: &Expr) -> KeyType {
+        self.shapes
+            .shape(value)
+            .map_or(KeyType::Any, |shape| shape.key_type())
     }
 
     fn is_self(expr: &Expr) -> bool {
@@ -277,7 +209,7 @@ impl PayloadRewriter<'_> {
         let read = if cloned {
             None
         } else {
-            Some(Self::read_type(&outer.args[0])?)
+            Some(ShapeScope::read_type(&outer.args[0])?)
         };
         let (payload, key, span) = self.get_key(&outer.receiver)?;
         self.record(&key, read, span);
@@ -329,9 +261,9 @@ impl PayloadRewriter<'_> {
             ("insert", 2) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
                 let mut value = call.args[1].clone();
+                let key_type = self.written_type(&value);
                 self.visit_expr_mut(&mut value);
-                let key_type = Self::written_type(&value);
-                self.record(&key, key_type, span);
+                self.record(&key, Some(key_type), span);
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field = Some(::core::convert::Into::into(#value)));
             }
@@ -371,8 +303,9 @@ impl PayloadRewriter<'_> {
         for (at, (key, value)) in pairs.iter().enumerate() {
             let key = self.key_of(key)?;
             let mut value = value.clone();
+            let key_type = self.written_type(&value);
             self.visit_expr_mut(&mut value);
-            self.record(&key, Self::written_type(&value), span);
+            self.record(&key, Some(key_type), span);
             let field = format_ident!("{}", Self::field_of(&key));
             let name = format_ident!("cup_value_{}", at);
             values.push(quote::quote!(let #name = #value;));
@@ -463,8 +396,59 @@ impl PayloadRewriter<'_> {
 impl VisitMut for PayloadRewriter<'_> {
     fn visit_block_mut(&mut self, block: &mut syn::Block) {
         let outer = self.copies.clone();
+        let place = self.shapes.enter();
         visit_mut::visit_block_mut(self, block);
+        self.shapes.leave(place);
         self.copies = outer;
+    }
+
+    fn visit_expr_if_mut(&mut self, branch: &mut syn::ExprIf) {
+        let place = self.shapes.enter();
+        let cond = branch.cond.clone();
+        self.visit_expr_mut(&mut branch.cond);
+        self.shapes.bind_condition(&cond);
+        self.visit_block_mut(&mut branch.then_branch);
+        self.shapes.leave(place);
+        if let Some((_, other)) = &mut branch.else_branch {
+            self.visit_expr_mut(other);
+        }
+    }
+
+    fn visit_expr_while_mut(&mut self, repeat: &mut syn::ExprWhile) {
+        let place = self.shapes.enter();
+        let cond = repeat.cond.clone();
+        self.visit_expr_mut(&mut repeat.cond);
+        self.shapes.bind_condition(&cond);
+        self.visit_block_mut(&mut repeat.body);
+        self.shapes.leave(place);
+    }
+
+    fn visit_expr_for_loop_mut(&mut self, repeat: &mut syn::ExprForLoop) {
+        self.visit_expr_mut(&mut repeat.expr);
+        let place = self.shapes.enter();
+        self.shapes.bind(&repeat.pat, None);
+        self.visit_block_mut(&mut repeat.body);
+        self.shapes.leave(place);
+    }
+
+    fn visit_expr_match_mut(&mut self, matched: &mut syn::ExprMatch) {
+        let given = self.shapes.shape(&matched.expr);
+        self.visit_expr_mut(&mut matched.expr);
+        for arm in &mut matched.arms {
+            let place = self.shapes.enter();
+            self.shapes.bind(&arm.pat, given.clone());
+            self.visit_arm_mut(arm);
+            self.shapes.leave(place);
+        }
+    }
+
+    fn visit_expr_closure_mut(&mut self, closure: &mut syn::ExprClosure) {
+        let place = self.shapes.enter();
+        for pat in &closure.inputs {
+            self.shapes.bind(pat, None);
+        }
+        visit_mut::visit_expr_closure_mut(self, closure);
+        self.shapes.leave(place);
     }
 
     fn visit_local_mut(&mut self, local: &mut syn::Local) {
@@ -474,11 +458,14 @@ impl VisitMut for PayloadRewriter<'_> {
             if let Some(init) = &mut local.init {
                 *init.expr = syn::parse_quote!(#source.clone());
             }
+            self.shapes.bind(&local.pat, None);
             self.copied.push(text.clone());
             self.copies.push(text);
             return;
         }
+        let before = local.clone();
         visit_mut::visit_local_mut(self, local);
+        self.shapes.bind_local(&before);
         // A name that is bound again holds something else.
         if let syn::Pat::Ident(name) = &local.pat {
             self.copies.retain(|copy| name.ident != copy);
