@@ -25,7 +25,7 @@ shared cases and CI check this.
 | Linter | yes | yes | yes | yes |
 | Compiler | yes | yes | yes | yes |
 | State and Hooks in compiled code | yes | yes | yes | yes |
-| Async steps in compiled code | no | yes | no | not needed |
+| Async steps in compiled code | yes | yes | yes | not needed |
 | Compiled code: `to_dict`, `merge`, `copy` | yes | yes | yes | yes |
 | Compiled pricing example prints what the live one does | yes | yes | yes | yes |
 
@@ -80,11 +80,6 @@ passes every shared case, run and compiled, but for these:
 - The case that asks a Pipeline object for its last State. Compiled code is a
   function and has no such object.
 
-## Later (not needed for parity)
-
-- Async steps in compiled Python and Rust. TypeScript has them; the compiled
-  form of Python refuses them by design.
-
 ## Phase 2: contracts (removed 2026-12-24)
 
 Step contracts were built, then removed from all four languages. The trial that
@@ -122,9 +117,10 @@ four languages. The checkboxes are the history.
 | 2026-12-23 | ~~The Go compiler is next~~ (replaced) |
 | 2026-12-23 | Branches are named `type/short-description`, not by phase |
 | 2026-12-23 | Rust parity work comes before the Go compiler |
-| 2026-12-23 | Async steps in compiled code are not needed for parity |
+| 2026-12-23 | ~~Async steps in compiled code are not needed for parity~~ (replaced) |
 | 2026-12-24 | Step contracts (`requires` and `ensures`) are removed from all four languages, with their compilers, linters, conformance cases and the wiring linter. Predicates and Valves stay |
 | 2026-12-23 | ~~A key used as two types compiles to `any` in Go (Rust refuses it)~~ (replaced) |
 | 2026-12-23 | A key used as two types holds any value in compiled Go and Rust |
 | 2026-12-23 | A compiler is done only when its language's example compiles |
 | 2026-12-23 | A fix for an example works generally and comes with a shared conformance case; no special cases for the example |
+| 2026-12-24 | Python and Rust compile async steps, as TypeScript does. Go does not need them |
