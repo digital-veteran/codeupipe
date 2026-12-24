@@ -8,8 +8,9 @@ from codeupipe_lint.invariants.lint_pipeline import lint_paths
 
 from ._support import REPO
 
-# The places with a `cup: allow-plain` comment.
-PLAIN_BY_DESIGN = 87
+# The places with a `cup: allow-plain` comment. It was 87 before the step contracts were removed:
+# nine of them were in the contract code and the wiring linter, which are gone.
+PLAIN_BY_DESIGN = 78
 
 CHECKED = ["packages/codeupipe/codeupipe", "conformance", "scorecard", "packages/codeupipe-lint/codeupipe_lint",
            "packages/codeupipe-add/codeupipe_add", "tests", "examples"]

@@ -5,7 +5,7 @@ use quote::{format_ident, quote};
 use crate::compile_run::CompileRun;
 use proc_macro2::TokenStream;
 
-use crate::emit_calls::{contract_support, support, Calls};
+use crate::emit_calls::{support, Calls};
 use crate::emit_value::value_support;
 use crate::key_type::KeyType;
 
@@ -179,9 +179,8 @@ impl EmitModuleFilter {
         let constants = &run.constants;
         let functions = run.functions.iter().map(|lowered| &lowered.item);
         let mut calls = Calls::new(&run.functions, quote!(#work<'_>), run.asynchronous);
-        let (requires, ensures) = calls.own_checks(&run.pipeline, &run.contract);
         let observed = calls.observed(&run.steps);
-        let (checked, nested) = (&calls.checked, &calls.nested);
+        let nested = &calls.nested;
         let (plain, observed_doc) = Self::entry(run, &run_doc);
         let names = Self::names(run);
         let (observed_name, observer, asyncness, wait) = (
@@ -199,7 +198,6 @@ impl EmitModuleFilter {
             #methods
             #(#constants)*
             #(#functions)*
-            #(#checked)*
             #(#nested)*
             #plain
             #[doc = #observed_doc]
@@ -209,9 +207,7 @@ impl EmitModuleFilter {
             ) -> Result<#data, StepError> {
                 let mut payload = #work { #(#from_input)* };
                 observer.before(None, &payload) #wait;
-                #(#requires)*
                 #(#observed)*
-                #(#ensures)*
                 observer.after(None, &payload) #wait;
                 Ok(#data { #(#to_output)* })
             }
@@ -254,15 +250,13 @@ impl Filter<CompileRun> for EmitModuleFilter {
         let imports = &run.imports;
         let constants = &run.constants;
         let support = support(run.asynchronous);
-        let contract_error = contract_support(&run.contract, &run.steps);
         let value = value_support(run);
         let rest = match &run.work {
             Some(work) => Self::work_and_run(run, work),
             None => {
                 let mut calls = Calls::new(&run.functions, quote!(#data), run.asynchronous);
-                let (requires, ensures) = calls.own_checks(&run.pipeline, &run.contract);
                 let observed = calls.observed(&run.steps);
-                let (checked, nested) = (&calls.checked, &calls.nested);
+                let nested = &calls.nested;
                 let (plain, observed_doc) = Self::entry(run, &run_doc);
                 let names = Self::names(run);
                 let (observed_name, observer, asyncness, wait) = (
@@ -274,7 +268,6 @@ impl Filter<CompileRun> for EmitModuleFilter {
                 quote! {
                     #(#constants)*
                     #(#functions)*
-                    #(#checked)*
                     #(#nested)*
                     #plain
                     #[doc = #observed_doc]
@@ -284,9 +277,7 @@ impl Filter<CompileRun> for EmitModuleFilter {
                     ) -> Result<#data, StepError> {
                         let mut payload = input.clone();
                         observer.before(None, &payload) #wait;
-                        #(#requires)*
                         #(#observed)*
-                        #(#ensures)*
                         observer.after(None, &payload) #wait;
                         Ok(payload)
                     }
@@ -307,7 +298,6 @@ impl Filter<CompileRun> for EmitModuleFilter {
             #methods
             #value
             #support
-            #contract_error
             #rest
         };
         let tree: syn::File = syn::parse2(file)?;

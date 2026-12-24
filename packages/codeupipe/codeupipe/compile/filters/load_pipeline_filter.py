@@ -13,7 +13,6 @@ import inspect
 import re
 
 from codeupipe.core import Payload
-from codeupipe.core.step_contract import StepContract
 from codeupipe.core.valve import Valve
 
 from ..errors import UnsupportedFilterShape
@@ -65,17 +64,8 @@ class LoadPipelineFilter:
         steps = []
         step_instances = []
         step_predicates = []
-        step_contracts = []
 
-        for name, instance, step_type, group, contract in LoadPipelineFilter._with_checks(
-                pipeline, "", None, LoadPipelineFilter._flatten(pipeline)):
-            if step_type == "check":
-                steps.append(StepIR(name=name, kind="check", call_ast=ast.parse(ast.unparse(_PLACEHOLDER_AST)).body[0],
-                                    group=group, ident=_ident(len(steps) + 1, "check")))
-                step_instances.append(None)
-                step_predicates.append(None)
-                step_contracts.append(contract)
-                continue
+        for name, instance, step_type, group in LoadPipelineFilter._flatten(pipeline):
             kind = None
             source_instance = instance
             predicate = None
@@ -109,7 +99,6 @@ class LoadPipelineFilter:
             )
             step_instances.append(source_instance)
             step_predicates.append(predicate)
-            step_contracts.append(contract)
 
         async_hooks = any(LoadPipelineFilter._hook_is_async(hook) for hook in getattr(pipeline, "_hooks", ()))
         pipeline_ir = PipelineIR(steps=steps, meta=PipelineMeta(pattern=pattern, source_hint="cup"),
@@ -118,7 +107,6 @@ class LoadPipelineFilter:
             payload.insert("pipeline_ir", pipeline_ir)
             .insert("step_instances", step_instances)
             .insert("step_predicates", step_predicates)
-            .insert("step_contracts", step_contracts)
             .insert("source_hooks", tuple(type(h).__name__ for h in getattr(pipeline, "_hooks", ())))
         )
         return result
@@ -145,17 +133,6 @@ class LoadPipelineFilter:
                           "(top-level Hooks only), or remove them.")
 
     @staticmethod
-    def _with_checks(pipeline, prefix, group, steps):
-        """The steps of a pipeline, between the two sides of its own contract."""
-        own = pipeline._own_contract()
-        label = type(pipeline).__name__
-        if own is not None and own.requires:
-            yield f"{prefix}requires", None, "check", group, (label, StepContract(own._given["requires"], []))
-        yield from steps
-        if own is not None and own.ensures:
-            yield f"{prefix}ensures", None, "check", group, (label, StepContract([], own._given["ensures"]))
-
-    @staticmethod
     def _flatten(pipeline, prefix="", group=None):
         """Expand nested pipelines into their steps, in order.
 
@@ -170,12 +147,9 @@ class LoadPipelineFilter:
             if step_type == "pipeline":
                 LoadPipelineFilter._check_pipeline(instance, f"{prefix}{name}")
                 inside, outermost = f"{prefix}{name}/", group or name
-                yield from LoadPipelineFilter._with_checks(
-                    instance, inside, outermost, LoadPipelineFilter._flatten(instance, inside, outermost))
+                yield from LoadPipelineFilter._flatten(instance, inside, outermost)
             else:
-                contract = pipeline._contracts.get(name)
-                # The error of the live run has the label of the step in its own pipeline.
-                yield f"{prefix}{name}", instance, step_type, group, contract and (name, contract)
+                yield f"{prefix}{name}", instance, step_type, group
 
     @staticmethod
     def _refuse_empty_nested(steps) -> None:
@@ -183,8 +157,7 @@ class LoadPipelineFilter:
         observable export to hang its State entry and Hook calls on, while the
         dynamic run still reports it as executed. Refuse rather than drop it."""
         for name, instance, step_type in steps:
-            if step_type == "pipeline" and not any(
-                    one[2] != "check" for one in LoadPipelineFilter._flatten(instance)):
+            if step_type == "pipeline" and not any(True for _ in LoadPipelineFilter._flatten(instance)):
                 raise _refuse(name, "EmptyPipeline",
                               "A nested pipeline with no steps cannot be reported in State and Hooks "
                               "by observable export. Remove it, or export without observe=True.")

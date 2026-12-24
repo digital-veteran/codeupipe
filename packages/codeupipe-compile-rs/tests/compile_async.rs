@@ -17,7 +17,8 @@ fn expect_module(pipeline: &str, expected: &str) -> String {
     let same_layout = |text: &str| prettyplease::unparse(&syn::parse_file(text).unwrap());
     assert_eq!(
         same_layout(&written),
-        same_layout(&fs::read_to_string(&path).unwrap()),
+        // A checkout with CRLF line endings puts \r inside a doc comment: compare with LF.
+        same_layout(&fs::read_to_string(&path).unwrap().replace("\r\n", "\n")),
         "{path}"
     );
     written
@@ -124,24 +125,6 @@ fn an_async_hook_makes_the_run_async_with_an_observer_that_waits() {
     );
     assert!(!module.contains("pub async fn run_async("), "{module}");
     assert!(!module.contains("pub fn run_observed<"), "{module}");
-}
-
-#[test]
-fn an_async_step_with_a_step_contract_checks_in_an_async_function() {
-    let module = expect_module("AsyncContractPipeline", "async_contract.rs");
-    assert_async_entry(&module);
-    assert!(
-        module.contains("async fn cup_01_checked_async_checked("),
-        "{module}"
-    );
-    assert!(
-        module.contains("cup_01_checked_async(payload).await"),
-        "{module}"
-    );
-    assert!(
-        module.contains("if !cup_01_requires_1_key_predicate(payload) {"),
-        "{module}"
-    );
 }
 
 #[test]

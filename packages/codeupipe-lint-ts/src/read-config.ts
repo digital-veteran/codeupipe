@@ -33,7 +33,6 @@ export function readLintConfig(path?: string): LintConfig | undefined {
     throw new Error(`${name}: lint must be an object`);
   }
   for (const [key, value] of Object.entries(lint)) {
-    if (key === "pipelines") continue; // for the wiring linter, which is in Python (docs/config.md)
     if (!LINT_KEYS.includes(key)) {
       throw new Error(`${name}: lint: unknown key '${key}' (the keys are ${LINT_KEYS.join(", ")})`);
     }

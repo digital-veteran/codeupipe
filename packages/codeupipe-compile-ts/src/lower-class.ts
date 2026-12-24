@@ -3,8 +3,7 @@ import ts from "typescript";
 
 import { CompileRefusal } from "./compile-refusal.ts";
 import { isLiteral, literalText } from "./literal.ts";
-import { conditionsOf, contractOfProperties, isSide } from "./step-contract.ts";
-import type { ContractPlan, LoweredFunction, Made } from "./step-plan.ts";
+import type { LoweredFunction, Made } from "./step-plan.ts";
 
 export type Role = "Filter" | "Predicate" | "Tap";
 
@@ -23,19 +22,11 @@ function isThis(node: ts.Node): boolean {
 
 /** A literal and its type. No node is the value undefined. */
 type Setting = { node: ts.Expression | undefined; type: string | undefined };
-type Instance = { settings: Map<string, Setting>; contract: ContractPlan };
 
-/**
- * The settings of one instance: each property of the class, with the value
- * that this `new ClassName(...)` gives it. Each value is a literal. The
- * properties `requires` and `ensures` of a Filter or a Tap are not settings:
- * they are its step contract.
- */
-function instanceOf(made: Made, role: Role, where: string): Instance {
+/** The settings of one instance: each property of the class, with the value that this `new ClassName(...)` gives it. Each value is a literal. */
+function instanceOf(made: Made, where: string): Map<string, Setting> {
   const settings = new Map<string, Setting>();
   const node = made.ref.node;
-  const isContract = (name: string) => role !== "Predicate" && isSide(name);
-  const contract = role === "Predicate" ? { requires: [], ensures: [] } : contractOfProperties(node, made.ref.source, where);
   const constructor = node.members.find(ts.isConstructorDeclaration);
 
   for (const member of node.members) {
@@ -43,7 +34,6 @@ function instanceOf(made: Made, role: Role, where: string): Instance {
     if (!ts.isIdentifier(member.name)) {
       throw new CompileRefusal(where, `the property \`${member.name.getText()}\` does not have a plain name`, "Give it a plain name");
     }
-    if (isContract(member.name.text)) continue;
     if (member.initializer !== undefined && !isLiteral(member.initializer)) {
       throw new CompileRefusal(where, `the property \`${member.name.text}\` starts with a value that is not a literal`,
         "Start it with a literal, or take the value from the Payload");
@@ -52,7 +42,7 @@ function instanceOf(made: Made, role: Role, where: string): Instance {
   }
   if (constructor === undefined) {
     if (made.args.length > 0) throw new CompileRefusal(where, "the class has no constructor, but it is given arguments", "Remove the arguments");
-    return { settings, contract };
+    return settings;
   }
 
   const given = new Map<string, Setting>();
@@ -87,14 +77,6 @@ function instanceOf(made: Made, role: Role, where: string): Instance {
         "Keep only statements of the form this.name = parameter");
     }
     const value = assignment.right;
-    if (isContract(target) && isSide(target)) {
-      contract[target] = conditionsOf(value, target, made.ref.source, where, (argument) => {
-        const setting = ts.isIdentifier(argument) ? given.get(argument.text)
-          : ts.isPropertyAccessExpression(argument) && isThis(argument.expression) ? settings.get(argument.name.text) : undefined;
-        return setting === undefined ? undefined : setting.node ?? ts.factory.createIdentifier("undefined");
-      });
-      continue;
-    }
     const fromParameter = ts.isIdentifier(value) ? given.get(value.text) : undefined;
     if (fromParameter === undefined && !isLiteral(value)) {
       throw new CompileRefusal(where, `the constructor computes the setting \`${target}\``,
@@ -105,16 +87,7 @@ function instanceOf(made: Made, role: Role, where: string): Instance {
       type: settings.get(target)?.type ?? fromParameter?.type,
     });
   }
-  return { settings, contract };
-}
-
-/** The step contract of a Filter or a Tap. */
-export function contractOf(made: Made, role: "Filter" | "Tap"): ContractPlan {
-  const { contract } = instanceOf(made, role, made.ref.name);
-  if (role === "Tap" && contract.ensures.length > 0) {
-    throw new CompileRefusal(made.ref.name, "a Tap has no ensures: it does not write", "Remove it, or make the step a Filter");
-  }
-  return contract;
+  return settings;
 }
 
 /**
@@ -150,7 +123,7 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
     throw new CompileRefusal(where, `${methodName} does not take one plain parameter`, `Write ${methodName}(payload)`);
   }
   const data = parameter.name.text;
-  const { settings } = instanceOf(made, role, where);
+  const settings = instanceOf(made, where);
   const used = new Set<string>();
   const helpers = new Set<string>();
   let returns = 0;

@@ -11,7 +11,7 @@ use crate::refusal::Refusal;
 /// it two types, when a use reads or writes it as one, or when no use shows a
 /// plain type.
 ///
-/// A `KeyPredicate`, or a condition of a step contract, asks for a type and gives none: a key that has another type
+/// A `KeyPredicate` asks for a type and gives none: a key that has another type
 /// in the steps is any value, so that the answer is that of the live run.
 pub struct TypeKeysFilter;
 

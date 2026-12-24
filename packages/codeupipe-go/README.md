@@ -89,53 +89,6 @@ result.ToDict()
 go run ./examples/pricing
 ```
 
-## Step contracts
-
-A pipeline can say what its input must have, and a step what it needs and
-promises. Each run checks it:
-
-```go
-type CheckedPricingPipeline struct{}
-
-func (CheckedPricingPipeline) AddSteps(pipeline *codeupipe.Pipeline) {
-	pipeline.AddPipeline(codeupipe.NewNamedPipeline(PricingPipeline{}))
-}
-
-func (CheckedPricingPipeline) Requires() []codeupipe.Predicate {
-	return []codeupipe.Predicate{
-		codeupipe.KeyPredicate{Key: "price", Type: codeupipe.KeyNumber},
-		codeupipe.KeyPredicate{Key: "qty", Type: codeupipe.KeyNumber},
-	}
-}
-
-pipeline := codeupipe.NewNamedPipeline(CheckedPricingPipeline{})
-_, err := pipeline.Run(ctx, codeupipe.NewPayload(nil))
-// CheckedPricingPipeline requires KeyPredicate(price, number)
-```
-
-- **`Requires`** is asked before the step, and **`Ensures`** after it. A Filter and a
-  named pipeline can have them, and give a list of Predicates, `KeyPredicate` or
-  your own. A Tap has `Requires` only: a false one is a Tap failure, which is
-  recorded, and the run goes on.
-- **Put them where data comes in:** `Requires` on the pipeline, and `Ensures` on a
-  step that loads data
-  ([why](../../docs/contracts-plan.md#where-to-put-one)).
-- **A condition about a setting** reads it: `codeupipe.KeyPredicate{Key: f.Key}`. With
-  no `Type` the key is only there, also with a nil value.
-- **The types** are `KeyNull`, `KeyBool`, `KeyNumber`, `KeyString`, `KeyList` (a
-  `[]any`) and `KeyMap` (a `map[string]any`).
-- **The error** is a `*codeupipe.StepContractError`, for `errors.As`. It never has the
-  value.
-- **A method that the Pipeline cannot read is refused** with a panic when the step is
-  added: another result than `[]codeupipe.Predicate`, or a pointer receiver on a step
-  that is not a pointer. A misspelled `Require` builds, and no run checks it: the
-  [linter](../codeupipe-lint-go) finds it (`CUP-I010`).
-- **A step that embeds an interface**, such as `struct{ codeupipe.Filter }`, does not
-  have the step contract of the step in it.
-
-The rules are in [conformance/API.md](../../conformance/API.md), "Step
-contracts". Compiled code makes the same checks.
-
 ## A payload of your own
 
 `Payload` is the default, and it stays the default: a map of JSON-shaped
@@ -190,7 +143,6 @@ The names are the names of the contract, in the case of Go.
 | `get`, `has`, `insert`, `remove`, `merge`, `copy`, `to_dict`, `with_trace` | `Get`, `Has`, `Insert`, `Remove`, `Merge`, `Copy`, `ToDict`, `WithTrace` |
 | `trace_id`, `lineage` | `TraceID()`, `Lineage()` |
 | Hook: `before`, `after`, `on_error` | `Before`, `After`, `OnError` |
-| Step contract: `requires`, `ensures` | `Requires()`, `Ensures()` |
 | construct | `NewPayload(map)`, `NewPipeline()`, `NewState()` |
 | A named pipeline: `class PricingPipeline(Pipeline)` | A type with `AddSteps(pipeline *codeupipe.Pipeline)`, then `codeupipe.NewNamedPipeline(PricingPipeline{})` |
 

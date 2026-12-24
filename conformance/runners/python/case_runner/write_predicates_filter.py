@@ -9,6 +9,12 @@ from codeupipe import Payload
 from .unsupported import Unsupported
 
 
+_KEY_CHECKS = {"null": "{value} is None", "bool": "isinstance({value}, bool)",
+               "number": "isinstance({value}, (int, float)) and not isinstance({value}, bool)",
+               "string": "isinstance({value}, str)", "list": "isinstance({value}, list)",
+               "map": "isinstance({value}, dict)"}
+
+
 class WritePredicatesFilter:
     """Filter (sync).
 
@@ -47,6 +53,11 @@ class WritePredicatesFilter:
             body = f"payload.get({key}) == {when['value']!r}"
         elif when["op"] == "truthy":
             body = f"bool(payload.get({key}))"
+        elif when["op"] == "key":
+            # payload.get with a default works on a Payload and on the dict of a compiled step
+            present = f"payload.get({key}, _MISSING) is not _MISSING"
+            kind = when.get("type")
+            body = present if kind is None else f"{present} and ({_KEY_CHECKS[kind].format(value=f'payload.get({key})')})"
         else:
             raise Unsupported(f"unknown valve op {when['op']!r}")
         # an "async": true predicate awaits before it answers, so its test is a coroutine
@@ -56,6 +67,8 @@ class WritePredicatesFilter:
         else:
             test = f"    def test(self, payload):\n        return {body}\n"
             imports = ""
+        if when["op"] == "key":
+            imports = "_MISSING = object()\n\n\n" + imports
         # a predicate object (conformance/API.md, "Valve"): a class with test(),
         # plus a module-level instance under the name the builders look up
         return (f"{imports}class When_{name}:\n{test}\n\n"

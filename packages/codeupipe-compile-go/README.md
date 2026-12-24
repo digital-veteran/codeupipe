@@ -57,7 +57,6 @@ told. See [tests/expected/](tests/expected/).
 | `payload.Get(K)` | `payload.K.Any()`, so each type assertion and type switch works as it does on a Payload |
 | `payload.Has(K)`, `Insert`, `Remove` | The field |
 | `UseHook(H{})` on the outer pipeline | `SourceHooks`, and `RunObserved` only: there is no `Run`, so a Hook is not lost unseen |
-| `Requires()`, `Ensures()` | `if !condition { return .. }`, see [Step contracts](#step-contracts) |
 | Constants, functions and types of the package that a step uses | Copied into the module |
 | Imports that a step uses | The same imports |
 
@@ -65,23 +64,6 @@ told. See [tests/expected/](tests/expected/).
 and each type assertion shows that one type. Each other key is `any`: a list,
 a map, null, two types, a named type, or a key that is only tested or passed
 on. Each field is an `Opt`, because a Payload can lack a key.
-
-## Step contracts
-
-The module checks the step contracts of the pipeline and its steps, at the same
-places as the live run.
-
-- **A `KeyPredicate` is a test of the field.** Each other condition is a function. A
-  step with a step contract gets one more function, which makes the checks around the
-  step. See [tests/expected/checked](tests/expected/checked/checked.go).
-- **The error is `*StepContractError`**, a type of the module, with the same text,
-  `Step`, `Side` and `Condition`. Only a pipeline that has a step contract gets this
-  code.
-- **A condition does not give a key its type.** The steps do. When the steps make a
-  key a number, the field is an `Opt[float64]`, and a `KeyPredicate` for a number asks
-  only if it is there. A key that a condition reads as another type is `any`.
-- **The list is written in the method:** `return []codeupipe.Predicate{T{..}, ..}`. A
-  field is a literal, or a setting of the step (`f.Key`).
 
 ## What is refused
 
@@ -99,8 +81,6 @@ places as the live run.
 | Another method of the Payload (`TraceID`, `Lineage`...), or the Payload given to other code | Use only Get, Has, Insert, Remove, Merge, Copy and ToDict |
 | A chain of writes | Write one key in each statement |
 | `Insert` or `Remove` in a Predicate or a Tap | Write in a Filter |
-| A step contract that is not such a list, or that comes from an embedded type | Write the list in the method of the step |
-| A step contract that the runtime refuses, such as `Ensures` on a Tap | As the message says |
 | A step with no source in the paths | Give the file of each step |
 
 The tests for the refusals are in [compile_test.go](compile_test.go).
@@ -139,8 +119,6 @@ real work the gain is small.
 - [same_output_test.go](same_output_test.go): the modules of
   `tests/expected/` give the output, errors, State and Hook events of the
   pipelines that they come from.
-- [step_contract_test.go](step_contract_test.go): a pipeline with step contracts on
-  each kind of step gives the errors, the State and the Hook calls of the live run.
 - [compile_test.go](compile_test.go): the compiler writes those modules
   (`UPDATE_EXPECTED=1` writes them again), and refuses the shapes above.
 - `python conformance/run.py go:static` compiles each shared case and judges

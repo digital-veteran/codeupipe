@@ -132,7 +132,7 @@ fn with_no_paths_they_come_from_cup_config_json() {
         ("discount.rs", BAD),
         (
             "cup.config.json",
-            r#"{"lint": {"paths": ["."], "disable": ["CUP-I006", "CUP-I007"], "pipelines": ["app:order"]}, "deploy": {}}"#,
+            r#"{"lint": {"paths": ["."], "disable": ["CUP-I006", "CUP-I007"]}, "deploy": {}}"#,
         ),
     ]);
     assert_eq!(run(&root, &[]).code, 0);

@@ -21,13 +21,12 @@ import (
 // writes into a State of its own. Add the steps before the first run. Adding
 // a step while a run is in progress is not supported.
 type PipelineOf[P PipelineData[P]] struct {
-	label    string
-	contract *stepContract[P] // of a NamedPipeline; nil when it has none
-	steps    []step[P]
-	uses     map[string]int
-	hooks    []HookOf[P]
-	timing   bool
-	lineage  bool
+	label   string
+	steps   []step[P]
+	uses    map[string]int
+	hooks   []HookOf[P]
+	timing  bool
+	lineage bool
 
 	runs sync.Mutex // guards started and last
 	// The number of runs that have started; the number of a run is its ticket.
@@ -43,7 +42,6 @@ type Pipeline = PipelineOf[*Payload]
 // or a nested pipeline. One of the four is set.
 type step[P PipelineData[P]] struct {
 	label    string
-	contract *stepContract[P] // of the Filter or the Tap; nil when it has none
 	filter   FilterOf[P]
 	valve    *valve[P]
 	tap      TapOf[P]
@@ -92,7 +90,7 @@ func (p *PipelineOf[P]) AddFilter(filter FilterOf[P]) {
 	if filter == nil {
 		panic("codeupipe: AddFilter needs a Filter, a value with Call(ctx, payload). It was given nil")
 	}
-	p.push(labelOf(filter), step[P]{filter: filter, contract: contractOf[P](filter, false)})
+	p.push(labelOf(filter), step[P]{filter: filter})
 }
 
 // AddValve adds a Valve: filter runs only when predicate.Test is true.
@@ -108,7 +106,7 @@ func (p *PipelineOf[P]) AddValve(predicate PredicateOf[P], filter FilterOf[P]) {
 	if filter == nil {
 		panic("codeupipe: AddValve needs a Filter, a value with Call(ctx, payload). It was given nil")
 	}
-	p.push(labelOf(filter), step[P]{valve: &valve[P]{predicate: predicate, filter: filter}, contract: contractOf[P](filter, false)})
+	p.push(labelOf(filter), step[P]{valve: &valve[P]{predicate: predicate, filter: filter}})
 }
 
 // AddTap adds a Tap.
@@ -117,7 +115,7 @@ func (p *PipelineOf[P]) AddTap(tap TapOf[P]) {
 	if tap == nil {
 		panic("codeupipe: AddTap needs a Tap, a value with Observe(ctx, payload). It was given nil")
 	}
-	p.push(labelOf(tap), step[P]{tap: tap, contract: contractOf[P](tap, true)})
+	p.push(labelOf(tap), step[P]{tap: tap})
 }
 
 // AddPipeline nests a Pipeline as one step of this Pipeline. Its label is
@@ -220,16 +218,11 @@ func (p *PipelineOf[P]) runSteps(ctx context.Context, payload P, state *State) (
 	for _, hook := range p.hooks {
 		hook.Before(ctx, "", payload)
 	}
-	if p.contract != nil {
-		if err := check(ctx, p.contract.requires, p.label, "requires", payload); err != nil {
-			return payload, p.failed(ctx, err, payload)
-		}
-	}
 
 	for i := range p.steps {
 		s := &p.steps[i]
 		if s.tap != nil {
-			if err := s.observe(ctx, payload); err != nil {
+			if err := s.tap.Observe(ctx, payload); err != nil {
 				state.recordError(s.label, err)
 			}
 			state.markExecuted(s.label)
@@ -275,11 +268,6 @@ func (p *PipelineOf[P]) runSteps(ctx context.Context, payload P, state *State) (
 		}
 	}
 
-	if p.contract != nil {
-		if err := check(ctx, p.contract.ensures, p.label, "ensures", payload); err != nil {
-			return payload, p.failed(ctx, err, payload)
-		}
-	}
 	for _, hook := range p.hooks {
 		hook.After(ctx, "", payload)
 	}
@@ -295,44 +283,18 @@ func (p *PipelineOf[P]) failed(ctx context.Context, err error, payload P) error 
 	return err
 }
 
-// call runs filter, with the checks of its step contract around it.
-// cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
-func (s *step[P]) call(ctx context.Context, filter FilterOf[P], payload P) error {
-	if s.contract == nil {
-		return filter.Call(ctx, payload)
-	}
-	if err := check(ctx, s.contract.requires, s.label, "requires", payload); err != nil {
-		return err
-	}
-	if err := filter.Call(ctx, payload); err != nil {
-		return err
-	}
-	return check(ctx, s.contract.ensures, s.label, "ensures", payload)
-}
-
-// observe runs the Tap, when what it requires is true.
-// cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
-func (s *step[P]) observe(ctx context.Context, payload P) error {
-	if s.contract != nil {
-		if err := check(ctx, s.contract.requires, s.label, "requires", payload); err != nil {
-			return err
-		}
-	}
-	return s.tap.Observe(ctx, payload)
-}
-
 // run runs a step that Hooks see. It is false for a Valve that skipped its
 // Filter.
 // cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
 func (s *step[P]) run(ctx context.Context, payload *P) (bool, error) {
 	switch {
 	case s.filter != nil:
-		return true, s.call(ctx, s.filter, *payload)
+		return true, s.filter.Call(ctx, *payload)
 	case s.valve != nil:
 		if !s.valve.predicate.Test(ctx, *payload) {
 			return false, nil
 		}
-		return true, s.call(ctx, s.valve.filter, *payload)
+		return true, s.valve.filter.Call(ctx, *payload)
 	default:
 		// A run of its own, with its own State: a failure inside leaves this
 		// data as it was.

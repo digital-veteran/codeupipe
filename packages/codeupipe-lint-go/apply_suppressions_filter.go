@@ -12,13 +12,12 @@ import (
 var anonymousMarkers = []string{"allow-anonymous"}
 
 // invariantMarkers allow a CUP-I finding.
-var invariantMarkers = []string{"allow-state-read", "allow-shared-file", "allow-name", "allow-plain", "allow-unchecked-contract"}
+var invariantMarkers = []string{"allow-state-read", "allow-shared-file", "allow-name", "allow-plain"}
 
 // ApplySuppressionsFilter drops the findings that a comment allows.
 //
 // "// cup: allow-anonymous" allows a CUP-A finding. "// cup: allow-state-read",
-// "allow-shared-file", "allow-name", "allow-plain" and
-// "allow-unchecked-contract" allow a CUP-I finding. The comment is on the line of the finding, on the line of the Add... call
+// "allow-shared-file", "allow-name" and "allow-plain" allow a CUP-I finding. The comment is on the line of the finding, on the line of the Add... call
 // around it, or alone on the line directly above. Any text can follow the
 // marker.
 //

@@ -2,20 +2,11 @@
 
 package codeupipecompile
 
-import (
-	"go/ast"
-	"go/types"
-)
+import "go/ast"
 
 // unit reads how a step is made: `T{}`, `T{Field: literal}` or `&T{...}`.
-func (r *resolver) unit(expr ast.Expr, method string) (*StepUnit, error) {
-	return r.unitOf(expr, method, nil, nil)
-}
-
-// unitOf is unit for a condition of the step owner too, which can take a
-// setting of the step, by the name receiver.
 // cup: allow-plain part of ResolvePipelineFilter
-func (r *resolver) unitOf(expr ast.Expr, method string, owner *StepUnit, receiver types.Object) (*StepUnit, error) {
+func (r *resolver) unit(expr ast.Expr, method string) (*StepUnit, error) {
 	literal, name := r.composite(expr)
 	if literal == nil || name == "" {
 		return nil, refuse(r.run.Fset, expr.Pos(), "make each step as `T{}` or `T{Field: literal}`")
@@ -23,7 +14,7 @@ func (r *resolver) unitOf(expr ast.Expr, method string, owner *StepUnit, receive
 	if r.isKeyPredicate(literal) {
 		r.units++
 		unit := &StepUnit{Type: name, Settings: map[string]Setting{"Key": {}, "Type": {}}, At: expr.Pos()}
-		if err := r.settings(unit, literal, []string{"Key", "Type"}, owner, receiver); err != nil {
+		if err := r.settings(unit, literal, []string{"Key", "Type"}); err != nil {
 			return nil, err
 		}
 		test, err := r.keyTest(unit, expr.Pos())
@@ -49,12 +40,12 @@ func (r *resolver) unitOf(expr ast.Expr, method string, owner *StepUnit, receive
 			unit.Settings[fieldName.Name] = Setting{Type: field.Type}
 		}
 	}
-	return unit, r.settings(unit, literal, order, owner, receiver)
+	return unit, r.settings(unit, literal, order)
 }
 
 // settings reads the fields of a composite literal into unit.
 // cup: allow-plain part of ResolvePipelineFilter
-func (r *resolver) settings(unit *StepUnit, literal *ast.CompositeLit, order []string, owner *StepUnit, receiver types.Object) error {
+func (r *resolver) settings(unit *StepUnit, literal *ast.CompositeLit, order []string) error {
 	for i, element := range literal.Elts {
 		key, value := "", element
 		if pair, ok := element.(*ast.KeyValueExpr); ok {
@@ -62,19 +53,14 @@ func (r *resolver) settings(unit *StepUnit, literal *ast.CompositeLit, order []s
 		} else if i < len(order) {
 			key = order[i]
 		}
-		from, isGiven := r.given(value, owner, receiver)
-		if !isGiven && !r.isLiteral(value) {
+		if !r.isLiteral(value) {
 			return refuse(r.run.Fset, value.Pos(), "give each setting as a literal, and compute in the method of the step")
 		}
 		setting, known := unit.Settings[key]
 		if !known {
 			return refuse(r.run.Fset, element.Pos(), "a setting of an embedded type is not compiled. Give `%s` fields of its own", unit.Type)
 		}
-		if isGiven {
-			setting.Value, setting.Of, setting.Field = from.Value, from.Of, from.Field
-		} else {
-			setting.Value = value
-		}
+		setting.Value = value
 		unit.Settings[key] = setting
 	}
 	return nil

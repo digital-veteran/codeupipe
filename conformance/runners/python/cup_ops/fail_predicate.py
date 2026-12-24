@@ -1,5 +1,5 @@
 # Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-"""FailPredicate: a condition of a step contract that raises (conformance/README.md)."""
+"""FailPredicate: a valve predicate that raises (conformance/README.md)."""
 
 
 class FailPredicate:

@@ -4,8 +4,6 @@ package codeupipe
 
 // NamedPipelineOf is a pipeline type of your own, for a pipeline that
 // carries P. AddSteps adds its steps, and its label is the name of the type.
-// Requires and Ensures, as for a FilterOf, are about the input of a run and
-// its result.
 type NamedPipelineOf[P PipelineData[P]] interface {
 	AddSteps(pipeline *PipelineOf[P])
 }
@@ -34,7 +32,6 @@ func NewNamedPipeline(named NamedPipeline) *Pipeline {
 func NewNamedPipelineOf[P PipelineData[P]](named NamedPipelineOf[P]) *PipelineOf[P] {
 	pipeline := NewPipelineOf[P]()
 	pipeline.label = labelOf(named)
-	pipeline.contract = contractOf[P](named, false)
 	named.AddSteps(pipeline)
 	return pipeline
 }

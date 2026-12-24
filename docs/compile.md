@@ -75,7 +75,6 @@ generated `run()` (scorecard findings F3–F8).
 | Valve (predicate object: `test(self, payload)`) | `if step_NN_predicate(data): data = step(data)`, the predicate's literal settings compiled in as `_when_<attr>` constants | conformance, parity spike, `test_export_instance_config` |
 | Tap (`observe`) | the call wrapped in `try/except Exception` (Plane B: never halts) | conformance, `test_export_pipeline` |
 | Nested Pipeline (a named `Pipeline` type) | its steps flattened in place; reported as the one nesting step | conformance, `test_export_pipeline` |
-| Step contract (`requires`, `ensures`) | `if not (condition): raise` around the step, or around the steps of a pipeline. Below | conformance, `test_export_contracts` |
 | Literal instance settings (`self.key` holding a str, number, ...) | compiled in as constants | `test_export_instance_config` |
 | Type hints on a step (`Payload[Reads] -> Payload[Writes]`, hinted locals) | erased: compiled code carries no hints and never imports their names | `test_export_typed_steps` |
 | Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops_filter` |
@@ -133,28 +132,7 @@ and the older shape tests beside it.
 | `observe=True` with `lowering="inline"` (`ValueError`) | inline writes the payload in place, so a Hook holding it would see later steps' writes | use the default `steps` layout |
 | **`payload.trace_id`, `payload.lineage`, `payload.with_trace`** | a plain dict carries neither | keep the step dynamic |
 | any other attribute of the Payload parameter (`payload._data`, `order.price` on a type of your own, ...) | same: only the operations above have a dict form. The refusal names the parameter as the step wrote it | use a compilable operation, or keep a step over a type of your own dynamic |
-| callables or objects on `self` (filter, predicate, or condition of a step contract), steps writing `self.x` | no source or literal to compile in | literal settings (predicates and filters are module-level classes anyway: the runtime refuses anything else) |
-
-## Step contracts in compiled code
-
-Compiled code checks step contracts (conformance/API.md, "Step contracts") in
-both modes and both layouts, at the same places as the live run.
-
-- **A `KeyPredicate`** becomes an expression on the dict, such as
-  `"price" in data`.
-- **A Predicate of your own** is compiled as that of a Valve is, into a module of
-  its own: `condition_01_not_negative_predicate.py`. One that cannot be
-  compiled is refused, and the message names the step, the side and the
-  condition.
-- **The error** is `StepContractError`, with the same text, `step`, `side` and
-  `condition`. The package has its own class, because it imports no framework:
-  `from <package> import StepContractError`.
-- **Only a pipeline that has a step contract gets this code.**
-
-Measured on one Windows PC, 10 Filters that each add 1, with one `requires` and one
-`ensures` on each: 0.34 µs becomes 1.14 in the `steps` layout, 0.24 becomes 1.03 in
-`inline`, and 0.62 becomes 1.49 with `observe=True`. So about 0.04 µs for each
-check.
+| callables or objects on `self` (filter or predicate), steps writing `self.x` | no source or literal to compile in | literal settings (predicates and filters are module-level classes anyway: the runtime refuses anything else) |
 
 ## What the fast mode gives up
 

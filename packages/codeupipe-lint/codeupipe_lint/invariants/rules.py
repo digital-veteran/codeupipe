@@ -6,7 +6,7 @@ from codeupipe_lint.anonymous_steps.finding import Finding
 __all__ = ["RULES", "PARSE_ERROR", "PAYLOAD_INTERNALS", "SHARED_VALUE_MUTATION", "STATE_READ",
            "WRITE_OUTSIDE_FILTER", "ONE_PRIMITIVE_PER_FILE", "PRIMITIVE_FILE_NAME",
            "PRIMITIVE_ROLE_SUFFIX", "LOGIC_OUTSIDE_PRIMITIVE", "MARKER_ALLOWS_NOTHING",
-           "CONTRACT_NOT_CHECKED", "WARNINGS", "make_finding"]
+           "WARNINGS", "make_finding"]
 
 PARSE_ERROR = "CUP-I000"
 PAYLOAD_INTERNALS = "CUP-I001"
@@ -18,7 +18,6 @@ PRIMITIVE_FILE_NAME = "CUP-I006"
 PRIMITIVE_ROLE_SUFFIX = "CUP-I007"
 LOGIC_OUTSIDE_PRIMITIVE = "CUP-I008"
 MARKER_ALLOWS_NOTHING = "CUP-I009"
-CONTRACT_NOT_CHECKED = "CUP-I010"
 
 # The rules whose findings are warnings.
 WARNINGS = frozenset([LOGIC_OUTSIDE_PRIMITIVE, MARKER_ALLOWS_NOTHING])
@@ -35,7 +34,6 @@ RULES = {
     PRIMITIVE_ROLE_SUFFIX: "primitive-role-suffix",
     LOGIC_OUTSIDE_PRIMITIVE: "logic-outside-primitive",
     MARKER_ALLOWS_NOTHING: "marker-allows-nothing",
-    CONTRACT_NOT_CHECKED: "contract-not-checked",
 }
 
 _FIX = {
@@ -59,8 +57,6 @@ _FIX = {
                               "as a step. For logic that must be plain code, say why: # cup: allow-plain <reason>"),
     MARKER_ALLOWS_NOTHING: ("Remove it, or put it on the line of the finding that it is for. A comment that "
                             "allows nothing says that the code has an exception that it does not have."),
-    CONTRACT_NOT_CHECKED: ("The Pipeline reads `requires` and `ensures` from a Filter, from a Pipeline, and `requires` "
-                           "from a Tap (conformance/API.md, \"Step contracts\"). Nothing else is checked."),
 }
 
 

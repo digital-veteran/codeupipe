@@ -1,7 +1,6 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
 use std::fmt;
 
-use crate::condition_name::ConditionName;
 use crate::key_type::KeyType;
 use crate::payload::Payload;
 use crate::predicate::Predicate;
@@ -51,13 +50,9 @@ impl Predicate for KeyPredicate {
             Some(KeyType::Map) => matches!(value, Value::Map(_)),
         }
     }
-
-    fn condition_name(&self) -> ConditionName {
-        ConditionName::Whole(self.to_string())
-    }
 }
 
-/// `KeyPredicate(price, number)`, as an error names it.
+/// `KeyPredicate(price, number)`, as it prints.
 impl fmt::Display for KeyPredicate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.key_type {

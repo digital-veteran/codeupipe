@@ -2,7 +2,6 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use crate::conditions::Conditions;
 use crate::payload::Payload;
 use crate::step_error::StepError;
 
@@ -14,14 +13,4 @@ pub type StepFuture<'a> = Pin<Box<dyn Future<Output = Result<(), StepError>> + S
 /// pipeline with `run_async`.
 pub trait AsyncFilter<P = Payload>: Send + Sync {
     fn call<'a>(&'a self, payload: &'a mut P) -> StepFuture<'a>;
-
-    /// What the Filter needs: its step contract. Asked before `call`.
-    fn requires(&self) -> Conditions<P> {
-        Conditions::new()
-    }
-
-    /// What the Filter promises. Asked after `call`.
-    fn ensures(&self) -> Conditions<P> {
-        Conditions::new()
-    }
 }

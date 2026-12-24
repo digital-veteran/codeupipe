@@ -112,12 +112,6 @@ Three more keys are for the cases about State and runs that overlap:
   compiled form is a function and has no Pipeline object, so it cannot
   show this.
 
-A step contract is `"requires"` and `"ensures"`, lists of conditions, on a
-filter, on the `filter` of a valve, on a tap (`requires` only), on a nested
-pipeline, or on the case itself for its pipeline. Such a case has `"needs":
-"step_contracts"`, and is played on the targets that check them: all of
-them, live and compiled.
-
 An async step is a filter step with `"async": true`, and an async Hook is
 `"hooks": "async"`. A case with
 `"needs": "sync_refusal"` is about what `run` refuses, so the judge plays it
@@ -147,9 +141,6 @@ Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
 | tap | `fail` message | raise |
 | valve `when` | `equals` key, value | `get(key) == value` |
 | valve `when` | `truthy` key | `get(key)` is truthy (missing ⇒ false) |
-| condition | `key` key, type | a `KeyPredicate`; `type` can be left out |
-| condition | `equals` key, value | `EqualsPredicate`: `get(key) == value` |
-| condition | `fail` message | `FailPredicate`: raise |
 | hooks | `"hooks": true` | record `before:<step>`, `after:<step>`, `error:<step>`; pipeline-level events use an empty step name. On a filter failure: `error:<step>` then `error:`. The runner maps each reported step label (API.md) back to the case's step name |
 
 ## Runner protocol

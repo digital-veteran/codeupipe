@@ -1,22 +1,23 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-use std::collections::HashMap;
-
 use proc_macro2::Span;
-use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{Expr, ImplItem, ItemImpl, Lit, Member, Stmt, Token};
+use syn::{Expr, Lit, Member};
 
-use crate::contract::{Condition, Contract, KeyTest};
 use crate::place::Place;
 use crate::refusal::Refusal;
 use crate::step::{Role, Step};
 
-const FIX: &str =
-    "Write it as vec![Box::new(KeyPredicate::new(..)), Box::new(T { .. })], and nothing else";
-const TYPES: [&str; 6] = ["Null", "Bool", "Number", "String", "List", "Map"];
+/// What a `KeyPredicate` asks: is the key there, with this type
+/// (`KeyType::Number` is `Number`)?
+#[derive(Clone)]
+pub struct KeyTest {
+    pub key: String,
+    pub key_type: Option<String>,
+}
 
-/// Makes the Step of a condition that is a Predicate of the project.
-pub(crate) type MakePredicate<'a> = &'a dyn Fn(&Expr) -> Result<Step, Refusal>;
+const FIX: &str =
+    "Write KeyPredicate::new(key, KeyType::Number), or KeyType::Number as another type";
+const TYPES: [&str; 6] = ["Null", "Bool", "Number", "String", "List", "Map"];
 
 fn names(path: &syn::Path) -> Vec<String> {
     path.segments.iter().map(|s| s.ident.to_string()).collect()
@@ -152,114 +153,9 @@ impl KeyTest {
             role: Role::Predicate,
             type_name: "KeyPredicate".to_string(),
             settings: Vec::new(),
-            contract: Contract::default(),
             key_test: Some(self),
             asynchronous: false,
             place,
         }
     }
-}
-
-/// The conditions in the list that `requires` or `ensures` gives.
-// cup: allow-plain a part of ResolvePipelineFilter: it reads one method
-fn conditions(
-    path: &str,
-    func: &syn::ImplItemFn,
-    predicate: MakePredicate<'_>,
-) -> Result<Vec<Condition>, Refusal> {
-    let side = &func.sig.ident;
-    let refuse = |span: Span| {
-        Refusal::new(
-            Place::of(path, span),
-            format!("`{side}` is not a list that is written there"),
-            FIX,
-        )
-    };
-    let [Stmt::Expr(list, None)] = func.block.stmts.as_slice() else {
-        return Err(refuse(func.block.span()));
-    };
-    let items: Vec<Expr> = match list {
-        Expr::Macro(mac) if mac.mac.path.is_ident("vec") => mac
-            .mac
-            .parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated)
-            .map_err(|_| refuse(list.span()))?
-            .into_iter()
-            .collect(),
-        Expr::Call(call)
-            if call.args.is_empty()
-                && matches!(&*call.func, Expr::Path(p) if matches!(names(&p.path).as_slice(), [.., owner, new] if (owner == "Vec" || owner == "Conditions") && new == "new")) =>
-        {
-            Vec::new()
-        }
-        _ => return Err(refuse(list.span())),
-    };
-    let mut uses: HashMap<String, usize> = HashMap::new();
-    let mut found = Vec::new();
-    for item in &items {
-        let boxed = match item {
-            Expr::Call(call)
-                if call.args.len() == 1
-                    && matches!(&*call.func, Expr::Path(p) if names(&p.path) == ["Box", "new"]) =>
-            {
-                &call.args[0]
-            }
-            _ => {
-                return Err(Refusal::new(
-                    Place::of(path, item.span()),
-                    format!("A condition of `{side}` that is not Box::new(..)"),
-                    FIX,
-                ))
-            }
-        };
-        let step = predicate(boxed)?;
-        let name = match &step.key_test {
-            Some(test) => test.name(),
-            None => {
-                let count = uses.entry(step.type_name.clone()).or_insert(0);
-                *count += 1;
-                match *count {
-                    1 => step.type_name.clone(),
-                    n => format!("{}#{n}", step.type_name),
-                }
-            }
-        };
-        found.push(Condition {
-            name,
-            predicate: step,
-        });
-    }
-    Ok(found)
-}
-
-/// The step contract in `impl Filter for T`, `impl Tap for T` or
-/// `impl NamedPipeline for T`. A list that the compiler cannot read is
-/// refused: a check is never left out.
-// cup: allow-plain a part of ResolvePipelineFilter: it reads the two methods of a step
-pub(crate) fn read_contract(
-    path: &str,
-    imp: &ItemImpl,
-    predicate: MakePredicate<'_>,
-) -> Result<Contract, Refusal> {
-    let side = |name: &str| {
-        let func = imp.items.iter().find_map(|item| match item {
-            ImplItem::Fn(func) if func.sig.ident == name => Some(func),
-            _ => None,
-        });
-        func.map_or_else(|| Ok(Vec::new()), |func| conditions(path, func, predicate))
-    };
-    // A method that a macro writes is not seen, so it cannot be compiled.
-    if let Some(mac) = imp.items.iter().find_map(|item| match item {
-        ImplItem::Macro(mac) => Some(mac),
-        _ => None,
-    }) {
-        return Err(Refusal::new(
-            Place::of(path, mac.span()),
-            "A macro in the impl of a step",
-            "Write its methods there: one of them could be a step contract",
-        ));
-    }
-    Ok(Contract {
-        requires: side("requires")?,
-        ensures: side("ensures")?,
-    })
 }

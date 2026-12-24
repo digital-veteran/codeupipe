@@ -38,7 +38,6 @@ CUP-I006  primitive-file-name
 CUP-I007  primitive-role-suffix
 CUP-I008  logic-outside-primitive
 CUP-I009  marker-allows-nothing
-CUP-I010  contract-not-checked
 `
 
 // TestMain builds the command once, and runs the tests.

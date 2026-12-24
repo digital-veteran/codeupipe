@@ -1,9 +1,14 @@
 <!-- Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe. -->
 # Step contracts: the design
 
-**Status: done. Python, TypeScript, Rust and Go check step contracts, live and
-compiled.** The wiring check is for Python. The rules are in
-[conformance/API.md](../conformance/API.md), "Step contracts". What the trials
+**Status: removed on 2026-12-24.** This was the design of `requires` and `ensures`, and of the
+wiring check. Step contracts were built in all four languages, then removed: the trial that compared
+contracts with guards showed little gain, and Rattle is not feasible across four languages. The rules are no
+longer in [conformance/API.md](../conformance/API.md). This page is kept as the record of why the
+design was made and what the trials measured. The decision is in [ROADMAP.md](../ROADMAP.md).
+
+**Earlier status: done. Python, TypeScript, Rust and Go checked step contracts, live and
+compiled.** The wiring check was for Python. What the trials
 showed is below. It is Phase 2 of the [roadmap](../ROADMAP.md).
 
 A step says what it needs and what it promises, and each run checks both.

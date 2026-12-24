@@ -4,9 +4,8 @@ use syn::spanned::Spanned;
 use syn::{Expr, Fields, ImplItem, Item, ItemImpl, Lit, Member, Stmt, Type, UnOp};
 
 use crate::compile_run::CompileRun;
-use crate::contract::Contract;
+use crate::key_test::{key_test, plain_value};
 use crate::place::Place;
-use crate::read_contract::{key_test, plain_value, read_contract};
 use crate::refusal::Refusal;
 use crate::source::Source;
 use crate::step::{Role, Step, StepPlan};
@@ -87,8 +86,7 @@ impl ResolvePipelineFilter {
         }
     }
 
-    /// The Predicate of a Valve or of a step contract. `settings` are those of
-    /// the step that has the contract.
+    /// The Predicate of a Valve. `settings` are the settings that a key can name.
     fn predicate(
         sources: &[Source],
         path: &str,
@@ -143,29 +141,7 @@ impl ResolvePipelineFilter {
         })
     }
 
-    /// What the step requires and ensures. A Predicate has no step contract.
-    fn contract(
-        sources: &[Source],
-        name: &str,
-        role: Role,
-        asynchronous: bool,
-        settings: &[(String, Expr)],
-    ) -> Result<Contract, Refusal> {
-        if role == Role::Predicate {
-            return Ok(Contract::default());
-        }
-        let Some((source, imp)) =
-            Self::step_impl(sources, name, &Self::trait_of(role, asynchronous))
-        else {
-            return Ok(Contract::default()); // LowerStepsFilter refuses the step
-        };
-        read_contract(&source.path, imp, &|condition| {
-            Self::predicate(sources, &source.path, condition, settings)
-        })
-    }
-
-    /// `T`, `T { field: literal }`, or `T::new(literal, ...)` to a step. In a
-    /// step contract an argument can also be a setting: `given` has them.
+    /// `T`, `T { field: literal }`, or `T::new(literal, ...)` to a step.
     fn step(
         sources: &[Source],
         path: &str,
@@ -249,12 +225,10 @@ impl ResolvePipelineFilter {
             ));
         }
         let asynchronous = Self::is_async(sources, &type_name, role);
-        let contract = Self::contract(sources, &type_name, role, asynchronous, &settings)?;
         Ok(Step {
             role,
             type_name,
             settings,
-            contract,
             key_test: None,
             asynchronous,
             place,
@@ -420,24 +394,13 @@ impl ResolvePipelineFilter {
         }
     }
 
-    /// What the pipeline itself requires and ensures.
-    fn own_contract(
-        sources: &[Source],
-        source: &Source,
-        imp: &ItemImpl,
-    ) -> Result<Contract, Refusal> {
-        read_contract(&source.path, imp, &|condition| {
-            Self::predicate(sources, &source.path, condition, &[])
-        })
-    }
-
     /// True when a step of the plans, or of a nested pipeline, is async.
     pub(crate) fn waits(plans: &[StepPlan]) -> bool {
         plans.iter().any(|plan| match plan {
             StepPlan::Filter(step) | StepPlan::Tap(step) | StepPlan::Valve(_, step) => {
                 step.asynchronous
             }
-            StepPlan::Nested(_, _, inner) => Self::waits(inner),
+            StepPlan::Nested(_, inner) => Self::waits(inner),
         })
     }
 
@@ -557,11 +520,7 @@ impl ResolvePipelineFilter {
                     within.push(name.clone());
                     let inner_steps = Self::steps(sources, inner_source, inner, within, hooks)?;
                     within.pop();
-                    StepPlan::Nested(
-                        name,
-                        Self::own_contract(sources, inner_source, inner)?,
-                        inner_steps,
-                    )
+                    StepPlan::Nested(name, inner_steps)
                 }
                 (method, _) => {
                     return Err(Refusal::new(
@@ -603,7 +562,6 @@ impl Filter<CompileRun> for ResolvePipelineFilter {
         let mut within = vec![run.pipeline.clone()];
         let mut hooks = Vec::new();
         run.steps = Self::steps(&run.sources, source, imp, &mut within, &mut hooks)?;
-        run.contract = Self::own_contract(&run.sources, source, imp)?;
         // An async Hook makes the run async too: `run` refuses it, as Pipeline::run does.
         let async_hook = hooks
             .iter()

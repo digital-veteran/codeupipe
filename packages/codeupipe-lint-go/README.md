@@ -61,7 +61,6 @@ The ids are those of the Python, TypeScript and Rust linters.
 | CUP-I007 | primitive-role-suffix | the type name does not end with its role |
 | CUP-I008 | logic-outside-primitive | **a warning.** A function, a method of a type that is not a primitive, or a top-level `var` has logic (`if`, `switch`, `select`, a loop, `goto`) |
 | CUP-I009 | marker-allows-nothing | **a warning.** A `cup: allow-...` comment that allowed no finding |
-| CUP-I010 | contract-not-checked | a step contract that no run checks: a method with a name that is nearly `Requires` or `Ensures` (`Require() []codeupipe.Predicate`), a field with such a name, or a contract on a Predicate or a Hook, which have none |
 
 A step is the argument of `AddFilter`, `AddTap` or `AddPipeline` (on any
 receiver), and the two arguments of `AddValve(predicate, filter)`.
@@ -112,24 +111,13 @@ well, so nothing else shows the mistake. This rule shows it.
 - For logic that must be plain code (the edge to a file or a server, the
   entry of a program), say why in a comment: `// cup: allow-plain <reason>`.
 
-## A step contract that is not checked (CUP-I010)
-
-The Pipeline reads the methods `Requires` and `Ensures` of a step. A step with
-`Require` builds and runs with no check and no message, so nothing else shows
-the mistake.
-
-- **Flagged** when the result of the method, or the type of the field, is a list
-  of Predicates. `RequiredKeys() []string` is not.
-- **`Requires` with another result** needs no rule: the runtime refuses the step
-  when it is added.
-
 ## Turn a finding off
 
 - **One line.** A comment on the line of the finding, on the line of the
   `Add...` call around it, or alone on the line directly above:
   `// cup: allow-anonymous` for a CUP-A finding;
   `// cup: allow-state-read`, `allow-shared-file`, `allow-name`,
-  `allow-plain` or `allow-unchecked-contract` for a CUP-I finding. Any text can follow the marker. A
+  `allow-plain` for a CUP-I finding. Any text can follow the marker. A
   finding of a function or a type is on the line of its name, so the comment
   is the last line of its doc comment:
 
@@ -157,8 +145,7 @@ of `--config`. The linter reads the `lint` section and no other.
 ```
 
 The file is used only when no paths are given on the command line. A key in
-`lint` that no linter reads is an error. `lint.pipelines` is for the wiring
-linter, which is in Python, and is not used here.
+`lint` that no linter reads is an error.
 
 ## Limits
 

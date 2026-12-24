@@ -1,7 +1,6 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import { Pipeline } from "codeupipe";
 
-import { AnalyzeContractNamesFilter } from "./analyze-contract-names-filter.ts";
 import { AnalyzeOutsideWritesFilter } from "./analyze-outside-writes-filter.ts";
 import { AnalyzePlainLogicFilter } from "./analyze-plain-logic-filter.ts";
 import { AnalyzePrimitiveNamesFilter } from "./analyze-primitive-names-filter.ts";
@@ -27,7 +26,6 @@ export class LintPipeline extends Pipeline {
     this.addFilter(new AnalyzePrimitivesPerFileFilter()); // CUP-I005
     this.addFilter(new AnalyzePrimitiveNamesFilter()); // CUP-I006, CUP-I007
     this.addFilter(new AnalyzePlainLogicFilter()); // CUP-I008, a warning
-    this.addFilter(new AnalyzeContractNamesFilter()); // CUP-I010
     this.addFilter(new ApplySuppressionsFilter());
     this.addFilter(new AnalyzeStaleMarkersFilter()); // CUP-I009, a warning
     this.addFilter(new DropDisabledFilter()); // last, so that a comment for a rule that is off is not stale

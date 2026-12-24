@@ -28,8 +28,8 @@
 //!
 //! # What the type system refuses
 //!
-//! The contract refuses a step without the method of its role when it is
-//! added. In Rust that is a compile error.
+//! The type system refuses a step without the method of its role when it is
+//! added: that is a compile error.
 //!
 //! A function is not a step:
 //!
@@ -84,34 +84,11 @@
 //! }
 //! ```
 //!
-//! A misspelled side of a step contract is not a method of the trait:
-//!
-//! ```compile_fail
-//! use codeupipe::{Conditions, Filter, KeyPredicate, Payload, StepError};
-//! struct SetFilter;
-//! impl Filter for SetFilter {
-//!     fn call(&self, _payload: &mut Payload) -> Result<(), StepError> { Ok(()) }
-//!     fn require(&self) -> Conditions { vec![Box::new(KeyPredicate::new("n", None))] }
-//! }
-//! ```
-//!
-//! A Tap changes nothing, so it has no `ensures`:
-//!
-//! ```compile_fail
-//! use codeupipe::{Conditions, KeyPredicate, Payload, StepError, Tap};
-//! struct ReadTap;
-//! impl Tap for ReadTap {
-//!     fn observe(&self, _payload: &Payload) -> Result<(), StepError> { Ok(()) }
-//!     fn ensures(&self) -> Conditions { vec![Box::new(KeyPredicate::new("n", None))] }
-//! }
-//! ```
 
 mod async_filter;
 mod async_hook;
 mod async_step_in_sync_run;
 mod async_tap;
-mod condition_name;
-mod conditions;
 mod filter;
 mod filter_or_async_filter;
 mod hook;
@@ -126,8 +103,6 @@ mod pipeline;
 mod pipeline_data;
 mod predicate;
 mod state;
-mod step_contract;
-mod step_contract_error;
 mod step_error;
 mod step_kind;
 mod step_label;
@@ -142,9 +117,6 @@ pub use async_filter::{AsyncFilter, StepFuture};
 pub use async_hook::{AsyncHook, HookFuture};
 pub use async_step_in_sync_run::AsyncStepInSyncRun;
 pub use async_tap::AsyncTap;
-#[doc(hidden)]
-pub use condition_name::ConditionName;
-pub use conditions::Conditions;
 pub use filter::Filter;
 pub use filter_or_async_filter::FilterOrAsyncFilter;
 pub use hook::Hook;
@@ -158,7 +130,6 @@ pub use pipeline::Pipeline;
 pub use pipeline_data::PipelineData;
 pub use predicate::Predicate;
 pub use state::{SharedError, State};
-pub use step_contract_error::StepContractError;
 pub use step_error::StepError;
 #[doc(hidden)]
 pub use step_kind::{AsyncKind, SyncKind};
