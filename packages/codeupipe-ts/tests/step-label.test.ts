@@ -103,5 +103,5 @@ test("addValve says so when the arguments are in the wrong order", () => {
 });
 
 test("the package exports the primitives a user needs, and no Valve", () => {
-  assert.deepEqual(Object.keys(codeupipe).sort(), ["Hook", "KeyPredicate", "Payload", "Pipeline", "State", "StepContractError"]);
+  assert.deepEqual(Object.keys(codeupipe).sort(), ["Hook", "KeyPredicate", "Payload", "Pipeline", "State"]);
 });

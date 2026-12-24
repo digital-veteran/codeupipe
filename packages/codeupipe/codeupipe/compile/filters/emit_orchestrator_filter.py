@@ -29,7 +29,7 @@ from typing import List
 
 from codeupipe.core import Payload
 
-from .emit_contracts_filter import contract_imports, contract_lines, package_init
+
 
 
 __all__ = ["EmitOrchestratorFilter"]
@@ -96,7 +96,7 @@ class EmitOrchestratorFilter:
         })
         files.append({
             "path": os.path.join(base, step_dir, "__init__.py"),
-            "content": package_init(pipeline_ir.steps),
+            "content": "from .pipeline import run\n\n__all__ = [\"run\"]\n",
         })
         return payload.insert("files", files)
 
@@ -107,10 +107,8 @@ class EmitOrchestratorFilter:
         # from shadowing top-level modules on the customer's sys.path.
         # Code uses each step's generated identifier (``step_03_validate``), never
         # its label, reported in State and to Hooks.
-        lines = contract_imports(steps)
+        lines = []
         for step in steps:
-            if step.kind == "check":
-                continue
             names = [step.ident]
             if step.kind == "valve":
                 names.append(f"{step.ident}_predicate")
@@ -123,21 +121,17 @@ class EmitOrchestratorFilter:
         (which works on its own variable, ``var``)."""
         fn = step.ident
         inner = f"{pad}    "
-        if step.kind == "check":
-            return contract_lines((*step.requires, *step.ensures), pad, var)
         if step.kind == "valve":
             test = EmitOrchestratorFilter._await(step.predicate_is_async, f"{fn}_predicate({var})")
             body = EmitOrchestratorFilter._await(step.is_async, f"{fn}({var})")
-            return [f"{pad}if {test}:", *contract_lines(step.requires, inner, var),
-                    f"{inner}{var} = {body}", *contract_lines(step.ensures, inner, var)]
+            return [f"{pad}if {test}:", f"{inner}{var} = {body}"]
         if step.kind == "tap":
             # Plane B: a Tap failure never halts the run, matching the dynamic
             # runtime. Exception only; KeyboardInterrupt etc. pass.
             call = EmitOrchestratorFilter._await(step.is_async, f"{fn}({var})")
-            return [f"{pad}try:", *contract_lines(step.requires, inner, var), f"{pad}    {call}", f"{pad}except Exception:", f"{pad}    pass"]
+            return [f"{pad}try:", f"{pad}    {call}", f"{pad}except Exception:", f"{pad}    pass"]
         body = EmitOrchestratorFilter._await(step.is_async, f"{fn}({var})")
-        return [*contract_lines(step.requires, pad, var), f"{pad}{var} = {body}",
-                *contract_lines(step.ensures, pad, var)]
+        return [f"{pad}{var} = {body}"]
 
     @staticmethod
     def _fast_run(steps, is_async: bool = False) -> List[str]:
@@ -165,15 +159,11 @@ class EmitOrchestratorFilter:
                 continue
             for step in members:
                 name, fn = step.name, step.ident
-                if step.kind == "check":
-                    # The contract of the pipeline itself: a failure is not that of a step.
-                    body.extend([f"{pad}_step = None", *contract_lines((*step.requires, *step.ensures), pad)])
-                elif step.kind == "tap":
+                if step.kind == "tap":
                     call = EmitOrchestratorFilter._await(step.is_async, f"{fn}(data)")
                     body.extend([
                         f"{pad}_step = None",
                         f"{pad}try:",
-                        *contract_lines(step.requires, f"{pad}    "),
                         f"{pad}    {call}",
                         f"{pad}except Exception as _error:",
                         f"{pad}    errors.append(({name!r}, _error))",
@@ -184,9 +174,7 @@ class EmitOrchestratorFilter:
                     apply = EmitOrchestratorFilter._await(step.is_async, f"{fn}(data)")
                     body.extend(_observed_step(name, [
                         f"{pad}if {test}:",
-                        *contract_lines(step.requires, f"{pad}    "),
                         f"{pad}    data = {apply}",
-                        *contract_lines(step.ensures, f"{pad}    "),
                         f"{pad}    executed.append({name!r})",
                         f"{pad}else:",
                         f"{pad}    skipped.append({name!r})",
@@ -194,9 +182,7 @@ class EmitOrchestratorFilter:
                 else:
                     apply = EmitOrchestratorFilter._await(step.is_async, f"{fn}(data)")
                     body.extend(_observed_step(name, [
-                        *contract_lines(step.requires, pad),
                         f"{pad}data = {apply}",
-                        *contract_lines(step.ensures, pad),
                         f"{pad}executed.append({name!r})",
                     ], pad, is_async))
         return EmitOrchestratorFilter._observed_header(source_hooks, is_async) + [

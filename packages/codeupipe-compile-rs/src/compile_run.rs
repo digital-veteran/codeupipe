@@ -1,7 +1,6 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 use codeupipe::PipelineData;
 
-use crate::contract::Contract;
 use crate::key_type::KeyType;
 use crate::key_use::KeyUse;
 use crate::lowered_step::LoweredStep;
@@ -22,8 +21,6 @@ pub struct CompileRun {
     pub data: String,
     /// Each step, in the order of the pipeline (ResolvePipelineFilter).
     pub steps: Vec<StepPlan>,
-    /// The step contract of the pipeline itself (ResolvePipelineFilter).
-    pub contract: Contract,
     /// The type of each Hook that the pipeline adds (ResolvePipelineFilter).
     pub hooks: Vec<String>,
     /// True when a step or a Hook waits: the module then runs with `run_async` and `run_observed_async`,

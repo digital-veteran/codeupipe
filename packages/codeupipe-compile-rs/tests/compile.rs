@@ -62,12 +62,6 @@ fn a_nested_pipeline_compiles_to_its_steps_in_place() {
 }
 
 #[test]
-fn step_contracts_compile_to_the_expected_modules() {
-    expect_module("checked", "CheckedPipeline", "checked.rs");
-    expect_module("checked", "ScalePipeline", "scale.rs");
-}
-
-#[test]
 fn copies_of_keys_compile_to_the_expected_module() {
     expect_module("copies", "CopiesPipeline", "copies.rs");
 }
@@ -110,87 +104,6 @@ fn a_key_has_a_plain_type_only_when_each_write_shows_it() {
     for write in others {
         assert_eq!(field(write), "pub out: Option<Value>,", "{write}");
     }
-}
-
-/// A Filter with this `requires`, and what it needs.
-fn with_requires(body: &str) -> String {
-    format!(
-        "use codeupipe::*;\npub struct Step;\nfn shared() -> Conditions {{ Vec::new() }}\npub const KEY: &str = \"n\";\nimpl Filter for Step {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{ payload.insert(\"a\", 1.0); Ok(()) }}\n    fn requires(&self) -> Conditions {{ {body} }}\n}}\n"
-    )
-}
-
-#[test]
-fn a_step_contract_that_the_compiler_cannot_read_is_refused_and_not_left_out() {
-    let cases = [
-        ("shared()", "`requires` is not a list that is written there"),
-        ("let list = shared(); list", "`requires` is not a list"),
-        (
-            "vec![Box::new(KeyPredicate::new(KEY, None))]",
-            "key is not text",
-        ),
-        (
-            "vec![Box::new(KeyPredicate::new(\"n\", TYPE))]",
-            "type is not written there",
-        ),
-        (
-            "vec![one()]",
-            "A condition of `requires` that is not Box::new(..)",
-        ),
-        (
-            "vec![Box::new(OtherPredicate)]",
-            "no source for `OtherPredicate`",
-        ),
-        ("vec![Box::new(Step { at: self.at })]", "not a literal"),
-    ];
-    for (body, what) in cases {
-        let step = with_requires(body);
-        assert_refused(
-            &refused(&step, "pipeline.add_filter(Step);"),
-            what,
-            "lib.rs:7",
-        );
-    }
-}
-
-#[test]
-fn a_condition_does_not_change_the_type_that_the_steps_give_a_key() {
-    let add = "pipeline.add_filter(Step);";
-    let type_of = |body: &str| {
-        let module = compile_one(&with_requires(body), add).unwrap();
-        let line = module.lines().find(|line| line.contains("pub a:"));
-        line.unwrap().trim().to_string()
-    };
-    let same = "vec![Box::new(KeyPredicate::new(\"a\", KeyType::Number))]";
-    assert_eq!(type_of(same), "pub a: Option<f64>,");
-    // Text is what the live run lets through, so the compiled one must see it.
-    let other = "vec![Box::new(KeyPredicate::new(\"a\", KeyType::String))]";
-    assert_eq!(type_of(other), "pub a: Option<Value>,");
-
-    // Nor does a Predicate of the project: the steps write `a` from any value.
-    let step = r#"use codeupipe::*;
-pub struct LowPredicate;
-impl Predicate for LowPredicate {
-    fn test(&self, payload: &Payload) -> bool { payload.get("a").and_then(Value::as_f64) == Some(1.0) }
-}
-pub struct Step;
-impl Filter for Step {
-    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {
-        let copied = payload.get("b").cloned().unwrap_or(Value::Null);
-        payload.insert("a", copied);
-        Ok(())
-    }
-    fn ensures(&self) -> Conditions { vec![Box::new(LowPredicate)] }
-}
-"#;
-    let module = compile_one(step, add).unwrap();
-    assert!(module.contains("pub a: Option<Value>,"), "{module}");
-}
-
-#[test]
-fn a_pipeline_with_no_step_contract_has_no_code_for_one() {
-    let module = compile_one(&with_requires("vec![]"), "pipeline.add_filter(Step);").unwrap();
-    assert!(!module.contains("StepContractError"), "{module}");
-    assert!(!module.contains("_checked"), "{module}");
 }
 
 #[test]

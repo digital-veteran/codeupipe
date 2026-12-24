@@ -7,7 +7,7 @@ It then says that the code has an exception that it does not have.
 
 Only a comment that starts with the marker counts, so text that names a
 marker in a string or in the middle of a sentence is not reported. A
-``cup: allow-anonymous`` or ``cup: allow-wiring`` comment is for another linter
+``cup: allow-anonymous`` comment is for another linter
 and is not looked at here.
 """
 
@@ -20,7 +20,7 @@ from codeupipe import Payload
 from .rules import MARKER_ALLOWS_NOTHING, make_finding
 
 _MARKER = re.compile(r"#+\s*cup:\s*(allow-[\w-]*)")
-_OTHER_LINTER = ("allow-anonymous", "allow-wiring")
+_OTHER_LINTER = ("allow-anonymous",)
 
 
 class AnalyzeStaleMarkersFilter:

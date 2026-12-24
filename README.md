@@ -208,7 +208,6 @@ An editable install needs pip 21.3 or later.
 | `cargo run --manifest-path tools/parity-gate/Cargo.toml -- .` | Runs the checks of the Rust packages, and the conformance cases for Rust and Go. It stops at the first that fails |
 | `python -m codeupipe_lint.anonymous_steps` | Runs the anonymous-step linter. Paths come from `cup.config.json` |
 | `python -m codeupipe_lint.invariants` | Runs the invariant linter. Paths come from `cup.config.json` |
-| `python -m codeupipe_lint.wiring app.pipelines:checkout` | Runs the wiring linter: does each step get the keys that it requires? |
 | `python -m codeupipe.compile examples.pricing.pricing_pipeline:PricingPipeline --out build/pricing` | Compiles the example to `build/pricing/src/steps/` |
 | `python conformance/bench.py` | Measures every target on the benchmark scenarios. It reports numbers and judges nothing |
 | `python -m scorecard.differential` | Compares the compiled code with the dynamic run on random pipelines |
@@ -218,7 +217,7 @@ An editable install needs pip 21.3 or later.
 | Path | Contents |
 |---|---|
 | `packages/codeupipe/` | The `codeupipe` package: `core/`, `compile/` (the compiler), `config.py` |
-| `packages/codeupipe-lint/` | The `codeupipe-lint` package: `anonymous_steps/`, `invariants/`, `wiring/` |
+| `packages/codeupipe-lint/` | The `codeupipe-lint` package: `anonymous_steps/`, `invariants/` |
 | `packages/codeupipe-ts/` | The TypeScript runtime, with its tests and its example |
 | `packages/codeupipe-lint-ts/` | The TypeScript linter, with its tests |
 | `packages/codeupipe-compile-ts/` | The TypeScript compiler, with its tests |

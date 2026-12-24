@@ -33,7 +33,7 @@ from typing import Dict, List, Set
 from codeupipe.core import Payload
 
 from ..errors import UnsupportedFilterShape
-from .emit_contracts_filter import contract_imports, contract_lines, package_init
+
 
 
 __all__ = ["EmitInlineModuleFilter"]
@@ -54,10 +54,6 @@ class EmitInlineModuleFilter:
         body: List[str] = ["data = dict(data)"]
 
         for step in pipeline_ir.steps:
-            requires, ensures = contract_lines(step.requires), contract_lines(step.ensures)
-            if step.kind == "check":
-                body.extend([*requires, *ensures])
-                continue
             prefix = f"_{step.ident}__"
             renames = EmitInlineModuleFilter._definition_renames(step, prefix)
             helpers: Dict[str, ast.FunctionDef] = {}
@@ -71,7 +67,7 @@ class EmitInlineModuleFilter:
 
             call_ast = _collapse_double_dict(_renamed_copy(step.call_ast, renames))
             if step.kind == "tap":
-                body.extend(EmitInlineModuleFilter._tap_lines(step, call_ast, prefix, functions, requires))
+                body.extend(EmitInlineModuleFilter._tap_lines(step, call_ast, prefix, functions))
             elif step.kind == "valve":
                 predicate = (_collapse_double_dict(_renamed_copy(step.predicate_ast, renames))
                              if step.predicate_ast else None)
@@ -87,13 +83,13 @@ class EmitInlineModuleFilter:
                     condition = EmitInlineModuleFilter._predicate_condition(predicate, prefix, functions, helpers)
                 inner = EmitInlineModuleFilter._filter_lines(step, call_ast, prefix, functions)
                 body.append(f"if {condition}:")
-                body.extend(_indent([*requires, *inner, *ensures] or ["pass"]))
+                body.extend(_indent(inner or ["pass"]))
             else:
-                body.extend([*requires, *EmitInlineModuleFilter._filter_lines(step, call_ast, prefix, functions), *ensures])
+                body.extend(EmitInlineModuleFilter._filter_lines(step, call_ast, prefix, functions))
 
         body.append("return data")
         sections = [
-            "\n".join(sorted(imports.values()) + contract_imports(pipeline_ir.steps)),
+            "\n".join(sorted(imports.values())),
             "\n\n".join(definitions),
             "\n\n\n".join(functions),
             f"{'async ' if pipeline_ir.is_async else ''}def run(data):\n" + "\n".join(_indent(body)),
@@ -102,8 +98,7 @@ class EmitInlineModuleFilter:
 
         files = list(payload.get("files") or [])
         files.append({"path": os.path.join(package_dir, "pipeline.py"), "content": module})
-        files.append({"path": os.path.join(package_dir, "__init__.py"),
-                      "content": package_init(pipeline_ir.steps)})
+        files.append({"path": os.path.join(package_dir, "__init__.py"), "content": "from .pipeline import run\n\n__all__ = [\"run\"]\n"})
         return payload.insert("files", files)
 
     @staticmethod
@@ -119,7 +114,7 @@ class EmitInlineModuleFilter:
         return [f"data = {prefix}step(data)"]
 
     @staticmethod
-    def _tap_lines(step, fn: ast.FunctionDef, prefix: str, functions: List[str], requires=()) -> List[str]:
+    def _tap_lines(step, fn: ast.FunctionDef, prefix: str, functions: List[str]) -> List[str]:
         """Plane B: a Tap failure never halts the run (Exception only)."""
         if not step.is_async and EmitInlineModuleFilter._inlinable(fn, allow_final_return=False):
             inner = [ast.unparse(stmt) for stmt in EmitInlineModuleFilter._body_without_docstring(EmitInlineModuleFilter._rename_locals(fn, prefix))]
@@ -129,7 +124,7 @@ class EmitInlineModuleFilter:
         else:
             functions.append(_as_function(fn, f"{prefix}tap"))
             inner = [f"{prefix}tap(data)"]
-        return ["try:", *_indent([*requires, *inner] or ["pass"]), "except Exception:", "    pass"]
+        return ["try:", *_indent(inner or ["pass"]), "except Exception:", "    pass"]
 
     @staticmethod
     def _predicate_condition(fn: ast.FunctionDef, prefix: str, functions: List[str],

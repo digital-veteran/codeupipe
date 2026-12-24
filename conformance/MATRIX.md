@@ -9,11 +9,8 @@ if any target has a ❌.
 beside `run_async`, so only `python:run` and `rust:run` play them; the
 others show ➖. The targets are the Python dynamic run, async run and three
 compiled forms, the TypeScript run and its compiled form, the Rust run, async
-run and compiled form, and the Go run and its compiled form. `rust:static` and
-`go:static` also show ➖ for what their compilers cannot express.
-
-The `contract/` cases are about step contracts, which every target checks, live
-and compiled. A condition in Rust and in Go gives a bool, so it cannot raise.
+run and compiled form, and the Go run and its compiled form. `rust:static`,
+`typescript:static` and `go:static` also show ➖ for what their compilers cannot express.
 
 The fast modes (`python:static-steps`, `python:static-inline`) expose no State
 or Hooks, so they pass those cases as ✅\*. `static-observe` (compile with
@@ -25,31 +22,36 @@ function and has no such object. See
 
 | case | python:run | python:run_async | python:static-steps | python:static-inline | python:static-observe | typescript:run | typescript:static | rust:run | rust:run_async | rust:static | go:run | go:static |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `contract/changes-nothing-when-each-condition-holds` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-false-requires-stops-the-run-before-the-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-false-ensures-stops-the-run-after-the-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/the-first-false-condition-is-named` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-second-condition-of-a-class-has-a-number` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-condition-that-raises-stops-the-run-with-its-error` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| `contract/a-filter-that-a-valve-skips-is-not-checked` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-filter-that-a-valve-runs-requires` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-filter-that-a-valve-runs-ensures` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-tap-with-a-false-requires-does-not-stop-the-run` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-tap-with-a-true-requires-runs` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-pipeline-with-a-false-requires-runs-no-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-pipeline-with-a-false-ensures-fails-after-its-steps` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-pipeline-ensures-of-the-result` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/a-nested-pipeline-with-a-false-requires-fails-as-one-step` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/key-predicate-knows-each-type` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/key-predicate-true-is-not-a-number` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/key-predicate-one-is-not-a-bool` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/key-predicate-null-is-not-a-string` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/key-predicate-a-list-is-not-a-map` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `contract/key-predicate-null-is-not-an-absent-key` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `compiled-async/filter-waits-then-a-sync-filter-runs` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `compiled-async/failing-async-filter-stops-the-run` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `compiled-async/valve-around-an-async-filter-runs-when-true` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `compiled-async/valve-around-an-async-filter-skips-when-false` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `compiled-async/async-tap-failure-is-recorded-and-the-run-goes-on` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `compiled-async/async-hook-sees-each-step` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `compiled-async/async-hook-is-told-of-a-failing-async-step` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `compiled-async/nested-pipeline-with-an-async-step-runs-in-place` | ➖ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ➖ | ➖ |
+| `async/awaited-filter-keeps-the-order-and-the-output` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/awaited-tap-observes-without-changing-output` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/failing-awaited-tap-never-halts-the-run` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/failing-awaited-step-halts-the-run` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/valve-runs-an-awaited-filter-when-true` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/valve-skips-an-awaited-filter-when-false` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/awaited-predicate-admits-a-filter` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/awaited-predicate-refuses-a-filter` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/awaited-predicate-gates-an-awaited-filter` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/awaited-hooks-see-each-step` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/awaited-hooks-see-a-failing-step` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| `async/nested-pipeline-with-an-awaited-step` | ➖ | ➖ | ✅* | ✅* | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
 | `hook/lifecycle-on-success` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `hook/on-error-when-a-filter-fails` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `hook/not-notified-of-a-tap-failure` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `hook/on-error-names-a-failing-valve` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `key-predicate/knows-each-type` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `key-predicate/true-is-not-a-number` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `key-predicate/one-is-not-a-bool` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `key-predicate/null-is-not-a-string` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `key-predicate/a-list-is-not-a-map` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `key-predicate/null-is-not-an-absent-key` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/insert-adds-a-key` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/insert-overwrites` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/missing-key-reads-as-null` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -85,17 +87,17 @@ function and has no such object. See
 | `valve/sees-upstream-changes` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `valve/independent-gates` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-- **python:run**: 59 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:run_async**: 56 pass, 0 pass*, 0 fail, 3 unsupported
-- **python:static-steps**: 24 pass, 32 pass*, 0 fail, 3 unsupported
-- **python:static-inline**: 24 pass, 32 pass*, 0 fail, 3 unsupported
-- **python:static-observe**: 55 pass, 1 pass*, 0 fail, 3 unsupported
-- **typescript:run**: 56 pass, 0 pass*, 0 fail, 3 unsupported
-- **typescript:static**: 55 pass, 1 pass*, 0 fail, 3 unsupported
-- **rust:run**: 58 pass, 0 pass*, 0 fail, 1 unsupported
-- **rust:run_async**: 55 pass, 0 pass*, 0 fail, 4 unsupported
-- **rust:static**: 54 pass, 0 pass*, 0 fail, 5 unsupported
-- **go:run**: 55 pass, 0 pass*, 0 fail, 4 unsupported
-- **go:static**: 54 pass, 0 pass*, 0 fail, 5 unsupported
+- **python:run**: 44 pass, 0 pass*, 0 fail, 20 unsupported
+- **python:run_async**: 49 pass, 0 pass*, 0 fail, 15 unsupported
+- **python:static-steps**: 15 pass, 46 pass*, 0 fail, 3 unsupported
+- **python:static-inline**: 15 pass, 46 pass*, 0 fail, 3 unsupported
+- **python:static-observe**: 60 pass, 1 pass*, 0 fail, 3 unsupported
+- **typescript:run**: 49 pass, 0 pass*, 0 fail, 15 unsupported
+- **typescript:static**: 48 pass, 1 pass*, 0 fail, 15 unsupported
+- **rust:run**: 44 pass, 0 pass*, 0 fail, 20 unsupported
+- **rust:run_async**: 49 pass, 0 pass*, 0 fail, 15 unsupported
+- **rust:static**: 48 pass, 0 pass*, 0 fail, 16 unsupported
+- **go:run**: 41 pass, 0 pass*, 0 fail, 23 unsupported
+- **go:static**: 40 pass, 0 pass*, 0 fail, 24 unsupported
 
 ✅* passed everything the target can observe; it does not expose State or Hooks (the fast mode). ➖ the target cannot express the case.

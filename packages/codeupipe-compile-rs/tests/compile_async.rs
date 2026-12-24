@@ -127,24 +127,6 @@ fn an_async_hook_makes_the_run_async_with_an_observer_that_waits() {
 }
 
 #[test]
-fn an_async_step_with_a_step_contract_checks_in_an_async_function() {
-    let module = expect_module("AsyncContractPipeline", "async_contract.rs");
-    assert_async_entry(&module);
-    assert!(
-        module.contains("async fn cup_01_checked_async_checked("),
-        "{module}"
-    );
-    assert!(
-        module.contains("cup_01_checked_async(payload).await"),
-        "{module}"
-    );
-    assert!(
-        module.contains("if !cup_01_requires_1_key_predicate(payload) {"),
-        "{module}"
-    );
-}
-
-#[test]
 fn a_pipeline_of_sync_steps_has_no_async_code() {
     let module = compile(&["tests/fixtures/pricing".to_string()], "PricingPipeline").unwrap();
     assert!(!module.contains("async"), "{module}");

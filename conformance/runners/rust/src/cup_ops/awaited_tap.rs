@@ -1,5 +1,5 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
-use codeupipe::{AsyncTap, Conditions, Payload, StepFuture, Tap};
+use codeupipe::{AsyncTap, Payload, StepFuture, Tap};
 
 use super::YieldOnce;
 
@@ -12,8 +12,5 @@ impl<T: Tap + Send + Sync> AsyncTap for AwaitedTap<T> {
             YieldOnce::default().await;
             self.0.observe(payload)
         })
-    }
-    fn requires(&self) -> Conditions {
-        self.0.requires()
     }
 }

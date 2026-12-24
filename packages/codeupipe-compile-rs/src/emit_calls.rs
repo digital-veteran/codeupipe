@@ -4,10 +4,9 @@ use std::collections::HashMap;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
-use crate::contract::{Condition, Contract};
 use crate::lowered_step::LoweredStep;
 use crate::resolve_pipeline_filter::ResolvePipelineFilter;
-use crate::step::{Role, Step, StepPlan};
+use crate::step::StepPlan;
 
 /// `.await` when the call is async, and nothing when it is not.
 // cup: allow-plain a part of the emit step: the tokens of one call
@@ -25,8 +24,6 @@ pub(crate) struct Calls<'a> {
     lowered: std::slice::Iter<'a, LoweredStep>,
     /// One function for each nested pipeline, and the type of its parameter.
     pub(crate) nested: Vec<TokenStream>,
-    /// One function for each step with a step contract: the step with its checks.
-    pub(crate) checked: Vec<TokenStream>,
     payload_type: TokenStream,
     /// True in a module that runs with `run_observed_async`: the Observer is awaited, and an async step is.
     asynchronous: bool,
@@ -42,7 +39,6 @@ impl<'a> Calls<'a> {
         Calls {
             lowered: functions.iter(),
             nested: Vec::new(),
-            checked: Vec::new(),
             payload_type,
             asynchronous,
         }
@@ -51,82 +47,6 @@ impl<'a> Calls<'a> {
     fn next(&mut self) -> syn::Ident {
         let lowered = self.lowered.next().expect("a function for each step");
         format_ident!("{}", lowered.name)
-    }
-
-    /// One `if` for each condition: the first that is false gives the error.
-    fn checks(
-        &mut self,
-        label: &str,
-        side: &str,
-        conditions: &[Condition],
-        payload: &TokenStream,
-        fail: impl Fn(TokenStream) -> TokenStream,
-    ) -> Vec<TokenStream> {
-        conditions
-            .iter()
-            .map(|condition| {
-                let test = self.next();
-                let name = &condition.name;
-                let fail = fail(quote!(unmet(#label, #side, #name)));
-                quote!(if !#test(#payload) { #fail })
-            })
-            .collect()
-    }
-
-    /// The function of a Filter or a Tap. With a step contract, it is one that
-    /// makes the checks around the step.
-    fn step(&mut self, label: &str, step: &Step) -> syn::Ident {
-        let function = self.next();
-        if step.contract.is_empty() {
-            return function;
-        }
-        let payload = quote!(payload);
-        let fail = |error| quote!(return Err(#error););
-        let requires = self.checks(label, "requires", &step.contract.requires, &payload, fail);
-        let ensures = self.checks(label, "ensures", &step.contract.ensures, &payload, fail);
-        let name = format_ident!("{}_checked", function);
-        let doc = format!(" {}, with its step contract", step.type_name);
-        let payload_type = &self.payload_type;
-        let payload_type = match step.role {
-            Role::Filter => quote!(&mut #payload_type),
-            Role::Predicate | Role::Tap => quote!(&#payload_type),
-        };
-        let wait = dot_await(step.asynchronous);
-        let asyncness = step.asynchronous.then(|| quote!(async));
-        let call = if ensures.is_empty() {
-            quote!(#function(payload)#wait)
-        } else {
-            quote!(#function(payload)#wait?; #(#ensures)* Ok(()))
-        };
-        self.checked.push(quote! {
-            #[doc = #doc]
-            #asyncness fn #name(payload: #payload_type) -> Result<(), StepError> {
-                #(#requires)*
-                #call
-            }
-        });
-        name
-    }
-
-    /// The checks of the pipeline itself, before and after its steps. Only the
-    /// run fails: there is no step to name.
-    pub(crate) fn own_checks(
-        &mut self,
-        label: &str,
-        contract: &Contract,
-    ) -> (Vec<TokenStream>, Vec<TokenStream>) {
-        let payload = quote!(&payload);
-        let wait = dot_await(self.asynchronous);
-        let fail = |error| {
-            quote! {
-                let error = #error;
-                observer.on_error(None, &error, &payload) #wait;
-                return Err(error);
-            }
-        };
-        let requires = self.checks(label, "requires", &contract.requires, &payload, fail);
-        let ensures = self.checks(label, "ensures", &contract.ensures, &payload, fail);
-        (requires, ensures)
     }
 
     /// The label of each step, as the live pipeline gives it: the type name,
@@ -176,7 +96,7 @@ impl<'a> Calls<'a> {
             calls.push(match plan {
                 StepPlan::Tap(step) => {
                     let label = Self::label(&mut uses, &step.type_name);
-                    let tap = self.step(&label, step);
+                    let tap = self.next();
                     let wait = dot_await(step.asynchronous);
                     quote! {
                         if let Err(error) = #tap(&payload) #wait {
@@ -187,14 +107,15 @@ impl<'a> Calls<'a> {
                 }
                 StepPlan::Filter(step) => {
                     let label = Self::label(&mut uses, &step.type_name);
-                    let filter = self.step(&label, step);
+                    let filter = self.next();
                     let wait = dot_await(step.asynchronous);
                     let call = self.gated(&label, quote!(#filter(&mut payload) #wait));
                     self.watched(&label, call)
                 }
                 StepPlan::Valve(_, step) => {
                     let label = Self::label(&mut uses, &step.type_name);
-                    let (predicate, filter) = (self.next(), self.step(&label, step));
+                    let predicate = self.next();
+                    let filter = self.next();
                     let wait = dot_await(step.asynchronous);
                     let call = self.gated(&label, quote!(#filter(&mut payload) #wait));
                     let body = quote! {
@@ -206,9 +127,9 @@ impl<'a> Calls<'a> {
                     };
                     self.watched(&label, body)
                 }
-                StepPlan::Nested(name, contract, inner) => {
+                StepPlan::Nested(name, inner) => {
                     let label = Self::label(&mut uses, name);
-                    let function = self.nested_function(name, contract, inner);
+                    let function = self.nested_function(inner);
                     let wait = dot_await(ResolvePipelineFilter::waits(inner));
                     let wait_failed = dot_await(self.asynchronous);
                     let body = quote! {
@@ -235,40 +156,28 @@ impl<'a> Calls<'a> {
 
     /// The steps of a nested pipeline as one function. They are not observed,
     /// as the inner run of the live pipeline is not.
-    fn nested_function(
-        &mut self,
-        pipeline: &str,
-        contract: &Contract,
-        plans: &[StepPlan],
-    ) -> syn::Ident {
-        let payload = quote!(payload);
-        let fail = |error| quote!(return Err(#error););
-        let requires = self.checks(pipeline, "requires", &contract.requires, &payload, fail);
-        let ensures = self.checks(pipeline, "ensures", &contract.ensures, &payload, fail);
-        let mut uses = HashMap::new();
+    fn nested_function(&mut self, plans: &[StepPlan]) -> syn::Ident {
         let body: Vec<TokenStream> = plans
             .iter()
             .map(|plan| match plan {
                 StepPlan::Filter(step) => {
-                    let label = Self::label(&mut uses, &step.type_name);
-                    let f = self.step(&label, step);
+                    let f = self.next();
                     let wait = dot_await(step.asynchronous);
                     quote!(#f(payload)#wait?;)
                 }
                 StepPlan::Valve(_, step) => {
-                    let label = Self::label(&mut uses, &step.type_name);
-                    let (predicate, filter) = (self.next(), self.step(&label, step));
+                    let predicate = self.next();
+                    let filter = self.next();
                     let wait = dot_await(step.asynchronous);
                     quote!(if #predicate(payload) { #filter(payload)#wait?; })
                 }
                 StepPlan::Tap(step) => {
-                    let label = Self::label(&mut uses, &step.type_name);
-                    let t = self.step(&label, step);
+                    let t = self.next();
                     let wait = dot_await(step.asynchronous);
                     quote!(let _ = #t(payload)#wait;)
                 }
-                StepPlan::Nested(name, contract, inner) => {
-                    let f = self.nested_function(name, contract, inner);
+                StepPlan::Nested(_, inner) => {
+                    let f = self.nested_function(inner);
                     let wait = dot_await(ResolvePipelineFilter::waits(inner));
                     quote!(#f(payload)#wait?;)
                 }
@@ -279,58 +188,11 @@ impl<'a> Calls<'a> {
         let asyncness = ResolvePipelineFilter::waits(plans).then(|| quote!(async));
         self.nested.push(quote! {
             #asyncness fn #name(payload: &mut #payload_type) -> Result<(), StepError> {
-                #(#requires)*
                 #(#body)*
-                #(#ensures)*
                 Ok(())
             }
         });
         name
-    }
-}
-
-/// Whether the pipeline or one of its steps has a step contract.
-// cup: allow-plain a part of the emit step: a walk of the steps
-fn has_contract(contract: &Contract, plans: &[StepPlan]) -> bool {
-    !contract.is_empty()
-        || plans.iter().any(|plan| match plan {
-            StepPlan::Filter(step) | StepPlan::Valve(_, step) | StepPlan::Tap(step) => {
-                !step.contract.is_empty()
-            }
-            StepPlan::Nested(_, contract, inner) => has_contract(contract, inner),
-        })
-}
-
-/// The error of a step contract, for a module that has one.
-// cup: allow-plain a part of the emit step: the text of a type
-pub(crate) fn contract_support(contract: &Contract, plans: &[StepPlan]) -> TokenStream {
-    if !has_contract(contract, plans) {
-        return TokenStream::new();
-    }
-    quote! {
-        #[doc = " A condition of a step contract was false:"]
-        #[doc = " `error.downcast_ref::<StepContractError>()`."]
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub struct StepContractError {
-            #[doc = " The label of the step, or of the pipeline."]
-            pub step: &'static str,
-            #[doc = " `requires` or `ensures`."]
-            pub side: &'static str,
-            pub condition: &'static str,
-        }
-
-        impl std::fmt::Display for StepContractError {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                write!(f, "{} {} {}", self.step, self.side, self.condition)
-            }
-        }
-
-        impl std::error::Error for StepContractError {}
-
-        #[cold]
-        fn unmet(step: &'static str, side: &'static str, condition: &'static str) -> StepError {
-            Box::new(StepContractError { step, side, condition })
-        }
     }
 }
 

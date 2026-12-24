@@ -2,7 +2,7 @@
 """BuildPipelineFilter: the pipeline of a case, made from its steps."""
 
 import cup_ops as ops
-from codeupipe import KeyPredicate, Payload, Pipeline
+from codeupipe import Payload, Pipeline
 
 from .unsupported import Unsupported
 
@@ -39,12 +39,6 @@ _TAPS = {
     "noop": lambda spec: ops.NoopTap(),
 }
 
-_CONDITIONS = {
-    "key": lambda spec: KeyPredicate(spec["key"], spec.get("type")),
-    "equals": lambda spec: ops.EqualsPredicate(spec["key"], spec["value"]),
-    "fail": lambda spec: ops.FailPredicate(spec["message"]),
-}
-
 
 class BuildPipelineFilter:
     """Filter (sync).
@@ -62,7 +56,6 @@ class BuildPipelineFilter:
         names = {}
         pipeline = self.build(payload.get("case")["steps"], Pipeline, payload.get("predicates"),
                               names, payload.get("run_async"))
-        self.contract(pipeline, payload.get("case"))
         label = {step_label: names[id(step)] for step_label, step, _type in pipeline._steps}
         return payload.insert("pipeline", pipeline).insert("label", label)
 
@@ -81,7 +74,6 @@ class BuildPipelineFilter:
                 made = pipeline._steps[-1][1]  # the Valve that the pipeline made: the step that the label names
             elif kind == "pipeline":
                 made = self.build(step["steps"], ops.NestedPipeline, predicates, names)
-                self.contract(made, step)
                 pipeline.add_pipeline(made)
             else:
                 raise Unsupported(f"unknown step kind {kind!r}")
@@ -90,24 +82,17 @@ class BuildPipelineFilter:
 
     def filter(self, spec, run_async=False):
         if spec.get("async") and spec["op"] in _NATIVE_ASYNC_FILTERS:
-            return self.contract(_NATIVE_ASYNC_FILTERS[spec["op"]](spec), spec)
+            return _NATIVE_ASYNC_FILTERS[spec["op"]](spec)
         make = (_ASYNC_FILTERS if run_async else _FILTERS).get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown filter op {spec['op']!r}")
         made = make(spec)
-        return self.contract(ops.AwaitedFilter(made) if spec.get("async") else made, spec)
+        return ops.AwaitedFilter(made) if spec.get("async") else made
 
     def tap(self, spec):
         if spec.get("async") and spec["op"] in _NATIVE_ASYNC_TAPS:
-            return self.contract(_NATIVE_ASYNC_TAPS[spec["op"]](spec), spec)
+            return _NATIVE_ASYNC_TAPS[spec["op"]](spec)
         make = _TAPS.get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
-        return self.contract(make(spec), spec)
-
-    def contract(self, made, spec):
-        """The step, with the conditions that the case gives it (a step reads its contract from itself)."""
-        for side in ("requires", "ensures"):
-            if side in spec:
-                setattr(made, side, tuple(_CONDITIONS[one["op"]](one) for one in spec[side]))
-        return made
+        return make(spec)

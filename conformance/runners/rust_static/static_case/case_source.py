@@ -5,23 +5,13 @@ from .rust_literal import RustLiteral
 from .unsupported import Unsupported
 
 _AS = {"bool": "as_bool", "number": "as_f64", "text": "as_str"}
+_KEY_VARIANTS = {"null": "Value::Null", "bool": "Value::Bool(_)", "number": "Value::Number(_)",
+                 "string": "Value::String(_)", "list": "Value::List(_)", "map": "Value::Map(_)"}
 _TRUTHY = {"bool": "{read}.unwrap_or(false)", "number": "{read}.unwrap_or(0.0) != 0.0",
            "text": '!{read}.unwrap_or("").is_empty()',
            "any": ("match {read} {{ None | Some(Value::Null) => false, Some(Value::Bool(b)) => b, "
                    "Some(Value::Number(n)) => n != 0.0, Some(Value::String(s)) => !s.is_empty(), "
                    "Some(Value::List(l)) => !l.is_empty(), Some(Value::Map(m)) => !m.is_empty() }}")}
-
-_EQUALS = """pub struct EqualsPredicate {
-    pub key: String,
-    pub value: f64,
-}
-impl Predicate for EqualsPredicate {
-    fn test(&self, payload: &Payload) -> bool {
-        payload.get(&self.key).and_then(Value::as_f64) == Some(self.value)
-    }
-}
-"""
-
 
 # cup: allow-plain a writer that keeps the types and names of one case; WriteSourcesFilter is the step that uses it
 class CaseSource:
@@ -90,28 +80,6 @@ class CaseSource:
         self.items.append(f"pub struct {made};")
         return made
 
-    def contract(self, spec) -> str:
-        """The methods ``requires`` and ``ensures`` of a step or a pipeline, when the case gives it conditions."""
-        methods = ""
-        for side in ("requires", "ensures"):
-            if side in spec:
-                conditions = ", ".join(f"Box::new({self.condition(one)})" for one in spec[side])
-                methods += f"    fn {side}(&self) -> Conditions {{\n        vec![{conditions}]\n    }}\n"
-        return methods
-
-    def condition(self, spec) -> str:
-        key = self.literal.text(spec.get("key", ""))
-        if spec["op"] == "key":
-            kind = f"KeyType::{spec['type'].capitalize()}" if "type" in spec else "None"
-            return f"KeyPredicate::new({key}, {kind})"
-        if spec["op"] == "fail":
-            raise Unsupported("a Predicate in Rust gives a bool, and cannot fail")
-        if spec["op"] != "equals" or self.literal.kind(spec["value"]) != "number":
-            raise Unsupported("a condition is a key, or equals a number, here")
-        if _EQUALS not in self.items:
-            self.items.append(_EQUALS)
-        return f"EqualsPredicate {{ key: {key}.to_string(), value: {self.literal.of(spec['value'])} }}"
-
     def filter(self, spec, name) -> str:
         made, op, text = self.declare(name), spec["op"], self.literal.text
         result = "Ok(())"
@@ -153,7 +121,6 @@ class CaseSource:
     def impl_of(self, spec, made, role, body, result) -> str:
         """The impl of a Filter or a Tap, or of an AsyncFilter or an AsyncTap when the case says ``"async": true``.
         An async step waits first, as a real one does, and its result has a type."""
-        contract = self.contract(spec)
         if spec.get("async"):
             if role == "Filter":
                 head = f"impl AsyncFilter for {made} {{\n    fn call<'a>(&'a self, payload: &'a mut Payload) -> StepFuture<'a> {{"
@@ -161,12 +128,12 @@ class CaseSource:
                 head = f"impl AsyncTap for {made} {{\n    fn observe<'a>(&'a self, payload: &'a Payload) -> StepFuture<'a> {{"
             return (head + f"\n        Box::pin(async move {{\n            crate::exec::pause().await;\n            {body}\n"
                     f"            let outcome: Result<(), StepError> = {result};\n            outcome\n        }})\n    }}\n"
-                    f"{contract}}}\n")
+                    f"}}\n")
         if role == "Filter":
             return (f"impl Filter for {made} {{\n    fn call(&self, payload: &mut Payload) -> "
-                    f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{contract}}}\n")
+                    f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n}}\n")
         return (f"impl Tap for {made} {{\n    fn observe(&self, payload: &Payload) -> "
-                f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{contract}}}\n")
+                f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n}}\n")
 
     def merge(self, values) -> str:
         """One merge of a map. The values of a Map are of one type, so two types are written as ``Value``."""
@@ -189,6 +156,14 @@ class CaseSource:
             kind = self.types.get(key, "any")
             value = self.literal.any(when["value"]) if kind == "any" else self.literal.of(when["value"])
             test = f"{self.read(key)} == Some({value})"
+        elif when["op"] == "key":
+            # written out with has and get(..).cloned(), the uses of a Payload that the compiler allows
+            name = self.literal.text(key)
+            if "type" not in when:
+                test = f"payload.has({name})"
+            else:
+                variant = _KEY_VARIANTS[when["type"]]
+                test = f"payload.has({name}) && matches!(payload.get({name}).cloned(), Some({variant}))"
         else:
             raise Unsupported(f"unknown valve op {when['op']!r}")
         self.items.append(f"pub struct {made};\nimpl Predicate for {made} {{\n    fn test(&self, payload: &Payload) "
@@ -236,4 +211,4 @@ class CaseSource:
                 self.items.append("pub struct CaseHook;\nimpl AsyncHook for CaseHook {}\n")
         body = "\n        ".join(calls)
         self.items.append(f"pub struct {type_name};\nimpl NamedPipeline for {type_name} {{\n    fn add_steps(&self, "
-                          f"pipeline: &mut Pipeline) {{\n        {body}\n    }}\n{self.contract(spec)}}}\n")
+                          f"pipeline: &mut Pipeline) {{\n        {body}\n    }}\n}}\n")

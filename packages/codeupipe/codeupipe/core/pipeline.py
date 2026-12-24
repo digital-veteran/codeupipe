@@ -8,7 +8,7 @@ Filter, Taps observe, Hooks see the lifecycle, and State records what ran.
 
 import inspect
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple, TypeVar, Generic, Union
+from typing import Any, Dict, List, Optional, Tuple, TypeVar, Generic, Union
 from .payload import Payload
 from .filter import AsyncFilter, Filter
 from .tap import AsyncTap, Tap
@@ -16,7 +16,6 @@ from .hook import Hook
 from .state import State
 from .step_label import label_of
 from .async_step_in_sync_run import AsyncStepInSyncRun
-from .step_contract import StepContract, read_contract
 from .valve import Valve
 
 __all__ = ["Pipeline"]
@@ -35,13 +34,7 @@ class Pipeline(Generic[TInput, TOutput]):
     nested pipelines (.add_pipeline) and hooks (.use_hook). Run it with
     .run(payload), or .run_async(payload) when a step is async.
     After execution, inspect .state for execution metadata.
-
-    ``requires`` and ``ensures`` are the step contract of the pipeline itself:
-    Predicates on the input of a run and on its result.
     """
-
-    requires: Sequence[Any] = ()
-    ensures: Sequence[Any] = ()
 
     def __init__(self):
         self._preflight_key: Any = None
@@ -49,9 +42,6 @@ class Pipeline(Generic[TInput, TOutput]):
         self._steps: List[Tuple[str, Any, str]] = []  # (label, step, type)
         # A step's label is its class name, with #n from the second use.
         self._uses: Dict[str, int] = {}
-        self._contracts: Dict[str, StepContract] = {}  # label -> contract, for the steps that have one
-        self._own_contract_key: Any = None
-        self._own_contract_cache: Optional[StepContract] = None
         self._hooks: List[Hook] = []
         self._state: State = State()
         self._observe_timing: bool = False
@@ -79,22 +69,9 @@ class Pipeline(Generic[TInput, TOutput]):
         self._preflight_key = None  # shape changed
         return base if count == 1 else f"{base}#{count}"
 
-    def _add(self, step: Any, step_type: str, contract: Optional[StepContract]) -> None:
+    def _add(self, step: Any, step_type: str) -> None:
         label = self._label(step)
         self._steps.append((label, step, step_type))
-        if contract is not None:
-            self._contracts[label] = contract
-
-    def _own_contract(self) -> Optional[StepContract]:
-        """The contract of this pipeline. Read again only when it is set again."""
-        requires, ensures = self.requires, self.ensures
-        if not requires and not ensures:
-            return None
-        key = self._own_contract_key
-        if key is None or key[0] is not requires or key[1] is not ensures:
-            self._own_contract_cache = read_contract(self)
-            self._own_contract_key = (requires, ensures)
-        return self._own_contract_cache
 
     @staticmethod
     def _require(step: Any, method: str, what: str) -> None:
@@ -108,7 +85,7 @@ class Pipeline(Generic[TInput, TOutput]):
             raise TypeError("A Valve is added with add_valve(predicate, filter), not with add_filter.")
         self._require(filter, "call", "A Filter")
         step_type = "async_filter" if self._is_async_method(filter, "call") else "filter"
-        self._add(filter, step_type, read_contract(filter))
+        self._add(filter, step_type)
 
     def add_valve(self, predicate: Any, filter: Union[Filter[TInput, TOutput], AsyncFilter[TInput, TOutput]]) -> None:
         """Add a Valve: ``filter`` runs only when ``predicate.test(payload)`` is true.
@@ -123,16 +100,13 @@ class Pipeline(Generic[TInput, TOutput]):
                             "The condition comes first, then the Filter.")
         self._require(predicate, "test", "A Predicate")
         self._require(filter, "call", "A Filter")
-        self._add(Valve(filter, predicate), "valve", read_contract(filter))
+        self._add(Valve(filter, predicate), "valve")
 
     def add_tap(self, tap: Union[Tap, AsyncTap]) -> None:
         """Add a Tap. A tap whose ``observe`` is a coroutine needs ``run_async()``."""
         self._require(tap, "observe", "A Tap")
         step_type = "async_tap" if self._is_async_method(tap, "observe") else "tap"
-        contract = read_contract(tap)
-        if contract is not None and contract.ensures:
-            raise TypeError(f"A Tap has no ensures: it does not write to the Payload. {tap!r} has one.")
-        self._add(tap, step_type, contract)
+        self._add(tap, step_type)
 
     def use_hook(self, hook: Hook) -> None:
         """Attach a lifecycle hook. A hook with coroutine methods needs ``run_async()``."""
@@ -143,8 +117,7 @@ class Pipeline(Generic[TInput, TOutput]):
         """Nest a Pipeline as a single step inside this Pipeline."""
         if not isinstance(pipeline, Pipeline):
             raise TypeError(f"add_pipeline takes a Pipeline. {pipeline!r} is not one.")
-        pipeline._own_contract()  # refuse a wrong one now. Its own run checks it
-        self._add(pipeline, "pipeline", None)
+        self._add(pipeline, "pipeline")
 
     def observe(self, *, timing: bool = True, lineage: bool = False) -> None:
         """Enable observation features (timing, lineage tracking)."""
@@ -171,10 +144,6 @@ class Pipeline(Generic[TInput, TOutput]):
     async def _run_fast(self, initial_payload: Payload[TInput], state: State) -> Payload[TOutput]:
         """Hot path for simple pipelines: no hooks, no timing, no lineage."""
         payload = initial_payload.copy()  # the caller's Payload is not changed
-        contracts = self._contracts
-        own = self._own_contract()
-        if own is not None:
-            own.check_requires(type(self).__name__, payload)
         for name, step, step_type in self._steps:
             if step_type == "tap":
                 self._observe(name, step, payload, state)
@@ -197,9 +166,6 @@ class Pipeline(Generic[TInput, TOutput]):
                 if not step._predicate(payload):
                     state.mark_skipped(name)
                     continue
-            contract = contracts.get(name)
-            if contract is not None:
-                contract.check_requires(name, payload)
             if step_type == "valve":
                 result = step._inner.call(payload)
                 payload = await result if inspect.isawaitable(result) else result
@@ -207,12 +173,8 @@ class Pipeline(Generic[TInput, TOutput]):
                 payload = await step.call(payload)  # type: ignore[attr-defined]
             else:
                 payload = step.call(payload)  # type: ignore[attr-defined]
-            if contract is not None:
-                contract.check_ensures(name, payload)
             state.mark_executed(name)
 
-        if own is not None:
-            own.check_ensures(type(self).__name__, payload)
         return payload  # type: ignore[return-value]
 
     @staticmethod
@@ -252,12 +214,8 @@ class Pipeline(Generic[TInput, TOutput]):
         for hook in self._hooks:
             await self._invoke(hook.before, None, payload)
 
-        contracts = self._contracts
         _failing: Any = None  # the step running when an exception escapes
         try:
-            own = self._own_contract()
-            if own is not None:
-                own.check_requires(type(self).__name__, payload)
             for name, step, step_type in self._steps:
                 _step_name = name
                 _step_t0 = None
@@ -284,26 +242,16 @@ class Pipeline(Generic[TInput, TOutput]):
                     state.mark_executed(name)
                 elif step_type == "valve":
                     if step._predicate(payload):
-                        contract = contracts.get(name)
-                        if contract is not None:
-                            contract.check_requires(name, payload)
                         result = step._inner.call(payload)
                         payload = await result if inspect.isawaitable(result) else result
-                        if contract is not None:
-                            contract.check_ensures(name, payload)
                         state.mark_executed(name)
                     else:
                         state.mark_skipped(name)
                 else:
-                    contract = contracts.get(name)
-                    if contract is not None:
-                        contract.check_requires(name, payload)
                     if step_type == "async_filter":
                         payload = await step.call(payload)  # type: ignore[attr-defined]
                     else:
                         payload = step.call(payload)  # type: ignore[attr-defined]
-                    if contract is not None:
-                        contract.check_ensures(name, payload)
                     state.mark_executed(name)
 
                 for hook in self._hooks:
@@ -315,8 +263,6 @@ class Pipeline(Generic[TInput, TOutput]):
                     self._stamp(payload, name)
 
             _failing = _step_t0 = None  # each step has ended: what fails now is the pipeline
-            if own is not None:
-                own.check_ensures(type(self).__name__, payload)
 
         except Exception as e:
             if _step_t0 is not None and _step_name is not None and self._observe_timing:
@@ -343,20 +289,14 @@ class Pipeline(Generic[TInput, TOutput]):
         (they govern Plane A). BaseExceptions such as KeyboardInterrupt still
         propagate.
         """
-        contract = self._contracts.get(name)
         try:
-            if contract is not None:
-                contract.check_requires(name, payload)
             tap.observe(payload)
         except Exception as error:
             state.record_error(name, error)
 
     async def _observe_async(self, name: str, tap: Any, payload: Payload, state: State) -> None:
         """``_observe`` for a Tap whose ``observe`` may be a coroutine."""
-        contract = self._contracts.get(name)
         try:
-            if contract is not None:
-                contract.check_requires(name, payload)
             result = tap.observe(payload)
             if inspect.isawaitable(result):
                 await result
@@ -451,12 +391,8 @@ class Pipeline(Generic[TInput, TOutput]):
         _step_name: Optional[str] = None
         _step_t0: Optional[float] = None
         _failing: Optional[str] = None  # the step running when an exception escapes
-        contracts = self._contracts
 
         try:
-            own = self._own_contract()
-            if own is not None:
-                own.check_requires(type(self).__name__, payload)
             for name, step, step_type in self._steps:
                 _step_name = name
                 _step_t0 = None
@@ -480,23 +416,12 @@ class Pipeline(Generic[TInput, TOutput]):
                     # The Pipeline asks the Predicate itself: a flag on the
                     # Valve would be shared by each run that is in progress.
                     if step._predicate(payload):
-                        contract = contracts.get(name)
-                        if contract is not None:
-                            contract.check_requires(name, payload)
                         payload = step._sync_inner(payload)  # admitted by _has_sync_path
-                        if contract is not None:
-                            contract.check_ensures(name, payload)
                         state.mark_executed(name)
                     else:
                         state.mark_skipped(name)
                 else:
-                    contract = contracts.get(name)
-                    if contract is None:
-                        payload = step.call(payload)  # type: ignore[attr-defined]
-                    else:
-                        contract.check_requires(name, payload)
-                        payload = step.call(payload)  # type: ignore[attr-defined]
-                        contract.check_ensures(name, payload)
+                    payload = step.call(payload)  # type: ignore[attr-defined]
                     state.mark_executed(name)
                 for hook in hooks:
                     hook.after(name, payload)
@@ -507,8 +432,6 @@ class Pipeline(Generic[TInput, TOutput]):
                     self._stamp(payload, name)
 
             _failing = _step_t0 = None  # each step has ended: what fails now is the pipeline
-            if own is not None:
-                own.check_ensures(type(self).__name__, payload)
 
         except Exception as e:
             if timed and _step_t0 is not None and _step_name is not None:

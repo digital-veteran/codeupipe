@@ -6,7 +6,7 @@ use syn::visit_mut::VisitMut;
 use syn::{Expr, FnArg, ImplItem, ImplItemFn, Item, Pat, Stmt, Type, UseTree};
 
 use crate::compile_run::CompileRun;
-use crate::contract::{Contract, KeyTest};
+use crate::key_test::KeyTest;
 use crate::key_type::KeyType;
 use crate::key_use::KeyUse;
 use crate::lowered_step::LoweredStep;
@@ -18,8 +18,7 @@ use crate::step::{Role, Step, StepPlan};
 
 /// Each step to a plain function on the compiled struct: the body of its
 /// `call` (a Filter), `test` (a Predicate) or `observe` (a Tap), rewritten by
-/// PayloadRewriter. The `use` items of the step file come with it. Each
-/// condition of a step contract is a Predicate, after its step.
+/// PayloadRewriter. The `use` items of the step file come with it.
 pub struct LowerStepsFilter;
 
 impl LowerStepsFilter {
@@ -160,26 +159,6 @@ impl LowerStepsFilter {
         Ok(future.block.clone())
     }
 
-    /// The conditions of a step contract, `requires` first.
-    fn lower_contract(
-        run: &mut CompileRun,
-        contract: &Contract,
-        number: &str,
-    ) -> Result<(), Refusal> {
-        let before = run.uses.len();
-        for (side, conditions) in contract.sides() {
-            for (at, condition) in conditions.iter().enumerate() {
-                let step = &condition.predicate;
-                let name = Self::snake(&step.type_name);
-                Self::lower(run, step, format!("{number}_{side}_{}_{name}", at + 1))?;
-            }
-        }
-        for key_use in &mut run.uses[before..] {
-            key_use.asks = true;
-        }
-        Ok(())
-    }
-
     fn lower(run: &mut CompileRun, step: &Step, name: String) -> Result<(), Refusal> {
         if let Some(test) = &step.key_test {
             Self::lower_key_test(run, step, test, name);
@@ -284,18 +263,14 @@ impl LowerStepsFilter {
     }
 
     /// Each step in order, also the steps of a nested pipeline. `count` numbers
-    /// them, and a nested pipeline that has a step contract.
+    /// them.
     fn lower_all(
         run: &mut CompileRun,
         plans: &[StepPlan],
         count: &mut usize,
     ) -> Result<(), Refusal> {
         for plan in plans {
-            if let StepPlan::Nested(_, contract, inner) = plan {
-                if !contract.is_empty() {
-                    *count += 1;
-                    Self::lower_contract(run, contract, &format!("cup_{count:02}"))?;
-                }
+            if let StepPlan::Nested(_, inner) = plan {
                 Self::lower_all(run, inner, count)?;
                 continue;
             }
@@ -308,7 +283,6 @@ impl LowerStepsFilter {
                         step,
                         format!("{number}_{}", Self::snake(&step.type_name)),
                     )?;
-                    Self::lower_contract(run, &step.contract, &number)?;
                 }
                 StepPlan::Valve(predicate, filter) => {
                     Self::lower(
@@ -321,7 +295,6 @@ impl LowerStepsFilter {
                         filter,
                         format!("{number}_{}", Self::snake(&filter.type_name)),
                     )?;
-                    Self::lower_contract(run, &filter.contract, &number)?;
                 }
                 StepPlan::Nested(..) => unreachable!("handled above"),
             }
@@ -341,8 +314,6 @@ impl Filter<CompileRun> for LowerStepsFilter {
         run.snapshot = false;
         run.merges = false;
         let plans = run.steps.clone();
-        let contract = run.contract.clone();
-        Self::lower_contract(run, &contract, "cup_00")?;
         Self::lower_all(run, &plans, &mut 0)?;
         Ok(())
     }

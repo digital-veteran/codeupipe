@@ -18,7 +18,6 @@ export const PRIMITIVE_FILE_NAME = "CUP-I006";
 export const PRIMITIVE_ROLE_SUFFIX = "CUP-I007";
 export const LOGIC_OUTSIDE_PRIMITIVE = "CUP-I008";
 export const MARKER_ALLOWS_NOTHING = "CUP-I009";
-export const CONTRACT_NOT_CHECKED = "CUP-I010";
 
 /** The rules whose findings are warnings. */
 export const WARNINGS = new Set([LOGIC_OUTSIDE_PRIMITIVE, MARKER_ALLOWS_NOTHING]);
@@ -39,7 +38,6 @@ export const RULES: Record<string, string> = {
   [PRIMITIVE_ROLE_SUFFIX]: "primitive-role-suffix",
   [LOGIC_OUTSIDE_PRIMITIVE]: "logic-outside-primitive",
   [MARKER_ALLOWS_NOTHING]: "marker-allows-nothing",
-  [CONTRACT_NOT_CHECKED]: "contract-not-checked",
 };
 
 const NAMED_CLASS = "Define it at module level as a named class (a Valve predicate: a class with test(payload)) "
@@ -68,8 +66,6 @@ const FIX: Record<string, string> = {
     + "For logic that must be plain code, say why: // cup: allow-plain <reason>",
   [MARKER_ALLOWS_NOTHING]: "Remove it, or put it on the line of the finding that it is for. A comment that allows nothing "
     + "says that the code has an exception that it does not have.",
-  [CONTRACT_NOT_CHECKED]: "The Pipeline reads `requires` and `ensures` from a Filter, from a Pipeline, and `requires` from a Tap "
-    + "(conformance/API.md, \"Step contracts\"). Nothing else is checked.",
 };
 
 /** What to do about a finding of `rule`. */

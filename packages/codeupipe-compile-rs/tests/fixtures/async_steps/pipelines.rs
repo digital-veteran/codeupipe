@@ -1,7 +1,7 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
 use codeupipe::{NamedPipeline, Pipeline};
 
-use super::steps::{AddOne, AuditAsync, CheckedAsync, DoubleAsync, IsSmall, LogAsyncHook};
+use super::steps::{AddOne, AuditAsync, DoubleAsync, IsSmall, LogAsyncHook};
 
 /// A sync Filter and an async one: the sync one is called without a wait.
 pub struct AsyncFilterPipeline;
@@ -60,11 +60,3 @@ impl NamedPipeline for AsyncHookPipeline {
     }
 }
 
-/// An async step with a step contract: its check is an `async` function too.
-pub struct AsyncContractPipeline;
-
-impl NamedPipeline for AsyncContractPipeline {
-    fn add_steps(&self, pipeline: &mut Pipeline) {
-        pipeline.add_filter(CheckedAsync);
-    }
-}

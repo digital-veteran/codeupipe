@@ -46,9 +46,7 @@ func (r *resolver) pipeline(name string, made ast.Expr) (*PipelinePlan, error) {
 			return nil, err
 		}
 	}
-	contract, err := r.contract(name, made, nil, false)
-	plan.Contract = contract
-	return plan, err
+	return plan, nil
 }
 
 // add reads one call on the pipeline.
@@ -81,11 +79,7 @@ func (r *resolver) add(plan *PipelinePlan, statement ast.Stmt, locals map[types.
 		if err != nil {
 			return err
 		}
-		contract, err := r.contract(unit.Type, args[0], unit, kind == tapStep)
-		if err != nil {
-			return err
-		}
-		plan.Steps = append(plan.Steps, &PlannedStep{Kind: kind, Label: plan.label(unit.Type), Unit: unit, Contract: contract})
+		plan.Steps = append(plan.Steps, &PlannedStep{Kind: kind, Label: plan.label(unit.Type), Unit: unit})
 	case "AddValve":
 		when, err := r.unit(args[0], "Test")
 		if err != nil {
@@ -95,11 +89,7 @@ func (r *resolver) add(plan *PipelinePlan, statement ast.Stmt, locals map[types.
 		if err != nil {
 			return err
 		}
-		contract, err := r.contract(unit.Type, args[1], unit, false)
-		if err != nil {
-			return err
-		}
-		plan.Steps = append(plan.Steps, &PlannedStep{Kind: valveStep, Label: plan.label(unit.Type), Unit: unit, When: when, Contract: contract})
+		plan.Steps = append(plan.Steps, &PlannedStep{Kind: valveStep, Label: plan.label(unit.Type), Unit: unit, When: when})
 	case "AddPipeline":
 		return r.nested(plan, args[0], locals)
 	case "UseHook":

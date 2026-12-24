@@ -7,11 +7,11 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use codeupipe::{Filter, Hook, Payload, Pipeline, Predicate, State, StepError, Tap};
 
-use crate::cup_ops::{AwaitedFilter, AwaitedHook, AwaitedTap, Contract, NestedPipeline};
+use crate::cup_ops::{AwaitedFilter, AwaitedHook, AwaitedTap, NestedPipeline};
 
 pub trait Target: 'static {
-    /// A pipeline with the step contract of the case, and no steps yet.
-    fn with_contract(contract: Contract) -> Self;
+    /// A pipeline with no steps yet.
+    fn named() -> Self;
     fn filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F);
     /// `filter` as an async step (`"async": true` in a case).
     fn waiting_filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F);
@@ -31,8 +31,8 @@ pub trait Target: 'static {
 }
 
 impl Target for Pipeline {
-    fn with_contract(contract: Contract) -> Self {
-        Pipeline::named(NestedPipeline(contract))
+    fn named() -> Self {
+        Pipeline::named(NestedPipeline)
     }
     fn filter<F: Filter + Send + Sync + 'static>(&mut self, filter: F) {
         self.add_filter(filter);
@@ -89,9 +89,9 @@ impl Mixed {
 
 // cup: allow-plain an edge of the runner: it hands each call to run_async
 impl Target for Mixed {
-    fn with_contract(contract: Contract) -> Self {
+    fn named() -> Self {
         Mixed {
-            pipeline: Pipeline::named(NestedPipeline(contract)),
+            pipeline: Pipeline::named(NestedPipeline),
             added: 0,
         }
     }

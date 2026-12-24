@@ -70,7 +70,7 @@ test("--exclude a directory", () => {
 test("with no paths, they come from cup.config.json", () => {
   const root = project({
     "discount.ts": BAD,
-    "cup.config.json": JSON.stringify({ lint: { paths: ["."], disable: ["CUP-I006", "CUP-I007"], pipelines: ["app:order"] } }),
+    "cup.config.json": JSON.stringify({ lint: { paths: ["."], disable: ["CUP-I006", "CUP-I007"] } }),
   });
   assert.equal(run(root).code, 0);
   assert.equal(run(root, "discount.ts").code, 1);

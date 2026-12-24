@@ -1,5 +1,5 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-use codeupipe::{AsyncFilter, AsyncHook, AsyncTap, Conditions, Filter, KeyPredicate, Payload, Predicate, StepError, StepFuture, Value};
+use codeupipe::{AsyncFilter, AsyncHook, AsyncTap, Filter, KeyPredicate, Payload, Predicate, StepError, StepFuture, Value};
 
 /// A Filter that waits, written as a future.
 pub struct DoubleAsync;
@@ -44,22 +44,6 @@ impl AsyncTap for AuditAsync {
             let _ = n;
             Ok(())
         })
-    }
-}
-
-/// An async Filter with a step contract: `n` must be there.
-pub struct CheckedAsync;
-
-impl AsyncFilter for CheckedAsync {
-    fn call<'a>(&'a self, payload: &'a mut Payload) -> StepFuture<'a> {
-        Box::pin(async move {
-            payload.insert("n", 5.0);
-            Ok(())
-        })
-    }
-
-    fn requires(&self) -> Conditions {
-        vec![Box::new(KeyPredicate::new("n", None))]
     }
 }
 

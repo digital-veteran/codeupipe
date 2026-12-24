@@ -173,6 +173,10 @@ func tapOf(spec map[string]any) (codeupipe.Tap, error) {
 }
 
 // predicateOf gives the Predicate of the "when" of a valve.
+// keyTypes are the types of a key predicate, by the name a case gives them.
+var keyTypes = map[string]codeupipe.KeyType{"null": codeupipe.KeyNull, "bool": codeupipe.KeyBool,
+	"number": codeupipe.KeyNumber, "string": codeupipe.KeyString, "list": codeupipe.KeyList, "map": codeupipe.KeyMap}
+
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 func predicateOf(when map[string]any) (codeupipe.Predicate, error) {
 	op, err := text(when, "op")
@@ -189,26 +193,11 @@ func predicateOf(when map[string]any) (codeupipe.Predicate, error) {
 		return cup_ops.EqualsPredicate{Key: key, Value: value}, err
 	case "truthy":
 		return cup_ops.TruthyPredicate{Key: key}, nil
-	}
-	return nil, unsupported(fmt.Sprintf("unknown valve op '%s'", op))
-}
-
-// keyTypes are the types of a condition with the op "key".
-var keyTypes = map[string]codeupipe.KeyType{"null": codeupipe.KeyNull, "bool": codeupipe.KeyBool,
-	"number": codeupipe.KeyNumber, "string": codeupipe.KeyString, "list": codeupipe.KeyList, "map": codeupipe.KeyMap}
-
-// conditionOf gives one condition of a step contract.
-// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
-func conditionOf(spec map[string]any) (codeupipe.Predicate, error) {
-	switch spec["op"] {
-	case "fail":
-		return nil, unsupported("a Predicate in Go gives a bool, and cannot fail")
 	case "key":
-		key, err := text(spec, "key")
-		if err != nil || spec["type"] == nil {
-			return codeupipe.KeyPredicate{Key: key}, err
+		if when["type"] == nil {
+			return codeupipe.KeyPredicate{Key: key}, nil
 		}
-		name, err := text(spec, "type")
+		name, err := text(when, "type")
 		if err != nil {
 			return nil, err
 		}
@@ -217,42 +206,7 @@ func conditionOf(spec map[string]any) (codeupipe.Predicate, error) {
 		}
 		return codeupipe.KeyPredicate{Key: key, Type: keyTypes[name]}, nil
 	}
-	return predicateOf(spec)
-}
-
-// contractOf gives the "requires" and "ensures" of a step or of the case.
-// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
-func contractOf(spec map[string]any) (cup_ops.Contract, error) {
-	var contract cup_ops.Contract
-	for name, side := range map[string]*[]codeupipe.Predicate{"requires": &contract.Needs, "ensures": &contract.Promises} {
-		given, _ := spec[name].([]any)
-		for _, item := range given {
-			one, ok := item.(map[string]any)
-			if !ok {
-				return contract, unsupported("a condition is not an object")
-			}
-			condition, err := conditionOf(one)
-			if err != nil {
-				return contract, err
-			}
-			*side = append(*side, condition)
-		}
-	}
-	return contract, nil
-}
-
-// contracted gives filter, with the step contract of the step when it has one.
-// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
-func contracted(spec map[string]any) (codeupipe.Filter, error) {
-	filter, err := filterOf(spec)
-	if err != nil {
-		return nil, err
-	}
-	contract, err := contractOf(spec)
-	if err != nil || contract.Needs == nil && contract.Promises == nil {
-		return filter, err
-	}
-	return cup_ops.ContractedFilter{Filter: filter, Contract: contract}, nil
+	return nil, unsupported(fmt.Sprintf("unknown valve op '%s'", op))
 }
 
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
@@ -282,7 +236,7 @@ func build(steps []any, pipeline *codeupipe.Pipeline) error {
 		}
 		switch kind {
 		case "filter":
-			filter, err := contracted(spec)
+			filter, err := filterOf(spec)
 			if err != nil {
 				return err
 			}
@@ -291,13 +245,6 @@ func build(steps []any, pipeline *codeupipe.Pipeline) error {
 			tap, err := tapOf(spec)
 			if err != nil {
 				return err
-			}
-			contract, err := contractOf(spec)
-			if err != nil {
-				return err
-			}
-			if contract.Needs != nil {
-				tap = cup_ops.ContractedTap{Tap: tap, Needs: contract.Needs}
 			}
 			pipeline.AddTap(tap)
 		case "valve":
@@ -313,17 +260,13 @@ func build(steps []any, pipeline *codeupipe.Pipeline) error {
 			if err != nil {
 				return err
 			}
-			filter, err := contracted(gated)
+			filter, err := filterOf(gated)
 			if err != nil {
 				return err
 			}
 			pipeline.AddValve(predicate, filter)
 		case "pipeline":
-			contract, err := contractOf(spec)
-			if err != nil {
-				return err
-			}
-			inner := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{Contract: contract})
+			inner := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{})
 			steps, err := stepsOf(spec)
 			if err != nil {
 				return err
@@ -389,11 +332,7 @@ func runCase(spec map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	contract, err := contractOf(spec)
-	if err != nil {
-		return nil, err
-	}
-	pipeline := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{Contract: contract})
+	pipeline := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{})
 	if err := build(steps, pipeline); err != nil {
 		return nil, err
 	}

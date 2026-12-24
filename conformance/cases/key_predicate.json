@@ -1,0 +1,302 @@
+[
+  {
+    "id": "key-predicate/knows-each-type",
+    "steps": [
+      {
+        "kind": "valve",
+        "name": "gate_0",
+        "when": {
+          "op": "key",
+          "key": "null",
+          "type": "null"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_0",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_1",
+        "when": {
+          "op": "key",
+          "key": "bool",
+          "type": "bool"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_1",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_2",
+        "when": {
+          "op": "key",
+          "key": "number",
+          "type": "number"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_2",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_3",
+        "when": {
+          "op": "key",
+          "key": "string",
+          "type": "string"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_3",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_4",
+        "when": {
+          "op": "key",
+          "key": "list",
+          "type": "list"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_4",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_5",
+        "when": {
+          "op": "key",
+          "key": "map",
+          "type": "map"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_5",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_6",
+        "when": {
+          "op": "key",
+          "key": "null"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_6",
+          "value": 1
+        }
+      }
+    ],
+    "input": {
+      "null": null,
+      "bool": false,
+      "number": 1.5,
+      "string": "",
+      "list": [],
+      "map": {}
+    },
+    "expect": {
+      "output": {
+        "null": null,
+        "bool": false,
+        "number": 1.5,
+        "string": "",
+        "list": [],
+        "map": {},
+        "ran_0": 1,
+        "ran_1": 1,
+        "ran_2": 1,
+        "ran_3": 1,
+        "ran_4": 1,
+        "ran_5": 1,
+        "ran_6": 1
+      },
+      "state": {
+        "executed": [
+          "gate_0",
+          "gate_1",
+          "gate_2",
+          "gate_3",
+          "gate_4",
+          "gate_5",
+          "gate_6"
+        ],
+        "skipped": []
+      }
+    }
+  },
+  {
+    "id": "key-predicate/true-is-not-a-number",
+    "steps": [
+      {
+        "kind": "valve",
+        "name": "gate_0",
+        "when": {
+          "op": "key",
+          "key": "k",
+          "type": "number"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_0",
+          "value": 1
+        }
+      }
+    ],
+    "input": {
+      "k": true
+    },
+    "expect": {
+      "output": {
+        "k": true
+      },
+      "state": {
+        "executed": [],
+        "skipped": [
+          "gate_0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "key-predicate/one-is-not-a-bool",
+    "steps": [
+      {
+        "kind": "valve",
+        "name": "gate_0",
+        "when": {
+          "op": "key",
+          "key": "k",
+          "type": "bool"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_0",
+          "value": 1
+        }
+      }
+    ],
+    "input": {
+      "k": 1
+    },
+    "expect": {
+      "output": {
+        "k": 1
+      },
+      "state": {
+        "executed": [],
+        "skipped": [
+          "gate_0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "key-predicate/null-is-not-a-string",
+    "steps": [
+      {
+        "kind": "valve",
+        "name": "gate_0",
+        "when": {
+          "op": "key",
+          "key": "k",
+          "type": "string"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_0",
+          "value": 1
+        }
+      }
+    ],
+    "input": {
+      "k": null
+    },
+    "expect": {
+      "output": {
+        "k": null
+      },
+      "state": {
+        "executed": [],
+        "skipped": [
+          "gate_0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "key-predicate/a-list-is-not-a-map",
+    "steps": [
+      {
+        "kind": "valve",
+        "name": "gate_0",
+        "when": {
+          "op": "key",
+          "key": "k",
+          "type": "map"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_0",
+          "value": 1
+        }
+      }
+    ],
+    "input": {
+      "k": []
+    },
+    "expect": {
+      "output": {
+        "k": []
+      },
+      "state": {
+        "executed": [],
+        "skipped": [
+          "gate_0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "key-predicate/null-is-not-an-absent-key",
+    "steps": [
+      {
+        "kind": "valve",
+        "name": "gate_0",
+        "when": {
+          "op": "key",
+          "key": "k",
+          "type": "null"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_0",
+          "value": 1
+        }
+      }
+    ],
+    "input": {},
+    "expect": {
+      "output": {},
+      "state": {
+        "executed": [],
+        "skipped": [
+          "gate_0"
+        ]
+      }
+    }
+  }
+]

@@ -46,8 +46,7 @@ import { INNER_STATES, RUN_AGAIN, TAPS } from "./cup-ops/sink.ts";
 import { TruthyPredicate } from "./cup-ops/truthy-predicate.ts";
 
 type Spec = Record<string, any>;
-type Case = { id: string; hooks?: boolean; given_state?: boolean; steps: Spec[]; input: Record<string, unknown>;
-  requires?: Spec[]; ensures?: Spec[] };
+type Case = { id: string; hooks?: boolean; given_state?: boolean; steps: Spec[]; input: Record<string, unknown> };
 
 class Unsupported extends Error {}
 
@@ -88,23 +87,16 @@ function makePredicate(when: Spec): Predicate {
   }
 }
 
-/** Gives a step the step contract that the case has for it. */
-function contracted<S extends object>(step: S, spec: { requires?: Spec[]; ensures?: Spec[] }): S {
-  if (spec.requires !== undefined) Object.assign(step, { requires: spec.requires.map(makePredicate) });
-  if (spec.ensures !== undefined) Object.assign(step, { ensures: spec.ensures.map(makePredicate) });
-  return step;
-}
-
 function build(steps: Spec[], pipeline: Pipeline): Pipeline {
   for (const step of steps) {
     if (step.kind === "filter") {
-      pipeline.addFilter(contracted(makeFilter(step), step));
+      pipeline.addFilter(makeFilter(step));
     } else if (step.kind === "tap") {
-      pipeline.addTap(contracted(makeTap(step), step));
+      pipeline.addTap(makeTap(step));
     } else if (step.kind === "valve") {
-      pipeline.addValve(makePredicate(step.when), contracted(makeFilter(step.filter), step.filter));
+      pipeline.addValve(makePredicate(step.when), makeFilter(step.filter));
     } else if (step.kind === "pipeline") {
-      pipeline.addPipeline(build(step.steps, contracted(new NestedPipeline(), step)));
+      pipeline.addPipeline(build(step.steps, new NestedPipeline()));
     } else {
       throw new Unsupported(`unknown step kind '${step.kind}'`);
     }
@@ -125,7 +117,7 @@ function namesByLabel(pipeline: Pipeline, steps: Spec[]): Map<string, string> {
 
 async function runCase(spec: Case): Promise<Record<string, unknown>> {
   const events: string[] = [];
-  const pipeline = build(spec.steps, contracted(new Pipeline(), spec));
+  const pipeline = build(spec.steps, new Pipeline());
   const names = namesByLabel(pipeline, spec.steps);
   const named = (label: string) => names.get(label) ?? label;
   if (spec.hooks) pipeline.useHook(new RecordHook(events));
@@ -172,92 +164,62 @@ const CLASS_OF: Record<string, [string, string]> = {
   merge: ["MergeFilter", "merge-filter"], has: ["HasFilter", "has-filter"], mutate: ["MutateFilter", "mutate-filter"],
   hook: ["RecordHook", "record-hook"], fail: ["FailFilter", "fail-filter"], run_again: ["RunAgainFilter", "run-again-filter"], record: ["RecordTap", "record-tap"], "tap:fail": ["FailTap", "fail-tap"],
   noop: ["NoopTap", "noop-tap"], to_dict: ["ToDictFilter", "to-dict-filter"], fork: ["ForkFilter", "fork-filter"], equals: ["EqualsPredicate", "equals-predicate"], truthy: ["TruthyPredicate", "truthy-predicate"],
-  "when:fail": ["FailPredicate", "fail-predicate"],
 };
 const ARGUMENTS: Record<string, string[]> = {
   set: ["key", "value"], copy: ["from", "to"], add: ["key", "by"], append: ["key", "value"], remove: ["key"],
   merge: ["value"], has: ["key", "to"], mutate: ["key", "value"], fail: ["message"], run_again: ["input"], record: ["key"],
-  "tap:fail": ["message"], noop: [], to_dict: ["to"], fork: ["key", "value", "to"], equals: ["key", "value"], truthy: ["key"], "when:fail": ["message"],
+  "tap:fail": ["message"], noop: [], to_dict: ["to"], fork: ["key", "value", "to"], equals: ["key", "value"], truthy: ["key"],
 };
 
 const CORE = JSON.stringify(join(HERE, "../../../packages/codeupipe-ts/src/index.ts"));
 
 /**
  * The case as the source of a pipeline class: the form that the compiler
- * reads. `named` is given the class name of each step of the case that has a
- * class of its own here, by its place: a nested pipeline, and a step with a
- * step contract. The class of such a step is a copy of the one in cup-ops,
- * with the contract as its properties, in a file that `write` makes.
+ * reads. `named` is given the class name of each nested pipeline of the case,
+ * by its place.
  */
-function sourceOf(spec: Case, named: Map<number, string>, write: (name: string, text: string) => string): string {
+function sourceOf(spec: Case, named: Map<number, string>): string {
   const imports = new Map<string, string>();
   const classes: string[] = [];
+  let keyPredicate = false;
   const made = (op: string, step: Spec): string => {
     const entry = CLASS_OF[op];
     if (entry === undefined) throw new Unsupported(`unknown op '${op}'`);
     imports.set(entry[0], join(HERE, "cup-ops", entry[1] + ".ts"));
     return `new ${entry[0]}(${(ARGUMENTS[op] ?? []).map((name) => JSON.stringify(step[name])).join(", ")})`;
   };
-  /** The properties `requires` and `ensures`, and the imports that they need. */
-  const contractOf = (owner: { requires?: Spec[]; ensures?: Spec[] }, override = ""): { lines: string[]; files: Map<string, string> } => {
-    const files = new Map<string, string>();
-    const lines = (["requires", "ensures"] as const).filter((side) => owner[side] !== undefined).map((side) => {
-      const conditions = (owner[side] ?? []).map((one) => {
-        if (one.op === "key") return `new KeyPredicate(${[one.key, one.type].filter((each) => each !== undefined).map((each) => JSON.stringify(each)).join(", ")})`;
-        const op = one.op === "fail" ? "when:fail" : one.op;
-        const entry = CLASS_OF[op];
-        if (entry === undefined) throw new Unsupported(`unknown op '${op}'`);
-        files.set(entry[0], join(HERE, "cup-ops", entry[1] + ".ts"));
-        return `new ${entry[0]}(${(ARGUMENTS[op] ?? []).map((name) => JSON.stringify(one[name])).join(", ")})`;
-      });
-      return `  ${override}readonly ${side} = [${conditions.join(", ")}];`;
-    });
-    return { lines, files };
-  };
-  let copies = 0;
-  /** `new X(...)` for a step, from a class of its own when the step has a contract. */
-  const madeStep = (op: string, step: Spec, at: number | undefined): string => {
-    const text = made(op, step);
-    if (step.requires === undefined && step.ensures === undefined) return text;
-    const [plain, file] = CLASS_OF[op] ?? ["", ""];
-    copies += 1;
-    const name = `Case${copies}${plain}`;
-    const { lines, files } = contractOf(step);
-    const source = readFileSync(join(HERE, "cup-ops", file + ".ts"), "utf8")
-      .replace(/from "(\.[^"]*)"/g, (_, path: string) => `from ${JSON.stringify(join(HERE, "cup-ops", path))}`)
-      .replace(new RegExp(`export class ${plain}\\b[^{]*\\{`), (head) => `${head.replace(plain, name)}\n${lines.join("\n")}`);
-    imports.set(name, write(name, [`import { KeyPredicate } from ${CORE};`,
-      ...[...files].map(([each, path]) => `import { ${each} } from ${JSON.stringify(path)};`), source].join("\n")));
-    if (at !== undefined) named.set(at, name);
-    return text.replace(plain, name);
-  };
-  const pipelineClass = (name: string, steps: Spec[], owner: { requires?: Spec[]; ensures?: Spec[] }): void => {
+  const pipelineClass = (name: string, steps: Spec[]): void => {
     const lines: string[] = [];
     for (const [index, step] of steps.entries()) {
       const at = name === "CasePipeline" ? index : undefined;
       if (step.kind === "filter") {
-        lines.push(`this.addFilter(${madeStep(step.op, step, at)});`);
+        lines.push(`this.addFilter(${made(step.op, step)});`);
       } else if (step.kind === "tap") {
-        lines.push(`this.addTap(${madeStep(step.op === "fail" ? "tap:fail" : step.op, step, at)});`);
+        lines.push(`this.addTap(${made(step.op === "fail" ? "tap:fail" : step.op, step)});`);
       } else if (step.kind === "valve") {
-        lines.push(`this.addValve(${made(step.when.op, step.when)}, ${madeStep(step.filter.op, step.filter, at)});`);
+        if (step.when.op === "key") {
+          // A KeyPredicate is passed as it is, as the compiler reads it; a class file would not be.
+          keyPredicate = true;
+          const args = [step.when.key, step.when.type].filter((each) => each !== undefined);
+          lines.push(`this.addValve(new KeyPredicate(${args.map((each) => JSON.stringify(each)).join(", ")}), ${made(step.filter.op, step.filter)});`);
+        } else {
+          lines.push(`this.addValve(${made(step.when.op, step.when)}, ${made(step.filter.op, step.filter)});`);
+        }
       } else if (step.kind === "pipeline") {
         const inner = `Inner${classes.length + 1}Pipeline`;
         classes.push(""); // keeps the place, so that each nested class has its own number
         if (at !== undefined) named.set(at, inner);
-        pipelineClass(inner, step.steps, step);
+        pipelineClass(inner, step.steps);
         lines.push(`this.addPipeline(new ${inner}());`);
       } else {
         throw new Unsupported(`unknown step kind '${step.kind}'`);
       }
     }
     if (spec.hooks && name === "CasePipeline") lines.push(`this.useHook(${made("hook", {})});`);
-    const contract = contractOf(owner, "override ");
-    for (const [each, path] of contract.files) imports.set(each, path);
-    classes.push(`export class ${name} extends Pipeline {\n${contract.lines.map((line) => line + "\n").join("")}  constructor() {\n    super();\n${lines.map((line) => "    " + line).join("\n")}\n  }\n}`);
+    classes.push(`export class ${name} extends Pipeline {\n  constructor() {\n    super();\n${lines.map((line) => "    " + line).join("\n")}\n  }\n}`);
   };
-  pipelineClass("CasePipeline", spec.steps, spec);
-  const head = [`import { KeyPredicate, Pipeline } from ${CORE};`,
+  pipelineClass("CasePipeline", spec.steps);
+  const head = [`import { ${keyPredicate ? "KeyPredicate, " : ""}Pipeline } from ${CORE};`,
     ...[...imports].map(([name, file]) => `import { ${name} } from ${JSON.stringify(file)};`)];
   return [...head, "", ...classes.filter((text) => text !== "")].join("\n") + "\n";
 }
@@ -274,11 +236,7 @@ async function runStatic(spec: Case, compile: Compile, directory: string, index:
   const sourceFile = join(directory, `case-${index}-pipeline.ts`);
   const outFile = join(directory, `case-${index}-compiled.ts`);
   const own = new Map<number, string>();
-  writeFileSync(sourceFile, sourceOf(spec, own, (name, text) => {
-    const file = join(directory, `case-${index}-${name}.ts`);
-    writeFileSync(file, text);
-    return file;
-  }));
+  writeFileSync(sourceFile, sourceOf(spec, own));
   try {
     await compile(sourceFile, "CasePipeline", { outFile });
   } catch (error) {

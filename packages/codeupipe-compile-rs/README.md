@@ -74,23 +74,6 @@ the output only the caller's text that no step wrote. A `String` setting is
 made once, by a function of its own, and not at each run. See
 [tests/expected/signup.rs](tests/expected/signup.rs).
 
-## Step contracts
-
-The module checks the step contracts of the pipeline and its steps, at the same
-places as the live run.
-
-- **Each condition is a function**, and a step with a contract gets one more, which
-  makes the checks around the step. See
-  [tests/expected/scale.rs](tests/expected/scale.rs).
-- **The error is `StepContractError`**, a type of the module, with the same text,
-  `step`, `side` and `condition`. Only a pipeline that has a step contract gets this
-  code.
-- **A condition does not give a key its type.** The steps do. When the steps make a
-  key a number, the field is an `Option<f64>`, and `KeyPredicate("price", number)` asks
-  only if it is there. A key that a condition reads as another type is a `Value`.
-- **The list is written in the method:** `vec![Box::new(KeyPredicate::new(..)), ..]`. An
-  argument is a literal, or a setting of the step (`&self.key`).
-
 ## What compiles
 
 | Shape | Plain form |
@@ -99,7 +82,6 @@ places as the live run.
 | Filter (`call`) | A function on `&mut PData` |
 | `add_pipeline(Pipeline::named(T))` | The steps of `T`, in place |
 | Valve | `if predicate(&payload) { filter(&mut payload)?; }` |
-| `requires`, `ensures` | `if !condition(payload) { return Err(..); }`, see [Step contracts](#step-contracts) |
 | A Valve with `KeyPredicate::new(key, type)` | A function that asks the field |
 | Tap (`observe`) | `let _ = tap(&payload);`: a failure does not stop the run |
 | A step made as `T`, `T { field: literal }` or `T::new(literal, ...)` | Each field of the step is a constant, from the literal; a `String` field is made once. `new` may keep a parameter as it is, or with `.to_string()`, `.into()`, `.to_owned()` or `String::from(..)` |
@@ -146,7 +128,6 @@ A `Value` key borrows the caller's value until a step writes it, as text does. E
 | A setting that is not a literal, or that the constructor computes | Give each setting as a literal, and compute in the method of the step |
 | A key that is not text in the code | Write the key, or give it as a setting |
 | `payload.get(K)` with neither `.and_then(Value::as_...)` nor `.cloned()` | Read the key with its type, or clone it |
-| `requires` or `ensures` that is not `vec![Box::new(..), ..]` | Write the list in the method |
 | A macro in the `impl` of a step that adds methods | Write the methods there |
 | `payload.copy()` that no name keeps | Write `let copy = payload.copy();` |
 | A merge of a Payload from elsewhere | Merge a copy, or `&Payload::from_map(Map::from([..]))` |
@@ -209,8 +190,6 @@ copied once, into the output. That is much of the gain in signup.
   the output and the errors of the pipelines that they come from, on many
   inputs, and do not change their input. The greet fixture gives back the
   caller's note when its Valve does not run.
-- [tests/step_contract.rs](tests/step_contract.rs): on 768 inputs, a pipeline with step
-  contracts gives the errors, the State and the Hook calls of the live run.
 - [tests/allocations.rs](tests/allocations.rs): a compiled run allocates
   only for the text that its steps make, and for the caller's text that it
   gives back as it is.

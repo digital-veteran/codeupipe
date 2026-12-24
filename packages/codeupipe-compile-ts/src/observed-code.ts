@@ -1,6 +1,5 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-import { checkLines } from "./step-contract.ts";
-import type { LoweredContract, LoweredStep, PipelineContract } from "./step-plan.ts";
+import type { LoweredStep } from "./step-plan.ts";
 
 const TYPES = `/** What happened in a run. The State of codeupipe has this shape too. */
 export type RunState = {
@@ -36,7 +35,7 @@ type cup_Step = {
   label: string;
   tap?: (data: cup_Data) => unknown;
   when?: (data: cup_Data) => boolean;
-  run?: (data: cup_Data) => unknown;/*TYPES*/
+  run?: (data: cup_Data) => unknown;
 };
 
 /** Seconds, from the clock that browsers and Node have. */
@@ -56,11 +55,11 @@ const BODY = `  const timed = options.timing ?? TIMING;
   let failing: string | null = null; // the step that is running when an error escapes
   let started = 0;
   try {
-/*REQUIRES*/    for (const { label, tap, when, run/*NAMES*/ } of cup_steps) {
+    for (const { label, tap, when, run } of cup_steps) {
       failing = null;
       if (tap !== undefined) {
         try {
-/*BEFORE_TAP*/          await tap(data);
+          await tap(data);
         } catch (error) {
           state.errors.push([label, error]);
         }
@@ -73,13 +72,13 @@ const BODY = `  const timed = options.timing ?? TIMING;
       if (when !== undefined && !when(data)) {
         state.skipped.push(label);
       } else {
-/*BEFORE_RUN*/        data = (await run?.(data)) as cup_Data;
-/*AFTER_RUN*/        state.executed.push(label);
+        data = (await run?.(data)) as cup_Data;
+        state.executed.push(label);
       }
       for (const hook of hooks) await hook.after?.(label, data);
       if (timed) state.timings.set(label, cup_now() - started);
     }
-/*ENSURES*/  } catch (error) {
+  } catch (error) {
     if (failing !== null) {
       if (timed) state.timings.set(failing, cup_now() - started);
       for (const hook of hooks) await hook.onError?.(failing, error, data);
@@ -98,21 +97,13 @@ const BODY = `  const timed = options.timing ?? TIMING;
  * the data from before it, as with the pipeline.
  */
 // cup: allow-plain a part of EmitModuleFilter
-export function observedCode(steps: LoweredStep[], linesOf: (steps: LoweredStep[]) => string[], hooks: string[], timing: boolean,
-                             own: PipelineContract<LoweredContract>): string {
+export function observedCode(steps: LoweredStep[], linesOf: (steps: LoweredStep[]) => string[], hooks: string[], timing: boolean): string {
   const nested: string[] = [];
-  let checked = false;
   const rows = steps.map((step) => {
     const label = `label: ${JSON.stringify(step.label)}`;
-    // The checks of a step are a part of its row. Those of a nested pipeline are in its function.
-    const checks = step.kind === "pipeline" ? "" : (["requires", "ensures"] as const).map((side) => {
-      const lines = checkLines(step.contract[side], step.label, side, "      ");
-      if (lines.length > 0) checked = true;
-      return lines.length === 0 ? "" : `,\n    ${side}: (data) => {\n${lines.join("\n")}\n    }`;
-    }).join("");
-    if (step.kind === "tap") return `  { ${label}, tap: ${step.tap.name}${checks} },`;
-    if (step.kind === "valve") return `  { ${label}, when: ${step.predicate.name}, run: ${step.filter.name}${checks} },`;
-    if (step.kind === "filter") return `  { ${label}, run: ${step.filter.name}${checks} },`;
+    if (step.kind === "tap") return `  { ${label}, tap: ${step.tap.name} },`;
+    if (step.kind === "valve") return `  { ${label}, when: ${step.predicate.name}, run: ${step.filter.name} },`;
+    if (step.kind === "filter") return `  { ${label}, run: ${step.filter.name} },`;
     const name = `cup_nested_${nested.length + 1}`;
     nested.push([`/** The steps of ${step.label}. */`, `async function ${name}(outer: cup_Data): Promise<cup_Data> {`,
       "  const data = new Map(outer);", ...linesOf([step]), "  return data;", "}"].join("\n"));
@@ -140,20 +131,7 @@ export async function runObserved(input: Record<string, unknown>, options: RunOp
 ${hasHooks ? check : ""}  const state = options.state ?? newState();
   const hooks = options.hooks${hasHooks ? "" : " ?? []"};
 `;
-  // Only a pipeline that has a step contract gets the code of the checks.
-  const requires = checkLines(own.contract.requires, own.owner, "requires", "    ");
-  const ensures = checkLines(own.contract.ensures, own.owner, "ensures", "    ");
-  const parts: Record<string, string> = {
-    TYPES: checked ? "\n  requires?: (data: cup_Data) => void;\n  ensures?: (data: cup_Data) => void;" : "",
-    NAMES: checked ? ", requires, ensures" : "",
-    BEFORE_TAP: checked ? "          requires?.(data);\n" : "",
-    BEFORE_RUN: checked ? "        requires?.(data);\n" : "",
-    AFTER_RUN: checked ? "        ensures?.(data);\n" : "",
-    REQUIRES: requires.map((line) => line + "\n").join(""),
-    ENSURES: ensures.length === 0 ? "" : ["    failing = null; // what is left to fail is the pipeline itself", ...ensures].join("\n") + "\n",
-  };
-  const fill = (text: string) => text.replace(/\/\*([A-Z_]+)\*\//g, (_, part: string) => parts[part] ?? "");
-  return [fill(TYPES), options, ...(hasHooks ? [sourceHooks] : []), ...nested,
+  return [TYPES, options, ...(hasHooks ? [sourceHooks] : []), ...nested,
     `const cup_steps: cup_Step[] = [${rows.length > 0 ? "\n" + rows.join("\n") + "\n" : ""}];`,
-    head + fill(BODY.replace("TIMING", String(timing)))].join("\n\n");
+    head + BODY.replace("TIMING", String(timing))].join("\n\n");
 }

@@ -1,12 +1,11 @@
 # Roadmap (Digital Veteran fork)
 
-Last updated: 2026-12-23. This file lives on `dev`.
+Last updated: 2026-12-24. This file lives on `dev`.
 
 ## Goal
 
 1. Parity across Python, TypeScript, Rust and Go.
-2. Contracts in the spirit of Anthropic's Rattle.
-3. Stretch: C++ support, and a UI for new users.
+2. Stretch: C++ support, and a UI for new users.
 
 **Contract first:** `conformance/API.md` is the reference, not any one
 language. A language differs from it only when it must, and the difference is
@@ -29,7 +28,6 @@ shared cases and CI check this.
 | Async steps in compiled code | no | yes | no | not needed |
 | Compiled code: `to_dict`, `merge`, `copy` | yes | yes | yes | yes |
 | Compiled pricing example prints what the live one does | yes | yes | yes | yes |
-| Cases that the compiled form passes, of the 37 with no step contract | 34 | 34 | 33 | 33 |
 
 ## Phase 0: housekeeping
 
@@ -87,7 +85,11 @@ passes every shared case, run and compiled, but for these:
 - Async steps in compiled Python and Rust. TypeScript has them; the compiled
   form of Python refuses them by design.
 
-## Phase 2: contracts
+## Phase 2: contracts (removed 2026-12-24)
+
+Step contracts were built, then removed from all four languages. The trial that
+compared contracts with guards showed little gain, and Rattle is not feasible across
+four languages. The checkboxes are the history.
 
 - [x] Design: how a step states what it requires and guarantees:
       [docs/contracts-plan.md](docs/contracts-plan.md)
@@ -101,8 +103,6 @@ passes every shared case, run and compiled, but for these:
 - [x] Rust: the runtime and the compiler
 - [x] Go: the runtime, the compiler and the spelling rule
 
-Run-time checks are not proofs. Rattle proves its guarantees; this would be a
-first step in that direction.
 
 ## Stretch
 
@@ -123,6 +123,7 @@ first step in that direction.
 | 2026-12-23 | Branches are named `type/short-description`, not by phase |
 | 2026-12-23 | Rust parity work comes before the Go compiler |
 | 2026-12-23 | Async steps in compiled code are not needed for parity |
+| 2026-12-24 | Step contracts (`requires` and `ensures`) are removed from all four languages, with their compilers, linters, conformance cases and the wiring linter. Predicates and Valves stay |
 | 2026-12-23 | ~~A key used as two types compiles to `any` in Go (Rust refuses it)~~ (replaced) |
 | 2026-12-23 | A key used as two types holds any value in compiled Go and Rust |
 | 2026-12-23 | A compiler is done only when its language's example compiles |

@@ -18,7 +18,6 @@ func (LintPipeline) AddSteps(pipeline *codeupipe.PipelineOf[*LintRun]) {
 	pipeline.AddFilter(AnalyzePrimitivesPerFileFilter{}) // CUP-I005
 	pipeline.AddFilter(AnalyzePrimitiveNamesFilter{})    // CUP-I006, I007
 	pipeline.AddFilter(AnalyzePlainLogicFilter{})        // CUP-I008, a warning
-	pipeline.AddFilter(AnalyzeContractNamesFilter{})     // CUP-I010
 	pipeline.AddFilter(ApplySuppressionsFilter{})
 	pipeline.AddFilter(AnalyzeStaleMarkersFilter{}) // CUP-I009, a warning
 	pipeline.AddFilter(DropDisabledFilter{})        // last, so that a comment for a rule that is off is not stale

@@ -11,8 +11,7 @@ every time.
   "lint": {
     "paths": ["src"],
     "exclude": ["*/generated/*"],
-    "disable": ["CUP-I005"],
-    "pipelines": ["app.pipelines:checkout"]
+    "disable": ["CUP-I005"]
   },
   "compile": [
     {"target": "app.pipelines:checkout", "out": "build/checkout"},
@@ -24,7 +23,6 @@ every time.
 ```bash
 python -m codeupipe_lint.invariants          # lint.paths, minus lint.exclude
 python -m codeupipe_lint.anonymous_steps     # the same
-python -m codeupipe_lint.wiring              # lint.pipelines
 python -m codeupipe.compile          # every pipeline under compile
 ```
 
@@ -34,8 +32,7 @@ python -m codeupipe.compile          # every pipeline under compile
 |---|---|---|
 | `lint.paths` | the anonymous-step and invariant linters | files or directories to check |
 | `lint.exclude` | the same two | fnmatch globs for files to skip |
-| `lint.disable` | all three linters | rule ids to switch off for the whole project |
-| `lint.pipelines` | the wiring linter | the pipelines to check, each as `module:name` |
+| `lint.disable` | all the linters | rule ids to switch off for the whole project |
 | `compile[].target` | Compile | the pipeline, as `module:name` |
 | `compile[].out` | Compile | the directory to write its package into |
 | `compile[].lowering` | Compile | `steps` (default) or `inline` |
@@ -51,7 +48,7 @@ That is all of them.
   the command line replaces `lint.exclude`, and `--disable` replaces
   `lint.disable`.
 - **One file can serve all the languages.** The linters of TypeScript, Rust and Go
-  read `lint` too, and leave `lint.pipelines` to Python.
+  read the same `lint` keys.
 - **A key no tool reads is an error.** So is a wrong value. The message names
   the key and the keys there are. A setting that does nothing cannot sit in
   the file.
