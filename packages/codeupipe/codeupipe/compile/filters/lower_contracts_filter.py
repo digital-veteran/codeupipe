@@ -79,6 +79,11 @@ class LowerContractsFilter:
         words = re.sub(r"(?<!^)(?=[A-Z])", "_", type(predicate).__name__).lower()
         ident = f"condition_{number:02d}_{words}"
         test, settings = ParseFilterSourceFilter._parse_predicate(place, predicate)
+        if isinstance(test, ast.AsyncFunctionDef):
+            raise UnsupportedFilterShape(filter_name=label, method_name=side, line=0, col=0,
+                                         node_kind="AsyncFunctionDef",
+                                         suggestion="A condition of a step contract is checked in sync code: "
+                                                    "make its test sync to export it.")
         imports, definitions = ParseFilterSourceFilter._detect_dependencies(test, predicate.test, place.name)
         parameter = RewritePayloadOpsFilter.payload_parameter(test, after_self=False)
         test = _PayloadToDictTransformer(place.name, "test", ident, parameter).visit(test)

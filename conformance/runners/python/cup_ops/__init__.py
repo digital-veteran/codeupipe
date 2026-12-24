@@ -7,6 +7,10 @@ step in each file.
 """
 
 from .add_filter import AddFilter
+from .async_fail_filter import AsyncFailFilter
+from .async_fail_tap import AsyncFailTap
+from .async_record_tap import AsyncRecordTap
+from .async_set_filter import AsyncSetFilter
 from .async_run_again_filter import AsyncRunAgainFilter
 from .awaited_filter import AwaitedFilter
 from .awaited_hook import AwaitedHook
@@ -32,6 +36,10 @@ from .to_dict_filter import ToDictFilter
 
 __all__ = [
     "AddFilter",
+    "AsyncFailFilter",
+    "AsyncFailTap",
+    "AsyncRecordTap",
+    "AsyncSetFilter",
     "AppendFilter",
     "AsyncRunAgainFilter",
     "AwaitedHook",

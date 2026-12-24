@@ -14,6 +14,11 @@ Two forms, chosen by the export payload's ``observe`` flag:
   and calls Hooks, in exactly the order the dynamic ``Pipeline.run`` does
   (conformance/API.md, "Hook" and "State"). A nested pipeline's steps are
   run inline but reported as the one step that nested them.
+
+A pipeline with an async step, an async Valve predicate or an async Hook
+(``pipeline_ir.is_async``) gets ``async def run``: each async call, observe
+or test is awaited, and each Hook method is awaited through ``_settle`` when
+it is a coroutine. Sync steps stay sync inside it, as in ``run_async``.
 """
 
 from __future__ import annotations
@@ -36,17 +41,19 @@ def _default_config(payload: Payload):
     }
 
 
-def _observed_step(name: str, body: List[str], pad: str) -> List[str]:
+def _observed_step(name: str, body: List[str], pad: str, is_async: bool = False) -> List[str]:
     """A Plane A step: hooks around it, timing, the failing-step marker."""
+    before = EmitOrchestratorFilter._hook_call(is_async, f"_hook.before({name!r}, data)")
+    after = EmitOrchestratorFilter._hook_call(is_async, f"_hook.after({name!r}, data)")
     return [
         f"{pad}_step = {name!r}",
         f"{pad}if timing:",
         f"{pad}    _t0 = _clock()",
         f"{pad}for _hook in hooks:",
-        f"{pad}    _hook.before({name!r}, data)",
+        f"{pad}    {before}",
         *body,
         f"{pad}for _hook in hooks:",
-        f"{pad}    _hook.after({name!r}, data)",
+        f"{pad}    {after}",
         f"{pad}if timing:",
         f"{pad}    timings[{name!r}] = _clock() - _t0",
     ]
@@ -54,6 +61,17 @@ def _observed_step(name: str, body: List[str], pad: str) -> List[str]:
 
 class EmitOrchestratorFilter:
     """Emit the top-level orchestrator that calls each step in order."""
+
+    @staticmethod
+    def _await(awaited: bool, expression: str) -> str:
+        """``expression``, awaited when the function it calls is a coroutine."""
+        return f"await {expression}" if awaited else expression
+
+    @staticmethod
+    def _hook_call(is_async: bool, expression: str) -> str:
+        """A Hook method's call. In an async run it goes through ``_settle``, which
+        awaits a coroutine and lets a sync Hook's None pass."""
+        return f"await _settle({expression})" if is_async else expression
 
     def call(self, payload: Payload) -> Payload:
         pipeline_ir = payload.get("pipeline_ir")
@@ -64,10 +82,12 @@ class EmitOrchestratorFilter:
         files = list(payload.get("files") or [])
 
         lines = EmitOrchestratorFilter._import_lines(pipeline_ir.steps)
+        is_async = pipeline_ir.is_async
         if payload.get("observe"):
-            lines.extend(["", ""] + EmitOrchestratorFilter._observed_run(pipeline_ir.steps, payload.get("source_hooks") or ()))
+            lines.extend(["", ""] + EmitOrchestratorFilter._observed_run(
+                pipeline_ir.steps, payload.get("source_hooks") or (), is_async))
         else:
-            lines.extend(["", ""] + EmitOrchestratorFilter._fast_run(pipeline_ir.steps))
+            lines.extend(["", ""] + EmitOrchestratorFilter._fast_run(pipeline_ir.steps, is_async))
         lines.append("")
 
         files.append({
@@ -106,26 +126,30 @@ class EmitOrchestratorFilter:
         if step.kind == "check":
             return contract_lines((*step.requires, *step.ensures), pad, var)
         if step.kind == "valve":
-            return [f"{pad}if {fn}_predicate({var}):", *contract_lines(step.requires, inner, var),
-                    f"{inner}{var} = {fn}({var})", *contract_lines(step.ensures, inner, var)]
+            test = EmitOrchestratorFilter._await(step.predicate_is_async, f"{fn}_predicate({var})")
+            body = EmitOrchestratorFilter._await(step.is_async, f"{fn}({var})")
+            return [f"{pad}if {test}:", *contract_lines(step.requires, inner, var),
+                    f"{inner}{var} = {body}", *contract_lines(step.ensures, inner, var)]
         if step.kind == "tap":
             # Plane B: a Tap failure never halts the run, matching the dynamic
             # runtime. Exception only; KeyboardInterrupt etc. pass.
-            return [f"{pad}try:", *contract_lines(step.requires, inner, var), f"{pad}    {fn}({var})", f"{pad}except Exception:", f"{pad}    pass"]
-        return [*contract_lines(step.requires, pad, var), f"{pad}{var} = {fn}({var})",
+            call = EmitOrchestratorFilter._await(step.is_async, f"{fn}({var})")
+            return [f"{pad}try:", *contract_lines(step.requires, inner, var), f"{pad}    {call}", f"{pad}except Exception:", f"{pad}    pass"]
+        body = EmitOrchestratorFilter._await(step.is_async, f"{fn}({var})")
+        return [*contract_lines(step.requires, pad, var), f"{pad}{var} = {body}",
                 *contract_lines(step.ensures, pad, var)]
 
     @staticmethod
-    def _fast_run(steps) -> List[str]:
+    def _fast_run(steps, is_async: bool = False) -> List[str]:
         # Steps write in place, so run() works on its own copy of the caller's dict.
-        lines = ["def run(data):", "    data = dict(data)"]
+        lines = [f"{'async ' if is_async else ''}def run(data):", "    data = dict(data)"]
         for step in steps:
             lines.extend(EmitOrchestratorFilter._plain_lines(step, "    "))
         lines.append("    return data")
         return lines
 
     @staticmethod
-    def _observed_run(steps, source_hooks) -> List[str]:
+    def _observed_run(steps, source_hooks, is_async: bool = False) -> List[str]:
         pad = "        "
         body: List[str] = []
         for group, members in groupby(steps, key=lambda s: s.group):
@@ -137,7 +161,7 @@ class EmitOrchestratorFilter:
                 # it was when the nested pipeline was entered, as dynamically.
                 inner = [line for step in members for line in EmitOrchestratorFilter._plain_lines(step, pad, "_nested")]
                 body.extend(_observed_step(group, [f"{pad}_nested = dict(data)", *inner, f"{pad}data = _nested",
-                                                   f"{pad}executed.append({group!r})"], pad))
+                                                   f"{pad}executed.append({group!r})"], pad, is_async))
                 continue
             for step in members:
                 name, fn = step.name, step.ident
@@ -145,39 +169,40 @@ class EmitOrchestratorFilter:
                     # The contract of the pipeline itself: a failure is not that of a step.
                     body.extend([f"{pad}_step = None", *contract_lines((*step.requires, *step.ensures), pad)])
                 elif step.kind == "tap":
+                    call = EmitOrchestratorFilter._await(step.is_async, f"{fn}(data)")
                     body.extend([
                         f"{pad}_step = None",
                         f"{pad}try:",
                         *contract_lines(step.requires, f"{pad}    "),
-                        f"{pad}    {fn}(data)",
+                        f"{pad}    {call}",
                         f"{pad}except Exception as _error:",
                         f"{pad}    errors.append(({name!r}, _error))",
                         f"{pad}executed.append({name!r})",
                     ])
                 elif step.kind == "valve":
+                    test = EmitOrchestratorFilter._await(step.predicate_is_async, f"{fn}_predicate(data)")
+                    apply = EmitOrchestratorFilter._await(step.is_async, f"{fn}(data)")
                     body.extend(_observed_step(name, [
-                        f"{pad}if {fn}_predicate(data):",
+                        f"{pad}if {test}:",
                         *contract_lines(step.requires, f"{pad}    "),
-                        f"{pad}    data = {fn}(data)",
+                        f"{pad}    data = {apply}",
                         *contract_lines(step.ensures, f"{pad}    "),
                         f"{pad}    executed.append({name!r})",
                         f"{pad}else:",
                         f"{pad}    skipped.append({name!r})",
-                    ], pad))
+                    ], pad, is_async))
                 else:
+                    apply = EmitOrchestratorFilter._await(step.is_async, f"{fn}(data)")
                     body.extend(_observed_step(name, [
                         *contract_lines(step.requires, pad),
-                        f"{pad}data = {fn}(data)",
+                        f"{pad}data = {apply}",
                         *contract_lines(step.ensures, pad),
                         f"{pad}executed.append({name!r})",
-                    ], pad))
-        return [
-            "from time import perf_counter as _clock",
-            "",
-            f"SOURCE_HOOKS = {tuple(source_hooks)!r}",
+                    ], pad, is_async))
+        return EmitOrchestratorFilter._observed_header(source_hooks, is_async) + [
             "",
             "",
-            "def run(data, state=None, hooks=None, timing=False, trace_id=None):",
+            f"{'async ' if is_async else ''}def run(data, state=None, hooks=None, timing=False, trace_id=None):",
             '    """Run the pipeline, recording State into ``state`` and calling ``hooks``.',
             "",
             "    state: a dict to fill with executed, skipped, errors [(name, error)],",
@@ -202,7 +227,7 @@ class EmitOrchestratorFilter:
             "    _t0 = 0.0",
             "    data = dict(data)",
             "    for _hook in hooks:",
-            "        _hook.before(None, data)",
+            f"        {EmitOrchestratorFilter._hook_call(is_async, '_hook.before(None, data)')}",
             "    try:",
             *(body or [f"{pad}pass"]),
             "    except Exception as _error:",
@@ -210,11 +235,28 @@ class EmitOrchestratorFilter:
             "            if timing:",
             "                timings[_step] = _clock() - _t0",
             "            for _hook in hooks:",
-            "                _hook.on_error(_step, _error, data)",
+            f"                {EmitOrchestratorFilter._hook_call(is_async, '_hook.on_error(_step, _error, data)')}",
             "        for _hook in hooks:",
-            "            _hook.on_error(None, _error, data)",
+            f"            {EmitOrchestratorFilter._hook_call(is_async, '_hook.on_error(None, _error, data)')}",
             "        raise",
             "    for _hook in hooks:",
-            "        _hook.after(None, data)",
+            f"        {EmitOrchestratorFilter._hook_call(is_async, '_hook.after(None, data)')}",
             "    return data",
         ]
+
+    @staticmethod
+    def _observed_header(source_hooks, is_async: bool) -> List[str]:
+        """The imports and the constants above the observable ``run``. An async
+        one also gets ``_settle``, which awaits the Hook methods that are coroutines."""
+        header = ["from time import perf_counter as _clock"]
+        if is_async:
+            header += [
+                "import inspect",
+                "",
+                "",
+                "async def _settle(value):",
+                "    # A Hook method that is a coroutine is awaited; a sync one has returned None already.",
+                "    if inspect.isawaitable(value):",
+                "        await value",
+            ]
+        return [*header, "", f"SOURCE_HOOKS = {tuple(source_hooks)!r}"]

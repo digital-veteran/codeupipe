@@ -21,7 +21,9 @@ import run as conformance_run  # noqa: E402
 @pytest.mark.skipif(shutil.which("cargo") is None, reason="needs cargo")
 def test_rust_passes_every_case():
     # Rust has a sync run that refuses async work, and does not check step contracts yet.
-    cases = [case for case in conformance_run.load_cases() if case.get("needs") != "step_contracts"]
+    # Compiled async cases are for the Python static targets (conformance/judging/run_targets_filter.py).
+    cases = [case for case in conformance_run.load_cases()
+             if case.get("needs") not in ("step_contracts", "compiled_async")]
     results, error = conformance_run.run_target("rust:run", conformance_run.TARGETS["rust:run"], cases)
     assert error is None, error
     verdicts = {case["id"]: conformance_run.judge(case, results.get(case["id"])) for case in cases}

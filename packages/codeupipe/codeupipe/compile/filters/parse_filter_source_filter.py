@@ -176,7 +176,7 @@ class ParseFilterSourceFilter:
             fn = _erase_annotations(ast.parse(textwrap.dedent(inspect.getsource(method))).body[0])
         except (OSError, TypeError, SyntaxError, IndexError):
             raise refuse("Define the predicate class in a real .py file so inspect.getsource can recover it.")
-        if not isinstance(fn, ast.FunctionDef) or len(fn.args.args) != 2:
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or len(fn.args.args) != 2:
             raise refuse("A Valve predicate's test must be a plain `def test(self, payload)`.")
         fn, config = ParseFilterSourceFilter._bind_instance_config(fn, predicate, step, prefix="_when_")
         # self is gone: its reads are now constants. The parameter keeps the name

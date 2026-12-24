@@ -80,7 +80,11 @@ class EmitInlineModuleFilter:
                         filter_name=step.name, method_name="predicate", line=0, col=0,
                         node_kind="FunctionDef", suggestion="Valve reached the emitter without a predicate.",
                     )
-                condition = EmitInlineModuleFilter._predicate_condition(predicate, prefix, functions, helpers)
+                if step.predicate_is_async:
+                    functions.append(_as_function(predicate, f"{prefix}predicate"))
+                    condition = f"await {prefix}predicate(data)"
+                else:
+                    condition = EmitInlineModuleFilter._predicate_condition(predicate, prefix, functions, helpers)
                 inner = EmitInlineModuleFilter._filter_lines(step, call_ast, prefix, functions)
                 body.append(f"if {condition}:")
                 body.extend(_indent([*requires, *inner, *ensures] or ["pass"]))
@@ -92,7 +96,7 @@ class EmitInlineModuleFilter:
             "\n".join(sorted(imports.values()) + contract_imports(pipeline_ir.steps)),
             "\n\n".join(definitions),
             "\n\n\n".join(functions),
-            "def run(data):\n" + "\n".join(_indent(body)),
+            f"{'async ' if pipeline_ir.is_async else ''}def run(data):\n" + "\n".join(_indent(body)),
         ]
         module = "\n\n\n".join(section for section in sections if section) + "\n"
 
@@ -104,7 +108,11 @@ class EmitInlineModuleFilter:
 
     @staticmethod
     def _filter_lines(step, fn: ast.FunctionDef, prefix: str, functions: List[str]) -> List[str]:
-        """Inline a filter body, or call it as a function."""
+        """Inline a filter body, or call it as a function. An async step is always a
+        function: it is awaited, and an await cannot be pasted in the sync body."""
+        if step.is_async:
+            functions.append(_as_function(fn, f"{prefix}step"))
+            return [f"data = await {prefix}step(data)"]
         if EmitInlineModuleFilter._inlinable(fn, allow_final_return=True):
             return EmitInlineModuleFilter._inline_filter(fn, prefix)
         functions.append(_as_function(fn, f"{prefix}step"))
@@ -113,8 +121,11 @@ class EmitInlineModuleFilter:
     @staticmethod
     def _tap_lines(step, fn: ast.FunctionDef, prefix: str, functions: List[str], requires=()) -> List[str]:
         """Plane B: a Tap failure never halts the run (Exception only)."""
-        if EmitInlineModuleFilter._inlinable(fn, allow_final_return=False):
+        if not step.is_async and EmitInlineModuleFilter._inlinable(fn, allow_final_return=False):
             inner = [ast.unparse(stmt) for stmt in EmitInlineModuleFilter._body_without_docstring(EmitInlineModuleFilter._rename_locals(fn, prefix))]
+        elif step.is_async:
+            functions.append(_as_function(fn, f"{prefix}tap"))
+            inner = [f"await {prefix}tap(data)"]
         else:
             functions.append(_as_function(fn, f"{prefix}tap"))
             inner = [f"{prefix}tap(data)"]

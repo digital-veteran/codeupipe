@@ -118,26 +118,9 @@ class TestHooksAreRefused:
 
 
 @pytest.mark.parametrize("lowering", LOWERINGS)
-class TestAsyncStepsAreRefused:
-    """Static ``run`` is sync, like the dynamic ``run``, which raises
-    AsyncStepInSyncRun on the same pipelines."""
-
-    def test_async_filter_that_awaits(self, lowering):
-        assert "_AsyncAwaits" in _refused(_one(_AsyncAwaits()), lowering)
-
-    def test_async_filter_without_await(self, lowering):
-        assert "_AsyncNoAwait" in _refused(_one(_AsyncNoAwait()), lowering)
-
-    def test_async_tap(self, lowering):
-        p = _one(_Add())
-        p.add_tap(_AsyncTap())
-        assert "_AsyncTap" in _refused(p, lowering)
-
-    def test_valve_around_an_async_filter(self, lowering):
-        assert "_AsyncAwaits" in _refused(_valve(_Always(), _AsyncAwaits()), lowering)
-
-    def test_valve_with_an_async_predicate(self, lowering):
-        assert "predicate" in _refused(_valve(_AsyncPredicate(), _Add()), lowering)
+class TestDynamicRunStaysSync:
+    """Async steps export (tests/compile/test_export_async.py). The dynamic
+    ``run`` is still sync, and refuses the same pipeline with AsyncStepInSyncRun."""
 
     def test_dynamic_run_refuses_the_same_pipeline(self, lowering):
         from codeupipe.core import AsyncStepInSyncRun
