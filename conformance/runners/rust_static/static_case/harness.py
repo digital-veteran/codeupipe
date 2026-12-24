@@ -168,14 +168,14 @@ _ASYNC_CASE = r'''
 #[path = "case_{index}_compiled.rs"]
 mod c{index};
 impl<D> c{index}::AsyncObserver<D> for Log {{
-    async fn before(&mut self, step: Option<&'static str>, _: &D) {{
-        self.0.push(format!("before:{{}}", step.unwrap_or("")));
+    fn before<'a>(&'a mut self, step: Option<&'static str>, _: &'a D) -> c{index}::ObserverFuture<'a> {{
+        Box::pin(async move {{ self.0.push(format!("before:{{}}", step.unwrap_or(""))); }})
     }}
-    async fn after(&mut self, step: Option<&'static str>, _: &D) {{
-        self.0.push(format!("after:{{}}", step.unwrap_or("")));
+    fn after<'a>(&'a mut self, step: Option<&'static str>, _: &'a D) -> c{index}::ObserverFuture<'a> {{
+        Box::pin(async move {{ self.0.push(format!("after:{{}}", step.unwrap_or(""))); }})
     }}
-    async fn on_error(&mut self, step: Option<&'static str>, _: &c{index}::StepError, _: &D) {{
-        self.0.push(format!("error:{{}}", step.unwrap_or("")));
+    fn on_error<'a>(&'a mut self, step: Option<&'static str>, _: &'a c{index}::StepError, _: &'a D) -> c{index}::ObserverFuture<'a> {{
+        Box::pin(async move {{ self.0.push(format!("error:{{}}", step.unwrap_or(""))); }})
     }}
 }}
 fn again_{index}() {{

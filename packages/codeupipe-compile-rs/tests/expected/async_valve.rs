@@ -11,23 +11,41 @@ pub struct AsyncValveData {
     /// The key "n".
     pub n: Option<f64>,
 }
+/// The future of an AsyncObserver method. It is `Send`, so that a run is too.
+pub type ObserverFuture<'a> = ::std::pin::Pin<
+    Box<dyn ::std::future::Future<Output = ()> + Send + 'a>,
+>;
 /// Watches an async run: the Hooks of compiled code, which wait. Implement what you need.
-/// `()` watches nothing and costs nothing.
-#[allow(dead_code, async_fn_in_trait)]
-pub trait AsyncObserver<D> {
+/// `()` watches nothing and costs nothing. An observer is `Send` and `Sync`, as an AsyncHook is.
+#[allow(dead_code)]
+pub trait AsyncObserver<D>: Send + Sync {
     /// `false` when the data is not read, so that no copy is made for it.
     const READS_DATA: bool = true;
     /// Before a step, or before the run (`step` is `None`).
-    async fn before(&mut self, _step: Option<&'static str>, _data: &D) {}
-    /// After a step, or after the run (`step` is `None`).
-    async fn after(&mut self, _step: Option<&'static str>, _data: &D) {}
-    /// A step failed: told for the step, then for the run (`step` is `None`).
-    async fn on_error(
-        &mut self,
+    fn before<'a>(
+        &'a mut self,
         _step: Option<&'static str>,
-        _error: &StepError,
-        _data: &D,
-    ) {}
+        _data: &'a D,
+    ) -> ObserverFuture<'a> {
+        Box::pin(async {})
+    }
+    /// After a step, or after the run (`step` is `None`).
+    fn after<'a>(
+        &'a mut self,
+        _step: Option<&'static str>,
+        _data: &'a D,
+    ) -> ObserverFuture<'a> {
+        Box::pin(async {})
+    }
+    /// A step failed: told for the step, then for the run (`step` is `None`).
+    fn on_error<'a>(
+        &'a mut self,
+        _step: Option<&'static str>,
+        _error: &'a StepError,
+        _data: &'a D,
+    ) -> ObserverFuture<'a> {
+        Box::pin(async {})
+    }
     /// A step ran.
     fn executed(&mut self, _step: &'static str) {}
     /// A Valve did not run its Filter.
@@ -58,16 +76,22 @@ pub struct RunState {
     /// The caller's name for the run. A run does not change it.
     pub trace_id: Option<String>,
 }
-#[allow(dead_code, async_fn_in_trait)]
+#[allow(dead_code)]
 impl<D> AsyncObserver<D> for RunState {
     const READS_DATA: bool = false;
-    async fn before(&mut self, step: Option<&'static str>, _data: &D) {
-        if step.is_none() {
-            self.executed.clear();
-            self.skipped.clear();
-            self.errors.clear();
-            self.timings.clear();
-        }
+    fn before<'a>(
+        &'a mut self,
+        step: Option<&'static str>,
+        _data: &'a D,
+    ) -> ObserverFuture<'a> {
+        Box::pin(async move {
+            if step.is_none() {
+                self.executed.clear();
+                self.skipped.clear();
+                self.errors.clear();
+                self.timings.clear();
+            }
+        })
     }
     fn timing(&self) -> bool {
         self.timing
@@ -86,25 +110,38 @@ impl<D> AsyncObserver<D> for RunState {
     }
 }
 /// Two observers of one run, such as a RunState and your own.
-#[allow(async_fn_in_trait)]
-impl<D, A: AsyncObserver<D>, B: AsyncObserver<D>> AsyncObserver<D> for (A, B) {
+impl<D: Sync, A: AsyncObserver<D>, B: AsyncObserver<D>> AsyncObserver<D> for (A, B) {
     const READS_DATA: bool = A::READS_DATA || B::READS_DATA;
-    async fn before(&mut self, step: Option<&'static str>, data: &D) {
-        self.0.before(step, data).await;
-        self.1.before(step, data).await;
-    }
-    async fn after(&mut self, step: Option<&'static str>, data: &D) {
-        self.0.after(step, data).await;
-        self.1.after(step, data).await;
-    }
-    async fn on_error(
-        &mut self,
+    fn before<'a>(
+        &'a mut self,
         step: Option<&'static str>,
-        error: &StepError,
-        data: &D,
-    ) {
-        self.0.on_error(step, error, data).await;
-        self.1.on_error(step, error, data).await;
+        data: &'a D,
+    ) -> ObserverFuture<'a> {
+        Box::pin(async move {
+            self.0.before(step, data).await;
+            self.1.before(step, data).await;
+        })
+    }
+    fn after<'a>(
+        &'a mut self,
+        step: Option<&'static str>,
+        data: &'a D,
+    ) -> ObserverFuture<'a> {
+        Box::pin(async move {
+            self.0.after(step, data).await;
+            self.1.after(step, data).await;
+        })
+    }
+    fn on_error<'a>(
+        &'a mut self,
+        step: Option<&'static str>,
+        error: &'a StepError,
+        data: &'a D,
+    ) -> ObserverFuture<'a> {
+        Box::pin(async move {
+            self.0.on_error(step, error, data).await;
+            self.1.on_error(step, error, data).await;
+        })
     }
     fn executed(&mut self, step: &'static str) {
         AsyncObserver::<D>::executed(&mut self.0, step);

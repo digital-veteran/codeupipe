@@ -25,6 +25,15 @@ fn expect_module(pipeline: &str, expected: &str) -> String {
 
 /// Each shape has the async entry points, and no sync `run` or `run_observed`.
 fn assert_async_entry(module: &str) {
+    // The observer is Send and Sync, and its methods give a Send future, as the runtime's AsyncHook does.
+    assert!(
+        module.contains("pub trait AsyncObserver<D>: Send + Sync {"),
+        "{module}"
+    );
+    assert!(
+        module.contains("Box<dyn ::std::future::Future<Output = ()> + Send + 'a>"),
+        "{module}"
+    );
     assert!(module.contains("pub async fn run_async("), "{module}");
     assert!(
         module.contains("pub async fn run_observed_async<"),

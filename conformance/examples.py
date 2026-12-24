@@ -50,8 +50,14 @@ fn block_on<F: Future>(future: F) -> F::Output {{
         }}
     }}
 }}
+fn assert_send<T: Send>(_: &T) {{}}
+// A run with a generic observer is Send, so a library can spawn it on a threaded executor.
+fn spawnable<O: pricing::AsyncObserver<pricing::PricingData>>(input: &pricing::PricingData, observer: &mut O) {{
+    assert_send(&pricing::run_observed_async(input, observer));
+}}
 fn main() {{
     let input = pricing::PricingData {{ price: Some({price}), qty: Some({qty}f64), ..Default::default() }};
+    spawnable(&input, &mut ());
     println!("result:   {{:?}}", block_on(pricing::run_async(&input)).unwrap().to_dict());
 }}
 """

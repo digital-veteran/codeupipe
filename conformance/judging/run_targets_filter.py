@@ -10,7 +10,7 @@ from codeupipe import Payload
 # ``run`` refuses it, so ``python:run`` and ``rust:run`` do not have it.
 # "compiled_async": async steps in a compiled form, which only the Python static targets export so far.
 _HAVE = {"sync_refusal": ("python:run", "rust:run"),
-         "async_steps": ("python:run_async", "typescript:run", "typescript:static", "rust:run_async", "rust:static"),
+         "async_steps": ("python:run_async", "python:static-steps", "python:static-inline", "python:static-observe", "typescript:run", "typescript:static", "rust:run_async", "rust:static"),
          "compiled_async": ("python:static-steps", "python:static-inline", "python:static-observe"),
          "step_contracts": ("python:run", "python:run_async",
                             "python:static-steps", "python:static-inline", "python:static-observe",
