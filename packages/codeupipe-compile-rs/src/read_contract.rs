@@ -154,6 +154,7 @@ impl KeyTest {
             settings: Vec::new(),
             contract: Contract::default(),
             key_test: Some(self),
+            asynchronous: false,
             place,
         }
     }

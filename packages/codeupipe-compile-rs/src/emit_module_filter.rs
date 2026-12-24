@@ -3,6 +3,8 @@ use codeupipe::{Filter, StepError};
 use quote::{format_ident, quote};
 
 use crate::compile_run::CompileRun;
+use proc_macro2::TokenStream;
+
 use crate::emit_calls::{contract_support, support, Calls};
 use crate::emit_value::value_support;
 use crate::key_type::KeyType;
@@ -72,20 +74,46 @@ impl EmitModuleFilter {
         quote!(#target { #(#methods)* })
     }
 
+    /// The names of the entry points, and what a run awaits. An async module
+    /// has `run_async` and `run_observed_async`, and its Observer is an
+    /// AsyncObserver, as `Pipeline::run_async` is.
+    fn names(run: &CompileRun) -> Names {
+        if run.asynchronous {
+            Names {
+                run: format_ident!("run_async"),
+                observed: format_ident!("run_observed_async"),
+                observer: format_ident!("AsyncObserver"),
+                asyncness: Some(quote!(async)),
+                wait: quote!(.await),
+            }
+        } else {
+            Names {
+                run: format_ident!("run"),
+                observed: format_ident!("run_observed"),
+                observer: format_ident!("Observer"),
+                asyncness: None,
+                wait: TokenStream::new(),
+            }
+        }
+    }
+
     /// `run`, and the doc of `run_observed`. A pipeline with Hooks has no
     /// `run`: its caller gives an Observer, so the Hooks are not lost unseen.
-    fn entry(run: &CompileRun, run_doc: &[String]) -> (proc_macro2::TokenStream, String) {
+    fn entry(run: &CompileRun, run_doc: &[String]) -> (TokenStream, String) {
+        let names = Self::names(run);
+        let (run_name, observed) = (&names.run, &names.observed);
+        let (asyncness, wait) = (&names.asyncness, &names.wait);
         if run.hooks.is_empty() {
             let data = format_ident!("{}", run.data);
             let plain = quote! {
                 #(#[doc = #run_doc])*
-                pub fn run(input: &#data) -> Result<#data, StepError> {
-                    run_observed(input, &mut ())
+                pub #asyncness fn #run_name(input: &#data) -> Result<#data, StepError> {
+                    #observed(input, &mut ())#wait
                 }
             };
             return (
                 plain,
-                " `run`, telling `observer` what happens.".to_string(),
+                format!(" `{run_name}`, telling `observer` what happens."),
             );
         }
         let pipeline = &run.pipeline;
@@ -96,7 +124,7 @@ impl EmitModuleFilter {
             pub const SOURCE_HOOKS: &[&str] = &[#(#hooks),*];
         };
         let doc = format!(
-            " Runs the steps of {pipeline}, in order, telling `observer` what happens.\n {pipeline} has Hooks, so there is no `run`: give `&mut ()` to run with none."
+            " Runs the steps of {pipeline}, in order, telling `observer` what happens.\n {pipeline} has Hooks, so there is no `{run_name}`: give `&mut ()` to run with none."
         );
         (plain, doc)
     }
@@ -150,11 +178,18 @@ impl EmitModuleFilter {
         let methods = Self::payload_methods(run, quote!(impl<'a> #work<'a>));
         let constants = &run.constants;
         let functions = run.functions.iter().map(|lowered| &lowered.item);
-        let mut calls = Calls::new(&run.functions, quote!(#work<'_>));
+        let mut calls = Calls::new(&run.functions, quote!(#work<'_>), run.asynchronous);
         let (requires, ensures) = calls.own_checks(&run.pipeline, &run.contract);
         let observed = calls.observed(&run.steps);
         let (checked, nested) = (&calls.checked, &calls.nested);
         let (plain, observed_doc) = Self::entry(run, &run_doc);
+        let names = Self::names(run);
+        let (observed_name, observer, asyncness, wait) = (
+            &names.observed,
+            &names.observer,
+            &names.asyncness,
+            &names.wait,
+        );
         quote! {
             #(#[doc = #work_doc])*
             #[derive(Clone)]
@@ -168,16 +203,16 @@ impl EmitModuleFilter {
             #(#nested)*
             #plain
             #[doc = #observed_doc]
-            pub fn run_observed<O: for<'a> Observer<#work<'a>>>(
+            pub #asyncness fn #observed_name<O: for<'a> #observer<#work<'a>>>(
                 input: &#data,
                 observer: &mut O,
             ) -> Result<#data, StepError> {
                 let mut payload = #work { #(#from_input)* };
-                observer.before(None, &payload);
+                observer.before(None, &payload) #wait;
                 #(#requires)*
                 #(#observed)*
                 #(#ensures)*
-                observer.after(None, &payload);
+                observer.after(None, &payload) #wait;
                 Ok(#data { #(#to_output)* })
             }
         }
@@ -218,17 +253,24 @@ impl Filter<CompileRun> for EmitModuleFilter {
         let functions = run.functions.iter().map(|lowered| &lowered.item);
         let imports = &run.imports;
         let constants = &run.constants;
-        let support = support();
+        let support = support(run.asynchronous);
         let contract_error = contract_support(&run.contract, &run.steps);
         let value = value_support(run);
         let rest = match &run.work {
             Some(work) => Self::work_and_run(run, work),
             None => {
-                let mut calls = Calls::new(&run.functions, quote!(#data));
+                let mut calls = Calls::new(&run.functions, quote!(#data), run.asynchronous);
                 let (requires, ensures) = calls.own_checks(&run.pipeline, &run.contract);
                 let observed = calls.observed(&run.steps);
                 let (checked, nested) = (&calls.checked, &calls.nested);
                 let (plain, observed_doc) = Self::entry(run, &run_doc);
+                let names = Self::names(run);
+                let (observed_name, observer, asyncness, wait) = (
+                    &names.observed,
+                    &names.observer,
+                    &names.asyncness,
+                    &names.wait,
+                );
                 quote! {
                     #(#constants)*
                     #(#functions)*
@@ -236,16 +278,16 @@ impl Filter<CompileRun> for EmitModuleFilter {
                     #(#nested)*
                     #plain
                     #[doc = #observed_doc]
-                    pub fn run_observed<O: Observer<#data>>(
+                    pub #asyncness fn #observed_name<O: #observer<#data>>(
                         input: &#data,
                         observer: &mut O,
                     ) -> Result<#data, StepError> {
                         let mut payload = input.clone();
-                        observer.before(None, &payload);
+                        observer.before(None, &payload) #wait;
                         #(#requires)*
                         #(#observed)*
                         #(#ensures)*
-                        observer.after(None, &payload);
+                        observer.after(None, &payload) #wait;
                         Ok(payload)
                     }
                 }
@@ -272,4 +314,13 @@ impl Filter<CompileRun> for EmitModuleFilter {
         run.module = prettyplease::unparse(&tree);
         Ok(())
     }
+}
+
+/// The names of the entry points of a module, and what a run awaits.
+struct Names {
+    run: syn::Ident,
+    observed: syn::Ident,
+    observer: syn::Ident,
+    asyncness: Option<TokenStream>,
+    wait: TokenStream,
 }

@@ -26,6 +26,9 @@ pub struct CompileRun {
     pub contract: Contract,
     /// The type of each Hook that the pipeline adds (ResolvePipelineFilter).
     pub hooks: Vec<String>,
+    /// True when a step or a Hook waits: the module then runs with `run_async` and `run_observed_async`,
+    /// as `Pipeline::run_async` does (ResolvePipelineFilter).
+    pub asynchronous: bool,
     /// Each step as a plain function (LowerStepsFilter).
     pub functions: Vec<LoweredStep>,
     /// Each use of a key, in order (LowerStepsFilter).

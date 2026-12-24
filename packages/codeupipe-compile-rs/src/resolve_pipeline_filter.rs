@@ -103,13 +103,30 @@ impl ResolvePipelineFilter {
         Self::step(sources, path, expr, Role::Predicate, settings)
     }
 
-    /// `impl Filter for name` or `impl Tap for name`, and its file.
+    /// The name of the trait of a step: `Filter`, `AsyncFilter`, `Tap`, or `AsyncTap`.
+    fn trait_of(role: Role, asynchronous: bool) -> String {
+        let plain = format!("{role:?}");
+        if asynchronous {
+            format!("Async{plain}")
+        } else {
+            plain
+        }
+    }
+
+    /// True when `impl AsyncFilter for name` or `impl AsyncTap for name` is in the paths.
+    fn is_async(sources: &[Source], name: &str, role: Role) -> bool {
+        if role == Role::Predicate {
+            return false;
+        }
+        Self::step_impl(sources, name, &Self::trait_of(role, true)).is_some()
+    }
+
+    /// `impl Filter for name`, `impl AsyncTap for name` and so on, and its file.
     fn step_impl<'a>(
         sources: &'a [Source],
         name: &str,
-        role: Role,
+        trait_name: &str,
     ) -> Option<(&'a Source, &'a ItemImpl)> {
-        let trait_name = format!("{role:?}");
         sources.iter().find_map(|source| {
             source.tree.items.iter().find_map(|item| match item {
                 Item::Impl(imp)
@@ -131,12 +148,15 @@ impl ResolvePipelineFilter {
         sources: &[Source],
         name: &str,
         role: Role,
+        asynchronous: bool,
         settings: &[(String, Expr)],
     ) -> Result<Contract, Refusal> {
         if role == Role::Predicate {
             return Ok(Contract::default());
         }
-        let Some((source, imp)) = Self::step_impl(sources, name, role) else {
+        let Some((source, imp)) =
+            Self::step_impl(sources, name, &Self::trait_of(role, asynchronous))
+        else {
             return Ok(Contract::default()); // LowerStepsFilter refuses the step
         };
         read_contract(&source.path, imp, &|condition| {
@@ -228,13 +248,15 @@ impl ResolvePipelineFilter {
                 "Give the file of each step",
             ));
         }
-        let contract = Self::contract(sources, &type_name, role, &settings)?;
+        let asynchronous = Self::is_async(sources, &type_name, role);
+        let contract = Self::contract(sources, &type_name, role, asynchronous, &settings)?;
         Ok(Step {
             role,
             type_name,
             settings,
             contract,
             key_test: None,
+            asynchronous,
             place,
         })
     }
@@ -409,6 +431,16 @@ impl ResolvePipelineFilter {
         })
     }
 
+    /// True when a step of the plans, or of a nested pipeline, is async.
+    pub(crate) fn waits(plans: &[StepPlan]) -> bool {
+        plans.iter().any(|plan| match plan {
+            StepPlan::Filter(step) | StepPlan::Tap(step) | StepPlan::Valve(_, step) => {
+                step.asynchronous
+            }
+            StepPlan::Nested(_, _, inner) => Self::waits(inner),
+        })
+    }
+
     fn is_false(expr: &Expr) -> bool {
         matches!(expr, Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(flag), .. }) if !flag.value)
     }
@@ -572,6 +604,11 @@ impl Filter<CompileRun> for ResolvePipelineFilter {
         let mut hooks = Vec::new();
         run.steps = Self::steps(&run.sources, source, imp, &mut within, &mut hooks)?;
         run.contract = Self::own_contract(&run.sources, source, imp)?;
+        // An async Hook makes the run async too: `run` refuses it, as Pipeline::run does.
+        let async_hook = hooks
+            .iter()
+            .any(|hook| Self::step_impl(&run.sources, hook, "AsyncHook").is_some());
+        run.asynchronous = async_hook || Self::waits(&run.steps);
         run.hooks = hooks;
         Ok(())
     }

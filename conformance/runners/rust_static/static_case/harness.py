@@ -64,6 +64,39 @@ pub mod sink {
         TAPS.with(|taps| std::mem::take(&mut *taps.borrow_mut()))
     }
 }
+/// A small executor for the async modules: the crate brings none. A step pauses once, so that it really stops.
+pub mod exec {
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+    const VTABLE: RawWakerVTable = RawWakerVTable::new(|_| RawWaker::new(std::ptr::null(), &VTABLE), |_| {}, |_| {}, |_| {});
+    pub fn block_on<F: Future>(future: F) -> F::Output {
+        // SAFETY: each function of the table ignores its pointer.
+        let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
+        let mut context = Context::from_waker(&waker);
+        let mut future = std::pin::pin!(future);
+        loop {
+            if let Poll::Ready(out) = future.as_mut().poll(&mut context) {
+                return out;
+            }
+        }
+    }
+    pub struct Pause(bool);
+    impl Future for Pause {
+        type Output = ();
+        fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+            if self.0 {
+                return Poll::Ready(());
+            }
+            self.0 = true;
+            context.waker().wake_by_ref();
+            Poll::Pending
+        }
+    }
+    pub fn pause() -> Pause {
+        Pause(false)
+    }
+}
 fn list(items: &[String]) -> String {
     format!("[{}]", items.join(","))
 }
@@ -106,6 +139,64 @@ fn case_{index}() {{
     let mut seen = (c{index}::RunState::default(), Log(Vec::new()));
     sink::set_run_again(Some(again_{index}));
     let ran = c{index}::run_observed(&input, &mut seen);
+    sink::set_run_again(None);
+    let mut fields: Vec<String> = Vec::new();
+    let error = match &ran {{
+        Ok(out) => {{
+            {outputs}
+            "null".to_string()
+        }}
+        Err(error) => sink::text(&error.to_string()),
+    }};
+    println!(
+        "{{{{\"index\":{index},\"error\":{{}},\"fields\":{{{{{{}}}}}},\"executed\":{{}},\"skipped\":{{}},\"errors\":{{}},\"hooks\":{{}},\"taps\":{{}},\"same\":{{}},\"inner\":{{}}}}}}",
+        error,
+        fields.join(","),
+        texts(seen.0.executed.iter()),
+        texts(seen.0.skipped.iter()),
+        texts(seen.0.errors.iter().map(|(step, _)| step)),
+        texts(seen.1 .0.iter()),
+        list(&sink::take()),
+        input == before,
+        list(&sink::take_inner()),
+    );
+}}
+'''
+
+# The case of an async module: the same checks, with the async observer and run, run on the executor.
+_ASYNC_CASE = r'''
+#[path = "case_{index}_compiled.rs"]
+mod c{index};
+impl<D> c{index}::AsyncObserver<D> for Log {{
+    async fn before(&mut self, step: Option<&'static str>, _: &D) {{
+        self.0.push(format!("before:{{}}", step.unwrap_or("")));
+    }}
+    async fn after(&mut self, step: Option<&'static str>, _: &D) {{
+        self.0.push(format!("after:{{}}", step.unwrap_or("")));
+    }}
+    async fn on_error(&mut self, step: Option<&'static str>, _: &c{index}::StepError, _: &D) {{
+        self.0.push(format!("error:{{}}", step.unwrap_or("")));
+    }}
+}}
+fn again_{index}() {{
+    {uses}
+    let input = c{index}::{data} {{ {again} ..Default::default() }};
+    let mut state = c{index}::RunState::default();
+    let _ = exec::block_on(c{index}::run_observed_async(&input, &mut state));
+    sink::inner(format!(
+        "{{{{\"executed\":{{}},\"skipped\":{{}},\"errors\":{{}}}}}}",
+        texts(state.executed.iter()),
+        texts(state.skipped.iter()),
+        texts(state.errors.iter().map(|(step, _)| step)),
+    ));
+}}
+fn case_{index}() {{
+    {uses}
+    let input = c{index}::{data} {{ {values} ..Default::default() }};
+    let before = input.clone();
+    let mut seen = (c{index}::RunState::default(), Log(Vec::new()));
+    sink::set_run_again(Some(again_{index}));
+    let ran = exec::block_on(c{index}::run_observed_async(&input, &mut seen));
     sink::set_run_again(None);
     let mut fields: Vec<String> = Vec::new();
     let error = match &ran {{
@@ -176,7 +267,8 @@ class Harness:
             values.append(self.others(fields, case["input"]))
             again.append(self.others(fields, inner))
         has_value = "pub enum Value {" in module
-        code = _CASE.format(index=index, data=data, values=" ".join(values), again=" ".join(again),
+        template = _ASYNC_CASE if "pub async fn run_observed_async" in module else _CASE
+        code = template.format(index=index, data=data, values=" ".join(values), again=" ".join(again),
                             uses=f"use c{index}::{{Map, Value}};" if has_value else "",
                             outputs="\n            ".join(outputs))
         if has_value:

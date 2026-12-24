@@ -147,9 +147,26 @@ class CaseSource:
             body = self.copy(spec["from"], spec["to"])
         else:
             raise Unsupported(f"the compiled form has no step for the filter op {op!r}")
-        self.items.append(f"impl Filter for {made} {{\n    fn call(&self, payload: &mut Payload) -> "
-                          f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{self.contract(spec)}}}\n")
+        self.items.append(self.impl_of(spec, made, "Filter", body, result))
         return made
+
+    def impl_of(self, spec, made, role, body, result) -> str:
+        """The impl of a Filter or a Tap, or of an AsyncFilter or an AsyncTap when the case says ``"async": true``.
+        An async step waits first, as a real one does, and its result has a type."""
+        contract = self.contract(spec)
+        if spec.get("async"):
+            if role == "Filter":
+                head = f"impl AsyncFilter for {made} {{\n    fn call<'a>(&'a self, payload: &'a mut Payload) -> StepFuture<'a> {{"
+            else:
+                head = f"impl AsyncTap for {made} {{\n    fn observe<'a>(&'a self, payload: &'a Payload) -> StepFuture<'a> {{"
+            return (head + f"\n        Box::pin(async move {{\n            crate::exec::pause().await;\n            {body}\n"
+                    f"            let outcome: Result<(), StepError> = {result};\n            outcome\n        }})\n    }}\n"
+                    f"{contract}}}\n")
+        if role == "Filter":
+            return (f"impl Filter for {made} {{\n    fn call(&self, payload: &mut Payload) -> "
+                    f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{contract}}}\n")
+        return (f"impl Tap for {made} {{\n    fn observe(&self, payload: &Payload) -> "
+                f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{contract}}}\n")
 
     def merge(self, values) -> str:
         """One merge of a map. The values of a Map are of one type, so two types are written as ``Value``."""
@@ -191,8 +208,7 @@ class CaseSource:
             body = ""
         else:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
-        self.items.append(f"impl Tap for {made} {{\n    fn observe(&self, payload: &Payload) -> "
-                          f"Result<(), StepError> {{\n        {body}\n        {result}\n    }}\n{self.contract(spec)}}}\n")
+        self.items.append(self.impl_of(spec, made, "Tap", body, result))
         return made
 
     def pipeline(self, type_name, steps, spec):
@@ -216,6 +232,8 @@ class CaseSource:
         if type_name == "CasePipeline" and self.case.get("hooks"):
             # The compiler reads the name only; the harness gives the Observer.
             calls.insert(0, "pipeline.use_hook(CaseHook);")
+            if self.case["hooks"] == "async":
+                self.items.append("pub struct CaseHook;\nimpl AsyncHook for CaseHook {}\n")
         body = "\n        ".join(calls)
         self.items.append(f"pub struct {type_name};\nimpl NamedPipeline for {type_name} {{\n    fn add_steps(&self, "
                           f"pipeline: &mut Pipeline) {{\n        {body}\n    }}\n{self.contract(spec)}}}\n")

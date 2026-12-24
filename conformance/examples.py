@@ -3,6 +3,7 @@
 
     python conformance/examples.py                 # all four
     python conformance/examples.py rust go
+    python conformance/examples.py rust-async      # the pricing example with an async step, run_async
 
 For each language the compiled module must be written, must build, and must
 print the same ``audit:`` and ``result:`` lines as the example does with
@@ -31,6 +32,27 @@ RUST_DRIVER = """mod pricing;
 fn main() {{
     let input = pricing::PricingData {{ price: Some({price}), qty: Some({qty}f64), ..Default::default() }};
     println!("result:   {{:?}}", pricing::run(&input).unwrap().to_dict());
+}}
+"""
+RUST_ASYNC_DRIVER = """mod pricing;
+use std::future::Future;
+use std::pin::pin;
+use std::task::{{Context, Poll, RawWaker, RawWakerVTable, Waker}};
+fn block_on<F: Future>(future: F) -> F::Output {{
+    const VTABLE: RawWakerVTable = RawWakerVTable::new(|_| RawWaker::new(std::ptr::null(), &VTABLE), |_| {{}}, |_| {{}}, |_| {{}});
+    // SAFETY: each function of the table ignores its pointer.
+    let waker = unsafe {{ Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) }};
+    let mut context = Context::from_waker(&waker);
+    let mut future = pin!(future);
+    loop {{
+        if let Poll::Ready(out) = future.as_mut().poll(&mut context) {{
+            return out;
+        }}
+    }}
+}}
+fn main() {{
+    let input = pricing::PricingData {{ price: Some({price}), qty: Some({qty}f64), ..Default::default() }};
+    println!("result:   {{:?}}", block_on(pricing::run_async(&input)).unwrap().to_dict());
 }}
 """
 GO_DRIVER = """package main
@@ -99,6 +121,17 @@ def rust(work):
     return live, output([program], cwd=work)
 
 
+# cup: allow-plain one language of the script: the pricing example with an async step, run with run_async
+def rust_async(work):
+    live = output(["cargo", "run", "-q", "--offline", "-p", "codeupipe", "--example", "pricing_async"])
+    output(["cargo", "run", "-q", "--locked", "--manifest-path", "packages/codeupipe-compile-rs/Cargo.toml", "--",
+            "packages/codeupipe-rs/examples/pricing_async", "PricingPipeline", "--out", work / "pricing.rs"])
+    write(work / "main.rs", RUST_ASYNC_DRIVER.format(price=PRICE, qty=QTY))
+    program = work / ("example_async.exe" if os.name == "nt" else "example_async")
+    output(["rustc", "--edition", "2021", "-o", program, work / "main.rs"], cwd=work)
+    return live, output([program], cwd=work)
+
+
 def go(work):
     live = output(["go", "run", "./examples/pricing"], cwd=REPO / "packages/codeupipe-go")
     write(work / "pricing" / "pricing.go", "")
@@ -110,7 +143,7 @@ def go(work):
     return live, output(["go", "run", "."], cwd=work)
 
 
-LANGUAGES = {"python": python, "typescript": typescript, "rust": rust, "go": go}
+LANGUAGES = {"python": python, "typescript": typescript, "rust": rust, "rust-async": rust_async, "go": go}
 
 
 # cup: allow-plain the entry of the script
