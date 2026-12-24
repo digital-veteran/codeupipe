@@ -26,6 +26,7 @@ _ASYNC_FILTERS = {**_FILTERS, "run_again": lambda spec: ops.AsyncRunAgainFilter(
 # compiled code can await it. Any other op is wrapped (AwaitedFilter), as before.
 _NATIVE_ASYNC_FILTERS = {
     "set": lambda spec: ops.AsyncSetFilter(spec["key"], spec["value"]),
+    "add": lambda spec: ops.AsyncAddFilter(spec["key"], spec["by"]),
     "fail": lambda spec: ops.AsyncFailFilter(spec["message"]),
 }
 _NATIVE_ASYNC_TAPS = {

@@ -10,6 +10,7 @@ from .add_filter import AddFilter
 from .async_fail_filter import AsyncFailFilter
 from .async_fail_tap import AsyncFailTap
 from .async_record_tap import AsyncRecordTap
+from .async_add_filter import AsyncAddFilter
 from .async_set_filter import AsyncSetFilter
 from .async_run_again_filter import AsyncRunAgainFilter
 from .awaited_filter import AwaitedFilter
