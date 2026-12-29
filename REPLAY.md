@@ -34,3 +34,4 @@
 - C++ JSON reader: refuse -inf, 01, 1. and a half of a \u pair (dev read them)
 - C++ compiler: a State that is used again is reset in compiled code; the live run adds to it
 - conformance/languages: only what a PR uses. `plays` comes with Kotlin, *_example.py with the C++ compiler, add/languages and add/targets with codeupipe-add
+- C++ syntax reader and linter: an endless loop on code that is not complete ("A() : a"), a `/* */` comment over lines in a #define (dev refused valid files), "\" + CRLF in a string, `[]b]` in a glob, a directory that cannot be read, a const_cast with no "(". Run the syntax readers of Kotlin and Swift on damaged files too, with a time limit
