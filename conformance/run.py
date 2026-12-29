@@ -4,7 +4,7 @@
     python conformance/run.py python:run python:static-inline
     python conformance/run.py typescript:run
     python conformance/run.py rust:run rust:run_async rust:static
-    python conformance/run.py go:run
+    python conformance/run.py go:run go:static
 
 With no arguments, the TypeScript target runs only when the machine has
 Node 22.18 or later, the Rust target only when it has cargo, and the Go
@@ -90,6 +90,12 @@ def _go(target):
     }
 
 
+def _go_static():
+    # The runner builds the compiler from the repository itself.
+    return {"cmd": [sys.executable, str(HERE / "runners/go_static/runner.py")], "env": _python("run")["env"],
+            "cwd": REPO}
+
+
 TARGETS = {
     "python:run": _python("run"),
     "python:run_async": _python("run_async"),
@@ -102,6 +108,7 @@ TARGETS = {
     "rust:run_async": _rust("run_async"),
     "rust:static": _rust_static(),
     "go:run": _go("run"),
+    "go:static": _go_static(),
 }
 
 # A static target runs a compile package, which must be there. TypeScript: its
