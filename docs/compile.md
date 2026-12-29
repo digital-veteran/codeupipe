@@ -2,11 +2,8 @@
 # Compile: what it guarantees
 
 `codeupipe.compile` turns a live `Pipeline` into plain Python with no framework
-import. The compilers for
-[TypeScript](../packages/codeupipe-compile-ts/README.md),
-[Rust](../packages/codeupipe-compile-rs/README.md) and
-[Go](../packages/codeupipe-compile-go/README.md) have pages of their own. This
-page says what the Python compiler lowers, what it refuses, and what the
+import. The compiler of each other language has a page of its own: the README
+of its package (`packages/codeupipe-compile-...`). This page says what the Python compiler lowers, what it refuses, and what the
 compiled code does not have.
 
 **The rule: anything that compiles behaves the same as the dynamic `run`.

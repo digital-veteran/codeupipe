@@ -1,11 +1,12 @@
 # Roadmap (Digital Veteran fork)
 
-Last updated: 2026-12-24. This file lives on `dev`.
+Last updated: 2026-12-29. This file lives on `dev`.
 
 ## Goal
 
-1. Parity across Python, TypeScript, Rust and Go.
-2. Stretch: C++ support, and a UI for new users.
+1. Parity across the languages of the table below. C++, Kotlin and Swift come
+   next, each in a branch of its own.
+2. Stretch: a UI for new users.
 
 **Contract first:** `conformance/API.md` is the reference, not any one
 language. A language differs from it only when it must, and the difference is
@@ -18,16 +19,12 @@ shared cases and CI check this.
 
 ## Where we are
 
-| | Python | TypeScript | Rust | Go |
-|---|---|---|---|---|
-| Runtime (conformance cases) | yes | yes | yes, sync and async | yes |
-| `codeupipe add` | yes | yes | yes | yes |
-| Linter | yes | yes | yes | yes |
-| Compiler | yes | yes | yes | yes |
-| State and Hooks in compiled code | yes | yes | yes | yes |
-| Async steps in compiled code | yes | yes | yes | not needed |
-| Compiled code: `to_dict`, `merge`, `copy` | yes | yes | yes | yes |
-| Compiled pricing example prints what the live one does | yes | yes | yes | yes |
+| Language | Runtime (conformance cases) | `codeupipe add` | Linter | Compiler | State and Hooks in compiled code | Async steps in compiled code | Compiled `to_dict`, `merge`, `copy` | The compiled pricing example prints what the live one does |
+|---|---|---|---|---|---|---|---|---|
+| Python | yes | yes | yes | yes | yes | yes | yes | yes |
+| TypeScript | yes | yes | yes | yes | yes | yes | yes | yes |
+| Rust | yes, sync and async | yes | yes | yes | yes | yes | yes | yes |
+| Go | yes | yes | yes | yes | yes | not needed | yes | yes |
 
 ## Phase 0: housekeeping
 
@@ -101,7 +98,6 @@ four languages. The checkboxes are the history.
 
 ## Stretch
 
-- [ ] C++: runtime and conformance runner first, then `add`, linter, compiler
 - [ ] UI to help new users adopt codeupipe
 
 ## Decisions
@@ -124,3 +120,4 @@ four languages. The checkboxes are the history.
 | 2026-12-23 | A compiler is done only when its language's example compiles |
 | 2026-12-23 | A fix for an example works generally and comes with a shared conformance case; no special cases for the example |
 | 2026-12-24 | Python and Rust compile async steps, as TypeScript does. Go does not need them |
+| 2026-12-29 | A new language brings its own files (`conformance/languages/`), so that the branches of two languages do not change the same lines |

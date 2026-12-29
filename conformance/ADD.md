@@ -5,7 +5,9 @@ This document defines `codeupipe add`, the command that adds components to
 a project: their files, their tests, and the pipelines that join them. Where
 `cup` is installed, `cup add` is the same command.
 
-The command is in each runtime: Python, TypeScript, Rust and Go. Each one
+The command is in each runtime. This document names the files of Python,
+TypeScript, Rust and Go; each language that came later has its part of these
+tables in a page of its own, in [languages/](languages/README.md). Each one
 writes files in its own language. Each one follows this contract, and the
 same cases ([add/cases.json](add/cases.json)) judge each one, as the cases of
 [API.md](API.md) judge the runtimes.
