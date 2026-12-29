@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -25,8 +25,15 @@ static void expect_module(const std::string& name, const std::string& pipeline) 
     const std::string path = CUP_TESTS "/expected/" + name + ".hpp";
     if (std::getenv("UPDATE_EXPECTED") != nullptr) std::ofstream(path, std::ios::binary) << got;
     std::ifstream file(path, std::ios::binary);
-    const std::string want((std::istreambuf_iterator<char>(file)), {});
-    CHECK(got == want);
+    std::istringstream lines(got);
+    int number = 1;
+    for (std::string want, line; std::getline(file, want); ++number) {
+        std::getline(lines, line);
+        if (want.ends_with('\r')) want.pop_back();  // a checkout of Windows
+        CHECK_EQ(name + ":" + std::to_string(number) + ": " + line,
+                 name + ":" + std::to_string(number) + ": " + want);
+    }
+    CHECK(lines.peek() == std::istringstream::traits_type::eof());
 }
 
 TEST(the_compiler_writes_the_expected_modules) {

@@ -53,7 +53,11 @@ struct ReadSourcesFilter : codeupipe::FilterOf<CompileRun> {
         if (!file) throw std::runtime_error(path + ": cannot be read");
         try {
             auto source = std::make_shared<SourceFile>();
-            source->code = cup_syntax::Tokenizer::read(path, {std::istreambuf_iterator<char>(file), {}});
+            std::string text(std::istreambuf_iterator<char>(file), {});
+            // The module has one kind of line end, also from a checkout of Windows.
+            for (auto at = text.find("\r\n"); at != std::string::npos; at = text.find("\r\n", at))
+                text.erase(at, 1);
+            source->code = cup_syntax::Tokenizer::read(path, std::move(text));
             source->declarations = cup_syntax::Scanner(source->code).file();
             return source;
         } catch (const cup_syntax::SyntaxError& error) {
