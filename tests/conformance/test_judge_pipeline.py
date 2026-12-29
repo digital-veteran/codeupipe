@@ -68,6 +68,13 @@ def test_a_rust_target_needs_cargo():
     assert DefaultTargetsFilter(lambda: False, lambda: False).choose(targets, {}) == ["python:run"]
 
 
+def test_the_compiled_rust_target_needs_the_built_compiler(tmp_path):
+    needs = {"rust:static": [tmp_path / "codeupipe-compile"]}
+    assert DefaultTargetsFilter(lambda: False, lambda: True).choose({"rust:static": {}}, needs) == []
+    (tmp_path / "codeupipe-compile").write_text("")
+    assert DefaultTargetsFilter(lambda: False, lambda: True).choose({"rust:static": {}}, needs) == ["rust:static"]
+
+
 def test_a_go_target_needs_go():
     targets = {"python:run": {}, "rust:run": {}, "go:run": {}}
     assert DefaultTargetsFilter(lambda: False, lambda: False, has_go=lambda: True).choose(targets, {}) == [
