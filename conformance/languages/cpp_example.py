@@ -19,6 +19,7 @@ add_executable(cupexample main.cpp)
 """
 
 
+# cup: allow-plain the pricing example of one language, for the script examples.py
 def languages(tools):
     exe = ".exe" if os.name == "nt" else ""
 

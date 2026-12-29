@@ -14,6 +14,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 
 
+# cup: allow-plain the entry of the script: it builds the runner and starts it
 def main(target):
     build = HERE / "build"
     for command in (["cmake", "-S", str(HERE), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release"],
