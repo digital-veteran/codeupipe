@@ -1,0 +1,43 @@
+# C++
+
+The package is [codeupipe-cpp](../../packages/codeupipe-cpp/README.md). It
+needs C++20 and CMake.
+
+## The runtime ([API.md](../API.md), "Runtimes")
+
+| | C++ |
+|---|---|
+| Package | `packages/codeupipe-cpp`: headers, in the namespace `codeupipe` |
+| Names | snake_case, as Python |
+| Run | `run(p)` is sync, and `run(p, state)` for the caller's State. There is no async run |
+| Absent | `get` gives a null `Value`, for an absent key and for a JSON null; `has` tells them apart |
+| Label of a step | The name of the step's class, from `typeid`, without its namespace |
+| A type of your own | A type with `copy() const`, then `PipelineOf<Order>`, `FilterOf<Order>` |
+
+- **No async run.** C++20 has coroutines and no standard task type or event
+  loop. A step that waits blocks its thread, and many threads can run one
+  Pipeline. So the contract is that of Go.
+- **Refused when added, at compile time.** A step derives from its role, so a
+  lambda is not a step and the arguments of `add_valve` are in one order
+  only. A Tap, a Hook and a Predicate get a `const Payload&`, so they cannot
+  write. A null `shared_ptr` compiles; it throws when it is added.
+- **Values.** A value is a `codeupipe::Value`: null, a bool, a `double`, a
+  string, a list or a map. The keys are in the order of their names.
+- **`copy` copies the values too.** A C++ value owns what it holds, so a copy
+  shares nothing.
+- **A failure is an exception**, of any type. State and Hooks have it as a
+  `std::exception_ptr`.
+- **A Predicate answers at once.** `test` gives a `bool`, so an async one does
+  not compile.
+- **A Hook that throws** in `before(step)` or `after(step)` fails that step,
+  as in Python and TypeScript: `on_error` is told, and `run` throws the
+  exception.
+
+## The target
+
+`cpp:run` plays the Pipeline of the runtime. CMake builds the runner, which
+has no dependency. With no arguments, `run.py` leaves it out when the machine
+has no `cmake`.
+
+It passes each case that Go passes. The others are about async steps, or
+about a sync `run` that refuses async work.
