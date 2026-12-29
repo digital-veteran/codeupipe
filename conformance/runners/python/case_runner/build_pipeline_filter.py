@@ -18,6 +18,7 @@ _FILTERS = {
     "fail": lambda spec: ops.FailFilter(spec["message"]),
     "run_again": lambda spec: ops.RunAgainFilter(spec["input"]),
     "to_dict": lambda spec: ops.ToDictFilter(spec["to"]),
+    "fork": lambda spec: ops.ForkFilter(spec["key"], spec["value"], spec["to"]),
 }
 _ASYNC_FILTERS = {**_FILTERS, "run_again": lambda spec: ops.AsyncRunAgainFilter(spec["input"])}
 # An "async": true step with a class of its own, whose settings are literals, so that the compiler can read it. Any
