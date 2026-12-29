@@ -331,5 +331,52 @@
         "c": null
       }
     }
+  },
+  {
+    "id": "payload/to-dict-gives-every-key-as-it-is-then",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "before",
+        "op": "to_dict",
+        "to": "before"
+      },
+      {
+        "kind": "filter",
+        "name": "set",
+        "op": "set",
+        "key": "a",
+        "value": 2
+      }
+    ],
+    "input": {
+      "a": 1,
+      "unread": {
+        "n": [
+          1,
+          true
+        ]
+      }
+    },
+    "expect": {
+      "output": {
+        "a": 2,
+        "unread": {
+          "n": [
+            1,
+            true
+          ]
+        },
+        "before": {
+          "a": 1,
+          "unread": {
+            "n": [
+              1,
+              true
+            ]
+          }
+        }
+      }
+    }
   }
 ]
