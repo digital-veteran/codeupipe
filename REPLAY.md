@@ -61,6 +61,6 @@ Check all of these in the Kotlin and Swift commands before their PRs.
 ## Windows PR: one more test
 
 `tests/core/test_hook.py::TestTimingHook::test_timing_measurement` (from the original) fails now and then on Windows: it failed
-once in the CI of the C++ `add` PR, with 0.0018 s. It sleeps for 10 ms and asks for 10 ms or more, but asyncio wakes a timer up to
+once in the CI of the C++ `add` PR, with 0.0018 s. Likely cause (from the source of asyncio; not reproduced on Linux): it sleeps for 10 ms and asks for 10 ms or more, but asyncio can wake a timer up to
 one clock step early, and the step of Windows is 15.6 ms. Fix it in `dev` and in the Windows PR: sleep for more than some clock
 steps (0.05 s), measure with `time.perf_counter()`, and ask for 0.01 s.
