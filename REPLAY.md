@@ -1,0 +1,26 @@
+# Notes for replaying the upstream PRs
+
+# Order at the end of the series (from the owner)
+1. Bring every improvement found in the rehearsal into `dev`, and check `dev`.
+2. Only then delete `upstream-preview` and make it again from the original's `main`.
+3. Replay the PRs from the updated `dev`. Repeat until a pass needs no correction.
+
+# To bring into `dev`
+- #3 real KeyPredicate in the Python runner, its unit tests, case with-no-type-the-key-is-only-there
+- #4/#6 runners of TypeScript and Rust really wait for an "async" step (dev ignored the flag)
+- #5 rust_static compiles the real KeyPredicate; its refusal tests
+- #7 Python compiler refuses an async predicate (dev awaited it)
+- #8 live Python and TypeScript refuse an async predicate; check C++, Kotlin and Swift docs say the same
+- leftovers of step contracts removed
+
+# What the next replay must have from the start
+- #2 windows: test_typescript_target count 11 -> 12 in the same PR
+- #2..: run tests/conformance with the TS package installed (CI skips it)
+- #3 KeyPredicate: python runner uses the real class; unit tests; extra case with-no-type
+- #4 rust async: runners honour "async" on Taps and Valve filters from the start (was fixed in #6)
+- #5 rust compiler: real KeyPredicate in rust_static; refusal tests; no `given` settings; coupon -> Value is breaking
+- #6 async: ids `async/...`; needs text; same_output_async; cargo fmt on generated modules before push; hook/tap modules stay as written
+- all: strip notices, step contract leftovers, fork URLs
+- #8 async predicates refused, when added and at run time: goes BEFORE the Python compiler PR
+- Python compiler: refuse an async predicate (dev awaited it: compiled != live). No step-contract leftovers (check, _flatten, _add)
+- Python compiler PR: only the to_dict case; the `fork` op and payload/a-copy-is-separate go in the TypeScript compiler PR (needs payload.copy lowered)
