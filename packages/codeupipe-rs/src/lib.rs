@@ -27,8 +27,8 @@
 //!
 //! # What the type system refuses
 //!
-//! The contract refuses a step without the method of its role when it is
-//! added. In Rust that is a compile error.
+//! The type system refuses a step without the method of its role when it is
+//! added: that is a compile error.
 //!
 //! A function is not a step:
 //!
@@ -82,9 +82,17 @@
 //!     }
 //! }
 //! ```
+//!
 
+mod async_filter;
+mod async_hook;
+mod async_step_in_sync_run;
+mod async_tap;
 mod filter;
+mod filter_or_async_filter;
 mod hook;
+mod hook_or_async_hook;
+mod hook_work;
 mod key_predicate;
 mod key_type;
 mod map;
@@ -95,13 +103,23 @@ mod pipeline_data;
 mod predicate;
 mod state;
 mod step_error;
+mod step_kind;
 mod step_label;
 mod tap;
+mod tap_or_async_tap;
+mod tap_work;
 mod value;
 mod valve;
+mod work;
 
+pub use async_filter::{AsyncFilter, StepFuture};
+pub use async_hook::{AsyncHook, HookFuture};
+pub use async_step_in_sync_run::AsyncStepInSyncRun;
+pub use async_tap::AsyncTap;
 pub use filter::Filter;
+pub use filter_or_async_filter::FilterOrAsyncFilter;
 pub use hook::Hook;
+pub use hook_or_async_hook::HookOrAsyncHook;
 pub use key_predicate::KeyPredicate;
 pub use key_type::KeyType;
 pub use map::Map;
@@ -112,5 +130,8 @@ pub use pipeline_data::PipelineData;
 pub use predicate::Predicate;
 pub use state::{SharedError, State};
 pub use step_error::StepError;
+#[doc(hidden)]
+pub use step_kind::{AsyncKind, SyncKind};
 pub use tap::Tap;
+pub use tap_or_async_tap::TapOrAsyncTap;
 pub use value::Value;

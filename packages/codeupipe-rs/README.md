@@ -153,13 +153,74 @@ A typed pipeline has no map to look keys up in, so it is faster: on the
 pricing pipeline 0.024 µs a run against 0.18 µs with a Payload, and for 50
 writes 0.46 µs against 4.3 µs (Apple Silicon, release build).
 
+## Async steps
+
+A step that waits, such as one that calls a service, implements `AsyncFilter`
+or `AsyncTap`, and returns a boxed future:
+
+```rust
+use codeupipe::{AsyncFilter, Payload, StepFuture};
+
+pub struct FetchPriceFilter;
+
+impl AsyncFilter for FetchPriceFilter {
+    fn call<'a>(&'a self, payload: &'a mut Payload) -> StepFuture<'a> {
+        Box::pin(async move {
+            // Await your own I/O here.
+            payload.insert("price", 100.0);
+            Ok(())
+        })
+    }
+}
+```
+
+It goes into the same `Pipeline`, with the same methods as a sync step. Run
+it with `run_async`. `DiscountFilter` here is a sync Filter:
+
+```rust
+use codeupipe::{Payload, Pipeline};
+
+let mut pipeline = Pipeline::new();
+pipeline.add_filter(FetchPriceFilter);
+pipeline.add_filter(DiscountFilter::new(0.1));
+
+let result = pipeline.run_async(&Payload::new()).await?;
+```
+
+- `run` is for sync steps and Hooks. With an async one, also in a nested
+  pipeline, it runs nothing and fails with `AsyncStepInSyncRun`.
+- `run_async` runs sync and async steps and Hooks. The crate brings no async runtime:
+  your executor drives it.
+- With the caller's State it is `run_async_with_state(&input, &mut state)`.
+
+A Hook that waits implements `AsyncHook`, and goes to the same `use_hook`.
+Implement the methods that you need:
+
+```rust
+use codeupipe::{AsyncHook, HookFuture, Payload};
+
+pub struct AuditHook;
+
+impl AsyncHook for AuditHook {
+    fn after<'a>(&'a self, step: Option<&'a str>, _payload: &'a Payload) -> HookFuture<'a> {
+        Box::pin(async move {
+            // Await your own I/O here.
+            println!("after {step:?}");
+        })
+    }
+}
+```
+
+`run_async` awaits each Hook before it goes on, in the order they were added.
+
 ## Names
 
 The names are the names of the contract.
 
 | Contract | Rust |
 |---|---|
-| `add_filter`, `add_valve`, `add_tap`, `add_pipeline`, `use_hook` | the same |
+| `add_filter`, `add_valve`, `add_tap`, `add_pipeline`, `use_hook` | the same, for sync and async steps and Hooks |
+| `run_async(p)`, `run_async(p, state)` | `run_async(&p)`, `run_async_with_state(&p, &mut state)` |
 | `run(p)`, `run(p, state)`, `state`, `labels` | `run(&p)`, `run_with_state(&p, &mut state)`, `state()`, `labels()` |
 | `observe(timing, lineage)` | `observe(timing, lineage)`, two `bool`s |
 | `get`, `has`, `insert`, `remove`, `merge`, `copy`, `to_dict`, `with_trace` | the same |
@@ -182,11 +243,17 @@ nothing unless you implement them.
 - **`get` gives `Option<&Value>`.** Absent is `None`. A default is
   `.unwrap_or(...)`. `Value` is JSON-shaped, with one number type: `1` and
   `1.0` are the same value.
-- **`run` is sync, and there is no `run_async` yet.** It takes `&self`, so a
-  step can hold the pipeline that it is in (an `Rc`) and run it again; each
-  run writes into a State of its own. Rust has no optional argument, so the
-  run with the caller's State is `run_with_state(&input, &mut state)`.
-- **`state()` gives an `Rc<State>`**: the State of the run that started last,
+- **An async step or Hook implements its own trait** (`AsyncFilter`,
+  `AsyncTap`, `AsyncHook`), as Rust has no way to tell from `call` alone. A type implements one of the two,
+  not both.
+- **Steps and Hooks are `Send` and `Sync`**, so that one pipeline can serve
+  many threads. Use `Arc` and `Mutex` to share a value, not `Rc` and
+  `RefCell`. `run_async` also needs the payload type to be `Send` and `Sync`.
+- **A step can run its own pipeline again.** `Pipeline::run` takes `&self`,
+  so a step can hold the pipeline that it is in (an `Arc`), and each run writes
+  into a State of its own. Rust has no optional argument, so the run with the
+  caller's State is `run_with_state(&input, &mut state)`.
+- **`state()` gives an `Arc<State>`**: the State of the run that started last,
   as a snapshot that a later run does not change. Keep it in a variable to
   borrow from it (`let state = pipeline.state();`). Its errors are
   `Arc<dyn Error>` (`SharedError`), so that a State can be cloned.

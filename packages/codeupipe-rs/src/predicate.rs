@@ -4,6 +4,6 @@ use crate::payload::Payload;
 ///
 /// A Predicate is a type. Its settings (a threshold, a flag) are on the
 /// instance. It reads the Payload and does not write to it.
-pub trait Predicate<P = Payload> {
+pub trait Predicate<P = Payload>: Send + Sync {
     fn test(&self, payload: &P) -> bool;
 }

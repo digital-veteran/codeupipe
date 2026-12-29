@@ -203,7 +203,12 @@ can be added later for speed, without a change to the API.
 
 ### D7. Sync and async
 
-**Recommendation.** 0.1.0 has `run` only, and it is sync (contract principle
+**Changed: `run_async` is there**, beside the sync `run`. An async step
+implements a trait of its own (`AsyncFilter`, `AsyncTap`, `AsyncHook`), and
+the caller's executor drives the run, so the crate still has no dependency.
+The first recommendation was:
+
+0.1.0 has `run` only, and it is sync (contract principle
 3). A sync caller never pays for an executor. `run_async` waits for a
 conformance case that needs it, and for a choice of how to stay free of
 dependencies (an `async fn` in the traits, driven by the caller's executor).
@@ -390,6 +395,9 @@ across languages) get a Rust answer here. Recommendation: `equals` compares
 false). No case depends on them yet.
 
 ## A State for each run
+
+With `run_async`, the `Rc` of this section became an `Arc`, and steps and
+Hooks became `Send` and `Sync`.
 
 **Done** (2026-10-27). The contract on beta says that a State belongs to one
 run, not to the Pipeline (conformance/API.md, "State"). In Rust:

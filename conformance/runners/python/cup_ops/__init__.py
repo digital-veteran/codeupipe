@@ -8,6 +8,8 @@ step in each file.
 from .add_filter import AddFilter
 from .async_run_again_filter import AsyncRunAgainFilter
 from .append_filter import AppendFilter
+from .awaited_filter import AwaitedFilter
+from .awaited_hook import AwaitedHook
 from .copy_filter import CopyFilter
 from .fail_filter import FailFilter
 from .fail_tap import FailTap
@@ -27,6 +29,8 @@ __all__ = [
     "AddFilter",
     "AppendFilter",
     "AsyncRunAgainFilter",
+    "AwaitedFilter",
+    "AwaitedHook",
     "CopyFilter",
     "FailFilter",
     "FailTap",
