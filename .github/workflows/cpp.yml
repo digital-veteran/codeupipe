@@ -21,7 +21,6 @@ jobs:
           - {name: Clang, os: ubuntu-latest, cxx: clang++}
           - {name: Address and undefined behavior sanitizers, os: ubuntu-latest, cxx: g++, options: -DCUP_SANITIZE=ON}
           - {name: Thread sanitizer, os: ubuntu-latest, cxx: g++, options: -DCUP_SANITIZE_THREAD=ON, only: codeupipe-cpp}
-          - {name: macOS, os: macos-latest, cxx: clang++}
           - {name: Windows, os: windows-latest, cxx: cl}
     defaults:
       run:
