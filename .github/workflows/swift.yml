@@ -18,7 +18,8 @@ jobs:
       matrix:
         include:
           - {name: Linux, os: ubuntu-latest}
-          - {name: macOS, os: macos-latest}
+          # The Intel machines: those with Apple silicon (macos-latest) were often not free.
+          - {name: macOS, os: macos-26-intel}
     steps:
       - uses: actions/checkout@v5
       - run: swift --version
