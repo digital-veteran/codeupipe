@@ -10,7 +10,8 @@ from ._support import REPO
 
 # The places with a `cup: allow-plain` comment. It was 87 before the step contracts were removed:
 # nine of them were in the contract code and the wiring linter, which are gone.
-PLAIN_BY_DESIGN = 78
+# Two more find the languages that have files of their own.
+PLAIN_BY_DESIGN = 80
 # A language with files of its own has its number in plain_by_design/<language>.txt, so that a new language
 # does not change a line that another one changes.
 PLAIN_BY_LANGUAGE = pathlib.Path(__file__).parent / "plain_by_design"
