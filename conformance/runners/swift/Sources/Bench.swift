@@ -14,7 +14,6 @@ enum Bench {
     }
 
     /// The reference workload: ten map writes behind ten function calls, with no framework.
-    // cup: allow-plain the reference has no framework
     @inline(never)
     private static func reference() -> Int {
         var data = ["a": 1.0]

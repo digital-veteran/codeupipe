@@ -38,13 +38,11 @@ final class Target: @unchecked Sendable {
         return AwaitedRunAgainFilter(sink: again.sink, input: again.input)
     }
 
-    // cup: allow-plain an edge of the runner
     func run(_ input: Payload, state: inout State) async throws -> Payload {
         mixed ? try await pipeline.runAsync(input, state: &state) : try pipeline.run(input, state: &state)
     }
 
     /// With no state from the caller.
-    // cup: allow-plain an edge of the runner
     func run(_ input: Payload) async throws -> Payload {
         mixed ? try await pipeline.runAsync(input) : try pipeline.run(input)
     }
