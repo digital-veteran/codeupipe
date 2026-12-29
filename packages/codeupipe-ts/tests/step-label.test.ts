@@ -101,6 +101,33 @@ test("addValve says so when the arguments are in the wrong order", () => {
     { name: "TypeError", message: /wrong order/ });
 });
 
+class AsyncIsOnPredicate {
+  async test(payload: Payload): Promise<boolean> {
+    return payload.get("on") === true;
+  }
+}
+
+/** As `async test` is after a build for an older target: a plain function that gives a Promise. */
+class PromisePredicate {
+  test(payload: Payload): Promise<boolean> {
+    return Promise.resolve(payload.get("on") === true);
+  }
+}
+
+test("an async Predicate is refused when it is added", () => {
+  const pipeline = new Pipeline();
+  assert.throws(() => pipeline.addValve(untyped(new AsyncIsOnPredicate()), new AddFilter()),
+    { name: "TypeError", message: /AsyncIsOnPredicate is async.*Filter before the Valve/ });
+  assert.deepEqual(pipeline.labels, []);
+});
+
+test("a Predicate that gives a Promise stops the run before the Filter", async () => {
+  const pipeline = new Pipeline();
+  pipeline.addValve(untyped(new PromisePredicate()), new AddFilter());
+  await assert.rejects(pipeline.run(new Payload({ on: false })), { name: "TypeError", message: /PromisePredicate is async/ });
+  assert.deepEqual(pipeline.state.executed, []);
+});
+
 test("the package exports the primitives a user needs, and no Valve", () => {
   assert.deepEqual(Object.keys(codeupipe).sort(), ["Hook", "KeyPredicate", "Payload", "Pipeline", "State"]);
 });
