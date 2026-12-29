@@ -34,13 +34,13 @@ The ids are those of the other linters.
 | CUP-I000 | parse-error | a string, a comment or a bracket has no end |
 | CUP-A003 | local-type-step | a step of a class that is declared in a function |
 | CUP-A005 | unnamed-pipeline-step | a plain `Pipeline` nested as a step |
-| CUP-A009 | anonymous-object-step | a step that is an object expression, `object : Filter { .. }` |
+| CUP-A009 | object-literal-step | a step that is an object expression, `object : Filter { .. }` |
 | CUP-I003 | state-read-in-step | a Filter or a Predicate reads the State of a pipeline |
 | CUP-I004 | write-outside-filter | a Tap, a Predicate or a Hook writes to its payload: `insert`, `remove`, `merge` or `withTrace` |
 | CUP-I005 | one-primitive-per-file | a second primitive at the top level of a file |
 | CUP-I006 | primitive-file-name | the file name is not the class name |
 | CUP-I007 | primitive-role-suffix | the class name does not end with its role |
-| CUP-I008 | logic-outside-primitive | **a warning.** A function, a property, or a method of a class that is not a primitive has logic (`if`, `when`, a loop, `?:`) |
+| CUP-I008 | logic-outside-primitive | **a warning.** A function, a property, or a method of a class that is not a primitive has logic (`if`, `when` or a loop) |
 | CUP-I009 | marker-allows-nothing | **a warning.** A `cup: allow-...` comment that allowed no finding |
 
 A step is the argument of `addFilter`, `addTap` or `addPipeline`, on any

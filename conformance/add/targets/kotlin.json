@@ -7,7 +7,7 @@
  "cmd": [
   "sh",
   "-c",
-  "gradle --offline --quiet --console=plain -p {repo} :codeupipe-add-kt:installDist >/dev/null && exec {repo}/packages/codeupipe-add-kt/build/install/cup-add/bin/cup-add \"$@\"",
+  "gradle --quiet --console=plain -p {repo} :codeupipe-add-kt:installDist >/dev/null && exec {repo}/packages/codeupipe-add-kt/build/install/cup-add/bin/cup-add \"$@\"",
   "cup-add"
  ],
  "env": {},
@@ -20,7 +20,7 @@
    "cmd": [
     "sh",
     "-c",
-    "gradle --offline --quiet --console=plain -p {repo} :codeupipe-lint-kt:installDist >/dev/null && exec {repo}/packages/codeupipe-lint-kt/build/install/codeupipe-lint/bin/codeupipe-lint --strict \"$@\"",
+    "gradle --quiet --console=plain -p {repo} :codeupipe-lint-kt:installDist >/dev/null && exec {repo}/packages/codeupipe-lint-kt/build/install/codeupipe-lint/bin/codeupipe-lint --strict \"$@\"",
     "codeupipe-lint",
     "{component}"
    ],
@@ -30,7 +30,6 @@
  "test": {
   "cmd": [
    "gradle",
-   "--offline",
    "--console=plain",
    "test",
    "--tests",
