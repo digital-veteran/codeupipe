@@ -24,6 +24,7 @@ struct Key {
     bool typed() const { return kind() != KeyKind::any; }
 
     /// The type of the field.
+    // cup: allow-plain part of TypeKeysFilter: the keys of the data
     std::string type() const {
         switch (kind()) {
             case KeyKind::number:
@@ -42,6 +43,7 @@ struct Key {
 /// The keys of the data, in the order in which the steps name them.
 class Keys {
  public:
+    // cup: allow-plain part of TypeKeysFilter: the keys of the data
     Key& at(const std::string& name) {
         for (Key& key : keys_) {
             if (key.name == name) return key;
@@ -53,6 +55,7 @@ class Keys {
 
  private:
     // A key can be any text, and a field is a name of C++.
+    // cup: allow-plain part of TypeKeysFilter: the keys of the data
     std::string field_of(const std::string& name) const {
         static const std::set<std::string_view> words{
             "alignas",  "alignof", "and",     "asm",       "auto",   "bool",     "break",    "case",

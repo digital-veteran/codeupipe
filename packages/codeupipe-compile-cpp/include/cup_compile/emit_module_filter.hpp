@@ -169,12 +169,13 @@ struct EmitModuleFilter : codeupipe::FilterOf<CompileRun> {
             << " data, State& state, std::vector<const Observer*> observers = {}) {\n";
         if (!plan.hooks.empty()) {
             out << "    // The Hooks of the pipeline, before those of the caller.\n    "
-                   "observers.insert(observers.begin(), {";
+                   "std::vector<const Observer*> all{";
             for (std::size_t i = 0; i < plan.hooks.size(); ++i)
                 out << (i == 0 ? "" : ", ") << "&cup_hook_" << i + 1 << "()";
-            out << "});\n";
+            out << "};\n    all.insert(all.end(), observers.begin(), observers.end());\n";
         }
-        out << "    const cup_watch watch(state, std::move(observers), data);\n";
+        out << "    const cup_watch watch(state, std::move(" << (plan.hooks.empty() ? "observers" : "all")
+            << "), data);\n";
         observed(plan, data, prefix, out);
         out << "    watch.end();\n    return data;\n}\n";
         if (!plan.hooks.empty()) {

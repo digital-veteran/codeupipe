@@ -84,6 +84,7 @@ class InferKind {
     static Kind same(Kind a, Kind b) { return a == b ? a : std::nullopt; }
 
     // static_cast<double>(..), whole.
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
     std::optional<Kind> casted(Range range) const {
         if (!at(range.first).is("static_cast")) return std::nullopt;
         const std::size_t open = cup_syntax::Scanner(file_.code).after_angles(range.first + 1);
@@ -92,6 +93,7 @@ class InferKind {
     }
 
     // The operators outside of brackets.
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
     Shape shape_of(Range range) const {
         static const std::set<std::string_view> tests{"==", "!=", "<=", ">=", "<", ">", "&&", "||"};
         static const std::set<std::string_view> others{"<<", "|",  "&",  "^",  "<=>", "=", ",",
@@ -129,6 +131,7 @@ class InferKind {
     }
 
     // Numbers give a number. Texts that are joined with "+" give a text.
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
     Kind sum(Range range, const std::vector<std::size_t>& operators, int depth) const {
         Kind found;
         std::size_t start = range.first;
@@ -143,6 +146,7 @@ class InferKind {
         return found == KeyKind::boolean ? std::nullopt : found;
     }
 
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
     Kind primary(Range range, int depth) const {
         const cup_syntax::Token& first = at(range.first);
         if (range.last == range.first + 1) {
@@ -186,6 +190,7 @@ class InferKind {
         return std::nullopt;
     }
 
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
     static Kind of_method(std::string_view name) {
         if (name == "as_number" || name == "number_or" || name == "size" || name == "length")
             return KeyKind::number;
@@ -197,6 +202,7 @@ class InferKind {
     }
 
     // The type that a method of the class, or a function of the files, gives.
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
     Kind of_function(std::string_view name) const {
         for (const cup_syntax::Function& method : type_.functions) {
             if (method.name == name) return of_type(file_, {method.all.first, method.name_at});
@@ -211,6 +217,7 @@ class InferKind {
 
     // The type of a name: a local, a parameter, a member, or a constant of the files. A name that the
     // function declares two times has no type that is known.
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
     Kind named(std::string_view name, int depth) const {
         Kind found;
         int count = 0;

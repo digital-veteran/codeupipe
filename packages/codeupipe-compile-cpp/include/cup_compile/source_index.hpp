@@ -16,6 +16,7 @@ namespace cup_compile {
 /// Finds a declaration of the top level by its name, in all the files.
 class SourceIndex {
  public:
+    // cup: allow-plain shared by the Filters: it finds a declaration
     explicit SourceIndex(const std::vector<SourcePtr>& sources) : sources_(sources) {
         for (const SourcePtr& file : sources) {
             namespaces_.insert(file->declarations.namespaces.begin(), file->declarations.namespaces.end());
@@ -27,6 +28,7 @@ class SourceIndex {
         const cup_syntax::Class* type;
     };
 
+    // cup: allow-plain shared by the Filters: it finds a declaration
     std::optional<FoundClass> find_class(const std::string& name) const {
         std::optional<FoundClass> found;
         for (const SourcePtr& file : sources_) {
@@ -45,6 +47,7 @@ class SourceIndex {
         SourcePtr file;
         const cup_syntax::Variable* variable;
     };
+    // cup: allow-plain shared by the Filters: it finds a declaration
     std::optional<FoundConstant> find_variable(const std::string& name) const {
         for (const SourcePtr& file : sources_) {
             for (const cup_syntax::Variable& variable : file->declarations.variables) {
@@ -62,6 +65,7 @@ class SourceIndex {
         bool is_variable_state = false;
         std::string role;
     };
+    // cup: allow-plain shared by the Filters: it finds a declaration
     std::vector<Unit> find_units(const std::string& name) const {
         std::vector<Unit> found;
         for (const SourcePtr& file : sources_) {
@@ -90,6 +94,7 @@ class SourceIndex {
 
     bool is_namespace(std::string_view name) const { return namespaces_.contains(std::string(name)); }
 
+    // cup: allow-plain shared by the Filters: it finds a declaration
     static bool is_constant(const SourceFile& file, const cup_syntax::Variable& variable) {
         for (std::size_t i = variable.type.first; i < variable.type.last; ++i) {
             if (file.code.at(i).is("const") || file.code.at(i).is("constexpr")) return true;
@@ -98,6 +103,7 @@ class SourceIndex {
     }
 
     /// "Filter" for a class that derives from codeupipe::Filter, "FilterOf" for one with data of its own.
+    // cup: allow-plain shared by the Filters: it finds a declaration
     static std::string role_of(const cup_syntax::Class& type) {
         for (const std::string& base : type.bases) {
             const std::string name = cup_syntax::last_name(base);

@@ -44,6 +44,9 @@ This repository has these packages.
 | `codeupipe` for Go | The eight primitives, 0.1.0. No dependencies | [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) |
 | `codeupipe-lint` for Go | A linter for pipeline code in Go, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-go/README.md](packages/codeupipe-lint-go/README.md) |
 | `codeupipe-compile` for Go | Writes a pipeline as plain Go: a struct and functions, with no codeupipe. No dependencies | [packages/codeupipe-compile-go/README.md](packages/codeupipe-compile-go/README.md) |
+| `codeupipe` for C++ | The eight primitives, 0.1.0, for C++20. Headers only. No dependencies | [packages/codeupipe-cpp/README.md](packages/codeupipe-cpp/README.md) |
+| `codeupipe-lint` for C++ | A linter for pipeline code in C++, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-cpp/README.md](packages/codeupipe-lint-cpp/README.md) |
+| `codeupipe-compile` for C++ | Writes a pipeline as plain C++: a struct and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-cpp/README.md](packages/codeupipe-compile-cpp/README.md) |
 | `codeupipe-add`, one for each language | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
 
 ## Install
@@ -229,6 +232,8 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-go/` | The Go runtime, with its tests and its example. A Go module of its own |
 | `packages/codeupipe-lint-go/` | The Go linter, with its tests. A Go module of its own |
 | `packages/codeupipe-compile-go/` | The Go compiler, with its tests. A Go module of its own |
+| `packages/codeupipe-cpp/`, `-lint-cpp`, `-compile-cpp` | The C++ runtime, linter and compiler, each with its tests. A CMake project each |
+| `packages/codeupipe-syntax-cpp/` | The reader of C++ source that the linter, the compiler and `codeupipe add` share |
 | `packages/codeupipe-add`, and `packages/codeupipe-add-...` | `codeupipe add` in each language, judged by `python conformance/add.py` |
 | `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark. [languages/](conformance/languages/README.md) has what a language adds to it |
 | `tests/` | The tests for the two Python packages |

@@ -482,8 +482,9 @@ inline void cup_step_8(EverythingData& data) {
 /// Runs the steps on a copy of data, writes what happened into state, and tells the observers of each step.
 inline EverythingData run_observed(EverythingData data, State& state, std::vector<const Observer*> observers = {}) {
     // The Hooks of the pipeline, before those of the caller.
-    observers.insert(observers.begin(), {&cup_hook_1()});
-    const cup_watch watch(state, std::move(observers), data);
+    std::vector<const Observer*> all{&cup_hook_1()};
+    all.insert(all.end(), observers.begin(), observers.end());
+    const cup_watch watch(state, std::move(all), data);
     watch.step("CleanFilter", [&] {
         if (!(cup_step_1_when().test(data))) return false;
         cup_step_1().call(data);

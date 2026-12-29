@@ -1,0 +1,70 @@
+# Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
+name: C++
+
+on:
+  push:
+    branches: [main, dev, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: GCC, os: ubuntu-latest, cxx: g++}
+          - {name: Clang, os: ubuntu-latest, cxx: clang++}
+          - {name: Address and undefined behavior sanitizers, os: ubuntu-latest, cxx: g++, options: -DCUP_SANITIZE=ON}
+          - {name: Thread sanitizer, os: ubuntu-latest, cxx: g++, options: -DCUP_SANITIZE_THREAD=ON, only: codeupipe-cpp}
+          - {name: macOS, os: macos-latest, cxx: clang++}
+          - {name: Windows, os: windows-latest, cxx: cl}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v5
+      # codeupipe add downloads yaml-cpp, for --layout. Nothing else has a
+      # dependency.
+      - name: Build and test each package
+        run: |
+          for package in ${{ matrix.only || 'codeupipe-cpp codeupipe-syntax-cpp codeupipe-lint-cpp codeupipe-compile-cpp codeupipe-add-cpp' }}; do
+            echo "::group::$package"
+            cmake -S "packages/$package" -B "packages/$package/build" -DCMAKE_BUILD_TYPE=Release ${{ matrix.options }}
+            cmake --build "packages/$package/build" --config Release --parallel 4
+            ctest --test-dir "packages/$package/build" -C Release --output-on-failure
+            echo "::endgroup::"
+          done
+
+  conformance:
+    name: Format, linter and conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the Python package, for the judge, and the formatter
+        run: python -m pip install -e packages/codeupipe clang-format==18.1.8
+      - name: Format
+        run: git ls-files '*.hpp' '*.cpp' | grep -v /tests/expected/ | xargs clang-format --dry-run --Werror
+      - name: The linter on the C++ code of this repository
+        run: |
+          cmake -S packages/codeupipe-lint-cpp -B packages/codeupipe-lint-cpp/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build packages/codeupipe-lint-cpp/build --parallel 4 --target codeupipe-lint
+          lint=packages/codeupipe-lint-cpp/build/codeupipe-lint
+          $lint --strict packages/codeupipe-cpp/examples packages/codeupipe-lint-cpp packages/codeupipe-add-cpp conformance/runners/cpp
+          $lint --strict --exclude '*/tests/*' packages/codeupipe-compile-cpp
+          $lint packages/codeupipe-cpp/include packages/codeupipe-syntax-cpp/include
+      - name: Conformance
+        run: python conformance/run.py cpp:run cpp:static
+      - name: The pricing example, compiled, prints what the live one does
+        run: python conformance/examples.py cpp
+      - name: codeupipe add, judged by the cases of conformance/ADD.md
+        run: python conformance/add.py cpp:add

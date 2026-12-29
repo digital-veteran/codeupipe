@@ -67,7 +67,6 @@ class StepRewriter {
     }
 
     /// The code of an argument of a step, with the constants that it uses.
-    // cup: allow-plain used by the Filter that writes the steps
     std::string argument(const std::string& code) {
         auto file = std::make_shared<SourceFile>();
         file->code = cup_syntax::Tokenizer::read("(an argument)", code);
@@ -93,6 +92,7 @@ class StepRewriter {
         throw Refusal(*file_, token, message);
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     bool has_word(Range range, std::string_view word) const {
         for (std::size_t i = range.first; i < range.last; ++i) {
             if (at(i).is(word)) return true;
@@ -101,6 +101,7 @@ class StepRewriter {
     }
 
     // The tokens of range become text.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     void replace(Range range, std::string text) {
         if (range.empty()) return;
         edits_.push_back({at(range.first).offset, at(range.last - 1).end(), std::move(text), range});
@@ -110,6 +111,7 @@ class StepRewriter {
         return std::ranges::any_of(edits_, [&](const Edit& edit) { return edit.tokens.has(token); });
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::string rendered(Range all) {
         std::ranges::stable_sort(edits_, {}, &Edit::from);
         std::string out;
@@ -131,6 +133,7 @@ class StepRewriter {
     }
 
     // The settings of a step that are text: the members that a key can be.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::map<std::string, std::string> settings_of(const StepUse& use) const {
         std::map<std::string, std::string> found;
         for (const cup_syntax::Variable& member : type_->variables) {
@@ -183,6 +186,7 @@ class StepRewriter {
     }
 
     // The text of "qty", std::string("qty") or a constant that is a text.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::optional<std::string> text_in(const std::string& code) const {
         if (code.empty()) return std::nullopt;
         const cup_syntax::Source source = cup_syntax::Tokenizer::read("(a setting)", code);
@@ -202,6 +206,7 @@ class StepRewriter {
         return text_of(constant->file->code.at(constant->variable->value.first));
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     static bool is_payload(const SourceFile& file, Range type) {
         for (std::size_t i = type.first; i < type.last; ++i) {
             if (file.code.at(i).is("Payload")) return true;
@@ -210,6 +215,7 @@ class StepRewriter {
     }
 
     // "codeupipe::Payload" in a type becomes the struct.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     void retype(Range type) {
         for (std::size_t i = type.first; i < type.last; ++i) {
             if (!at(i).is("Payload")) continue;
@@ -218,6 +224,7 @@ class StepRewriter {
         }
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     void rewrite_method(const cup_syntax::Function& method, bool hook) {
         const bool made = method.name == type_->name || method.name[0] == '~';
         if (!method.body && !has_word(method.all, "default") && !has_word(method.all, "delete")) {
@@ -252,6 +259,7 @@ class StepRewriter {
     }
 
     // Rewrites what starts at the token, and gives the index of the next token to look at.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::size_t rewrite_at(std::size_t i) {
         const Token& token = at(i);
         const bool member = at(i - 1).is(".") || at(i - 1).is("->") || at(i - 1).is("::");
@@ -306,6 +314,7 @@ class StepRewriter {
     }
 
     // A method of the class that takes a Payload takes the struct.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     bool given_to_method(std::size_t i) const {
         if (!(at(i - 1).is("(") || at(i - 1).is(",")) || !(at(i + 1).is(")") || at(i + 1).is(",")))
             return false;
@@ -321,6 +330,7 @@ class StepRewriter {
         return false;
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     Key& key(Range range) {
         std::string name;
         const auto text = range.last == range.first + 1 ? text_of(at(range.first)) : std::nullopt;
@@ -350,6 +360,7 @@ class StepRewriter {
                std::ranges::any_of(type_->variables, named);
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::size_t get(const std::string& payload, std::size_t i, const std::vector<Range>& given,
                     std::size_t close) {
         Key& found = key(given[0]);
@@ -401,6 +412,7 @@ class StepRewriter {
 
     // "payload.price = value": before holds all that comes before the value, and after all that comes after
     // it.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     void write(const std::string& payload, Range name, Range value, Range before, Range after,
                const std::string& end = "") {
         Key& found = key(name);
@@ -415,6 +427,7 @@ class StepRewriter {
     }
 
     // const codeupipe::Payload draft = payload.copy();
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::size_t copy(const std::string& payload, std::size_t i, std::size_t close) {
         std::size_t start = i - 1;
         const bool kept = at(i - 1).is("=") && at(i - 2).is_word() && at(close + 1).is(";");
@@ -430,6 +443,7 @@ class StepRewriter {
         return close + 1;
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::size_t merge(const std::string& payload, std::size_t i, Range given, std::size_t close) {
         const std::string name(at(given.first).text);
         if (given.last == given.first + 1 && payloads_.contains(name)) {
@@ -481,6 +495,7 @@ class StepRewriter {
     }
 
     // The other names of the class: its own, those of codeupipe, and those of the files.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     void names(const std::string& name) {
         for (std::size_t i = type_->all.first; i < type_->all.last; ++i) {
             if (!at(i).is_word() || edited(i)) continue;
@@ -499,6 +514,7 @@ class StepRewriter {
     // A name that is not of the class. drop takes tokens away. It gives the index of the last token that it
     // read.
     template <class Drop>
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::size_t other_name(const SourceFile& file, std::size_t i, const Drop& drop) {
         const cup_syntax::Source& code = file.code;
         const Token& before = code.at(i == 0 ? code.tokens.size() : i - 1);
@@ -534,6 +550,7 @@ class StepRewriter {
         return i;
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     void help(const SourceFile& file, std::size_t i, const std::string& word,
               const std::vector<SourceIndex::Unit>& units) {
         static const std::set<std::string_view> taken{"Value",    "Number", "State",        "StepFailure",
@@ -557,6 +574,7 @@ class StepRewriter {
         }
     }
 
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::string unit_text(const SourceFile& file, Range all) {
         std::string out;
         std::size_t offset = file.code.at(all.first).offset;

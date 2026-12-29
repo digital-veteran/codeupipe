@@ -25,6 +25,7 @@ shared cases and CI check this.
 | TypeScript | yes | yes | yes | yes | yes | yes | yes | yes |
 | Rust | yes, sync and async | yes | yes | yes | yes | yes | yes | yes |
 | Go | yes | yes | yes | yes | yes | not needed | yes | yes |
+| C++ | yes | yes | yes | yes | yes | not needed | yes | yes |
 
 ## Phase 0: housekeeping
 
