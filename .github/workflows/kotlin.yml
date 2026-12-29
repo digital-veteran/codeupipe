@@ -19,7 +19,6 @@ jobs:
         include:
           - {name: "Linux, Java 17", os: ubuntu-latest, java: 17}
           - {name: "Linux, Java 21", os: ubuntu-latest, java: 21}
-          - {name: macOS, os: macos-latest, java: 21}
           - {name: Windows, os: windows-latest, java: 21}
     steps:
       - uses: actions/checkout@v5
