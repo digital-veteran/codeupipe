@@ -15,6 +15,7 @@ import pytest
 from codeupipe import Hook, Payload, Pipeline
 from codeupipe.compile import build_export_pipeline_v2
 from codeupipe.compile.errors import UnsupportedFilterShape
+from codeupipe.core.valve import Valve
 
 LOWERINGS = ["steps", "inline"]
 
@@ -119,11 +120,15 @@ class TestHooksAreRefused:
 
 @pytest.mark.parametrize("lowering", LOWERINGS)
 class TestAsyncPredicateIsRefused:
-    """A Predicate is sync (conformance/API.md). The dynamic run does not await one, so compiled code
-    that did would give another output."""
+    """A Predicate is sync (conformance/API.md). ``add_valve`` refuses one, and so does the compiler,
+    for a pipeline that got one in another way."""
 
     def test_valve_with_an_async_predicate(self, lowering):
-        assert "predicate" in _refused(_valve(_AsyncPredicate(), _Add()), lowering)
+        with pytest.raises(TypeError, match="_AsyncPredicate is async"):
+            _valve(_AsyncPredicate(), _Add())
+        p = _valve(_Always(), _Add())
+        p._steps = [("_Add", Valve(_Add(), _AsyncPredicate()), "valve")]
+        assert "predicate" in _refused(p, lowering)
 
 
 @pytest.mark.parametrize("lowering", LOWERINGS)

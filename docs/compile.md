@@ -117,7 +117,7 @@ and the older shape tests beside it.
 | **Hooks**, in the fast mode | the fast code has no lifecycle to hook into | compile with `observe=True`, or remove them |
 | **Hooks on a nested pipeline**, in either mode | they belong to the inner run, which is flattened away | move them to the top-level pipeline |
 | `observe=True` with `lowering="inline"` (`ValueError`) | inline writes the payload in place, so a Hook holding it would see later steps' writes | use the default `steps` layout |
-| **An async predicate** (a coroutine `test`) | a Predicate is sync: the dynamic run does not wait for its answer | make the predicate sync, and read what it needs in a Filter before the Valve |
+| **An async predicate** (a coroutine `test`) | a Predicate answers at once, and `add_valve` refuses one too | make the predicate sync, and read what it needs in a Filter before the Valve |
 | **`payload.trace_id`, `payload.lineage`, `payload.with_trace`** | a plain dict carries neither | keep the step dynamic |
 | any other attribute of the Payload parameter (`payload._data`, `order.price` on a type of your own, ...) | same: only the operations above have a dict form. The refusal names the parameter as the step wrote it | use a compilable operation, or keep a step over a type of your own dynamic |
 | callables or objects on `self` (filter or predicate), steps writing `self.x` | no source or literal to compile in | literal settings (predicates and filters are module-level classes anyway: the runtime refuses anything else) |
