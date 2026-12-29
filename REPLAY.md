@@ -27,3 +27,6 @@
 - Python compiler PR: only the to_dict case; the `fork` op and payload/a-copy-is-separate go in the TypeScript compiler PR (needs payload.copy lowered)
 - #6 should make the TypeScript async steps as own classes (async-*-filter.ts, async-*-tap.ts) from the start; #9 replaced AwaitedFilter and AwaitedTap
 - TypeScript compiler: do not rename settingsOf; keep the KeyPredicate refusal tests that dev dropped
+- Go compiler: `context`/`time` under another name, `import .`, one name for two packages, `1<<n` in Insert, and the data that observers see when a nested pipeline fails (bugs in dev, with the fixture `edges`)
+- When C++, Kotlin and Swift are read: check the same for a failed nested pipeline, and imports with other names
+- conformance/examples.py (the pricing example, compiled and live, in each language) was left out of the Python and TypeScript PRs: a small PR of its own after Go
