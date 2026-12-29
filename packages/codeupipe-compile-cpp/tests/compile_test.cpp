@@ -49,11 +49,11 @@ static std::string refusal(const std::string& source, const std::string& pipelin
     return message;
 }
 
-static const std::string step =
+static const std::string one_step =
     "struct S : codeupipe::Filter { void call(codeupipe::Payload& p) const override {} };\n";
 
 static std::string steps(const std::string& body) {
-    return step + "struct P : codeupipe::Pipeline { P() { " + body + " } };\n";
+    return one_step + "struct P : codeupipe::Pipeline { P() { " + body + " } };\n";
 }
 
 static std::string filter(const std::string& body, const std::string& more = "") {
