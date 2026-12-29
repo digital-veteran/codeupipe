@@ -33,6 +33,7 @@ struct Unsupported : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+// cup: allow-plain the entry of the runner: it reads the JSON of a case
 const Value& field(const Value& spec, const std::string& name) {
     const auto found = spec.as_map().find(name);
     if (found == spec.as_map().end()) throw Unsupported("the step has no '" + name + "'");

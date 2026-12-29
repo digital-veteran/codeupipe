@@ -2,7 +2,7 @@
 #include "codeupipe/hook.hpp"
 
 #include "check.hpp"
-#include "steps.hpp"
+#include "steps_test.hpp"
 
 using codeupipe::Pipeline;
 

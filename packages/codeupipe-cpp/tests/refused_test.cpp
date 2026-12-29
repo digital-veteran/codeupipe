@@ -1,7 +1,7 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
 // What the contract refuses when a step is added does not compile.
 #include "check.hpp"
-#include "steps.hpp"
+#include "steps_test.hpp"
 
 using codeupipe::Payload;
 using codeupipe::Pipeline;

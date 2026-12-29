@@ -32,6 +32,7 @@ write(std::map<std::string, double>& data, const std::string& key) {
 }
 
 /// The reference workload: ten map writes behind ten function calls, with no framework.
+// cup: allow-plain the reference has no framework
 inline void reference() {
     static const std::array<std::string, 10> keys{"k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9"};
     std::map<std::string, double> data{{"a", 1}};
@@ -40,6 +41,7 @@ inline void reference() {
 }
 
 template <class Work>
+// cup: allow-plain the clock around a run cannot be a step of it
 double seconds(Work work) {
     const auto started = std::chrono::steady_clock::now();
     for (int i = 0; i < runs; ++i) work();
@@ -47,6 +49,7 @@ double seconds(Work work) {
 }
 
 /// Microseconds for one run (the best of the repeats), and the time relative to the reference (the median).
+// cup: allow-plain the clock around a run cannot be a step of it
 inline codeupipe::Value::Map measure(const codeupipe::Pipeline& pipeline, const codeupipe::Payload& input) {
     const auto work = [&] {
         const codeupipe::Payload out = pipeline.run(input);

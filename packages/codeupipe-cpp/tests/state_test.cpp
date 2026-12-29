@@ -4,7 +4,7 @@
 #include <functional>
 
 #include "check.hpp"
-#include "steps.hpp"
+#include "steps_test.hpp"
 
 using codeupipe::Payload;
 using codeupipe::Pipeline;

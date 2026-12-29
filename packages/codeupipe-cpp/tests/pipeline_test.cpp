@@ -4,7 +4,7 @@
 #include <thread>
 
 #include "check.hpp"
-#include "steps.hpp"
+#include "steps_test.hpp"
 
 using codeupipe::Payload;
 using codeupipe::Pipeline;
@@ -65,7 +65,7 @@ TEST(a_tap_failure_is_recorded_and_the_run_goes_on) {
 TEST(a_nested_pipeline_is_one_step_with_the_label_of_its_class) {
     Pipeline pipeline;
     pipeline.add_pipeline(InnerPipeline());
-    pipeline.add_pipeline(Pipeline());
+    pipeline.add_pipeline(Pipeline());  // cup: allow-anonymous the label of a plain Pipeline
     CHECK_EQ(pipeline.run({}).get("n"), Value(11));
     CHECK_EQ(pipeline.state().executed(), Labels{"InnerPipeline", "Pipeline"});
 }
