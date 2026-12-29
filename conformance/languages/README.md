@@ -21,4 +21,5 @@ those documents.
 |---|---|
 | `cmd`, `env` | How to start the runner. `{repo}` and `{python}` are filled in |
 | `tools` | The commands that the machine must have. With no target named, one that lacks a tool is left out |
+| `plays` | The `needs` of the cases that this target can play: `sync_refusal`, `async_steps` |
 | `bench` | The argument that takes the place of the last one, to time the scenarios |
