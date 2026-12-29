@@ -301,7 +301,7 @@ struct GreetFilter {
     void call(EverythingData& p) const {
         const auto email = p.email.value_or("nobody");
         p.greeting = Value(kGreeting + ", " + email + " (" + Tier{"gold"}.upper() + ")");
-        p.length = kGreeting.size();
+        p.length = static_cast<double>(kGreeting.size());
     }
 };
 

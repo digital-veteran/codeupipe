@@ -420,10 +420,13 @@ class StepRewriter {
             refuse(value.first, "write the type of the value: Value::List{..} or Value::Map{..}");
         const auto kind = InferKind(*file_, *type_, *method_, index_).of(value);
         found.seen.insert(kind.value_or(KeyKind::any));
-        const std::string field = payload + "." + found.field + " = ";
         if (!found.typed()) uses_.value = true;
-        replace(before, found.typed() ? field : field + "Value(");
-        replace(after, (found.typed() ? "" : ")") + end);
+        // A size is an integer, and some compilers warn of one that becomes a double.
+        const bool size = has_word(value, "size") || has_word(value, "length");
+        const bool cast = found.kind() == KeyKind::number && size;
+        const std::string open = !found.typed() ? "Value(" : cast ? "static_cast<double>(" : "";
+        replace(before, payload + "." + found.field + " = " + open);
+        replace(after, (open.empty() ? "" : ")") + end);
     }
 
     // const codeupipe::Payload draft = payload.copy();
