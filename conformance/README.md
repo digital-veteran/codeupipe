@@ -30,6 +30,10 @@ The committed snapshot is [MATRIX.md](MATRIX.md).
 On Windows, with a Python before 3.15, set `PYTHONUTF8=1` first: the scripts
 here read and print UTF-8.
 
+`python conformance/examples.py` compiles the pricing example of each
+language, runs it, and compares what it prints with the live example. CI runs
+it for each language.
+
 **Benchmarks** run on the same runner: `python conformance/bench.py`
 ([BENCH.md](BENCH.md)). The runner has a `bench` mode that times the
 scenarios in `bench/scenarios.json`.
