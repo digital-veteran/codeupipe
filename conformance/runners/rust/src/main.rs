@@ -18,7 +18,7 @@ use std::io::{self, Read, Write};
 use std::process::ExitCode;
 use std::rc::Rc;
 
-use codeupipe::{Filter, Map, Payload, Pipeline, Predicate, State, Value};
+use codeupipe::{Filter, KeyPredicate, KeyType, Map, Payload, Pipeline, Predicate, State, Value};
 use cup_ops::{
     sink, AddFilter, AppendFilter, CopyFilter, EqualsPredicate, FailFilter, FailTap, HasFilter,
     MergeFilter, MutateFilter, NestedPipeline, NoopHook, NoopTap, RecordHook, RecordTap,
@@ -152,6 +152,20 @@ fn add_valve(when: &Map, filter: &Map, pipeline: &mut Pipeline) -> Result<(), Un
             let predicate = TruthyPredicate {
                 key: text(when, "key")?,
             };
+            add_filter(filter, AsValve(pipeline, predicate))
+        }
+        "key" => {
+            let key_type = match when.get("type").and_then(Value::as_str) {
+                None => None,
+                Some("null") => Some(KeyType::Null),
+                Some("bool") => Some(KeyType::Bool),
+                Some("number") => Some(KeyType::Number),
+                Some("string") => Some(KeyType::String),
+                Some("list") => Some(KeyType::List),
+                Some("map") => Some(KeyType::Map),
+                Some(other) => return Err(Unsupported(format!("unknown type '{other}'"))),
+            };
+            let predicate = KeyPredicate::new(text(when, "key")?, key_type);
             add_filter(filter, AsValve(pipeline, predicate))
         }
         op => Err(Unsupported(format!("unknown valve op '{op}'"))),

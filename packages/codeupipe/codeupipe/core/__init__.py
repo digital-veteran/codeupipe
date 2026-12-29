@@ -11,6 +11,7 @@ from .filter import AsyncFilter, Filter
 from .async_step_in_sync_run import AsyncStepInSyncRun
 from .pipeline import Pipeline
 from .predicate import Predicate
+from .key_predicate import KeyPredicate
 from .tap import AsyncTap, Tap
 from .state import State
 from .async_hook import AsyncHook
@@ -20,7 +21,7 @@ __all__ = [
     "Payload",
     "Filter", "AsyncFilter",
     "Pipeline",
-    "Predicate",
+    "Predicate", "KeyPredicate",
     "Tap", "AsyncTap",
     "Hook", "AsyncHook",
     "State",
