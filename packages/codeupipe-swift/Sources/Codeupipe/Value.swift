@@ -62,7 +62,7 @@ extension Value: CustomStringConvertible {
         switch self {
         case .null: "null"
         case .bool(let value): String(value)
-        case .number(let value): value == value.rounded() && abs(value) < 1e15 ? String(Int64(value)) : String(value)
+        case .number(let value): abs(value) < 1e15 && value == Double(Int64(value)) ? String(Int64(value)) : String(value)
         case .string(let value): Value.quoted(value)
         case .list(let items): "[" + items.map(\.description).joined(separator: ", ") + "]"
         case .map(let items):

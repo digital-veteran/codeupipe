@@ -78,6 +78,7 @@ final class SyntaxTests: XCTestCase {
         XCTAssertEqual(filter.variables.map(\.name), ["rate", "seen", "twice", "key"])
         XCTAssertEqual(filter.variables.map(\.isStored), [true, false, false, false])
         XCTAssertEqual(filter.initializers.map { source.code($0.parameters[0].value) }, ["0.1"])
+        XCTAssertEqual(file.types[1].supertypes.map { source.code($0.all) }, ["Pipeline", "@unchecked Sendable"])
         let call = filter.functions[0]
         XCTAssertEqual(call.effects, ["async", "throws"])
         XCTAssertEqual(source.code(call.result), "[Int]?")

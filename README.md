@@ -41,6 +41,9 @@ This repository has these packages.
 | `codeupipe` for Rust | The primitives, 0.1.0. No dependencies | [packages/codeupipe-rs/README.md](packages/codeupipe-rs/README.md) |
 | `codeupipe-lint` for Rust | A linter for pipeline code in Rust, for the rules that the compiler does not check | [packages/codeupipe-lint-rs/README.md](packages/codeupipe-lint-rs/README.md) |
 | `codeupipe-compile` for Rust | Writes a pipeline as plain Rust: a struct and functions, with no codeupipe | [packages/codeupipe-compile-rs/README.md](packages/codeupipe-compile-rs/README.md) |
+| `codeupipe` for Swift | The primitives, 0.1.0. Sync and async. No dependencies | [packages/codeupipe-swift/README.md](packages/codeupipe-swift/README.md) |
+| `codeupipe-lint` for Swift | A linter for pipeline code in Swift, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-swift/README.md](packages/codeupipe-lint-swift/README.md) |
+| `codeupipe-compile` for Swift | Writes a pipeline as plain Swift: a struct and the types of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-swift/README.md](packages/codeupipe-compile-swift/README.md) |
 | `codeupipe` for Go | The eight primitives, 0.1.0. No dependencies | [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) |
 | `codeupipe-lint` for Go | A linter for pipeline code in Go, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-go/README.md](packages/codeupipe-lint-go/README.md) |
 | `codeupipe-compile` for Go | Writes a pipeline as plain Go: a struct and functions, with no codeupipe. No dependencies | [packages/codeupipe-compile-go/README.md](packages/codeupipe-compile-go/README.md) |
@@ -226,6 +229,8 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-rs/` | The Rust runtime, with its tests and its examples |
 | `packages/codeupipe-lint-rs/` | The Rust linter, with its tests. A Cargo workspace of its own |
 | `packages/codeupipe-compile-rs/` | The Rust compiler, with its tests. A Cargo workspace of its own |
+| `packages/codeupipe-swift/`, `-lint-swift`, `-compile-swift` | The Swift runtime, linter and compiler, each with its tests. One SwiftPM package, with `Package.swift` at the root |
+| `packages/codeupipe-syntax-swift/` | The reader of Swift source that the linter and the compiler share |
 | `packages/codeupipe-go/` | The Go runtime, with its tests and its example. A Go module of its own |
 | `packages/codeupipe-lint-go/` | The Go linter, with its tests. A Go module of its own |
 | `packages/codeupipe-compile-go/` | The Go compiler, with its tests. A Go module of its own |

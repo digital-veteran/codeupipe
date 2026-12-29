@@ -1,0 +1,68 @@
+# Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
+name: Swift
+
+on:
+  push:
+    branches: [main, dev, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux, os: ubuntu-latest}
+          - {name: macOS, os: macos-latest}
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - name: Build and test the runtime, the linter and the compiler
+        run: swift test
+      - name: Build and test codeupipe add
+        run: swift test
+        working-directory: packages/codeupipe-add-swift
+
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    # The formatter is that of one Swift version.
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v5
+      - run: >-
+          swift format lint --strict --recursive Package.swift
+          packages/codeupipe-swift packages/codeupipe-syntax-swift packages/codeupipe-lint-swift
+          packages/codeupipe-compile-swift/Sources packages/codeupipe-compile-swift/Tests/CodeupipeCompileTests
+          packages/codeupipe-compile-swift/Tests/Fixtures
+          packages/codeupipe-add-swift/Package.swift packages/codeupipe-add-swift/Sources packages/codeupipe-add-swift/Tests
+          conformance/runners/swift
+
+  conformance:
+    name: Linter and conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the Python package, for the judge
+        run: python -m pip install -e packages/codeupipe
+      - name: The linter on the Swift code of this repository
+        run: |
+          swift build --product codeupipe-lint
+          lint=.build/debug/codeupipe-lint
+          $lint --strict packages/codeupipe-swift/Examples packages/codeupipe-lint-swift packages/codeupipe-add-swift conformance/runners/swift
+          $lint --strict packages/codeupipe-compile-swift/Sources packages/codeupipe-compile-swift/Tests/CodeupipeCompileTests
+          $lint packages/codeupipe-swift/Sources packages/codeupipe-syntax-swift/Sources
+      - name: Conformance
+        run: python conformance/run.py swift:run swift:run_async swift:static
+      - name: The pricing examples, compiled, print what the live ones do
+        run: python conformance/examples.py swift swift-async
+      - name: codeupipe add, judged by the cases of conformance/ADD.md
+        run: python conformance/add.py swift:add

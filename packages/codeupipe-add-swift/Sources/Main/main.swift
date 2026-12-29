@@ -9,7 +9,6 @@
 import CupAdd
 import Foundation
 
-// cup: allow-plain the entry of the program: it prints on stderr
 func note(_ line: String) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
 
 let args = Array(CommandLine.arguments.dropFirst())

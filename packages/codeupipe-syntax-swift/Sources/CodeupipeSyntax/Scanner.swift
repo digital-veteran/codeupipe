@@ -106,12 +106,15 @@ public struct Scanner {
     /// The index after a type: "[String: Value]", "(Payload) throws -> Void", "any Error", "Order?".
     public func afterType(_ from: Int, _ limit: Int) -> Int {
         var i = from
+        // Where the type starts, after "@unchecked" too.
+        var start = from
         while i < limit {
             let isNext =
-                i == from
+                i == start
                 || at(i - 1).at(".", "->", "&", "any", "some", "inout", "sending", "borrowing", "consuming", "throws")
             if at(i).at("@") {
                 i = afterAnnotation(i)
+                start = i
             } else if at(i).at("<") {
                 i = max(afterAngles(i), i + 1)
             } else if at(i).at("(", "[") {
@@ -124,7 +127,7 @@ public struct Scanner {
                 if at(i).at("throws", "async") && !at(i - 1).at(")", "async") { return i }
                 i += 1
             } else if at(i).isWord
-                && (isNext || at(i - 1).at("?.") || (i > from && at(i - 1).at(")") && at(i - 2).isWord && at(from).at("@")))
+                && (isNext || at(i - 1).at("?."))
             {
                 i += 1
             } else {
