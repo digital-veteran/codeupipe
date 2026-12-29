@@ -135,6 +135,26 @@
       }
     }
   },
+  "kotlin": {
+    "relative": {
+      "kotlin:run": {
+        "heavy-allocation": 13.39166211840748,
+        "hook": 2.8909912279344647,
+        "micro-pass": 1.9656314588898602,
+        "taps": 2.158263294432262,
+        "valve-gated": 4.229236679411351
+      }
+    },
+    "us_per_run": {
+      "kotlin:run": {
+        "heavy-allocation": 2.4315415000000002,
+        "hook": 0.4900712,
+        "micro-pass": 0.3339542,
+        "taps": 0.37975735,
+        "valve-gated": 0.41895455000000004
+      }
+    }
+  },
   "rust": {
     "relative": {
       "rust:run": {

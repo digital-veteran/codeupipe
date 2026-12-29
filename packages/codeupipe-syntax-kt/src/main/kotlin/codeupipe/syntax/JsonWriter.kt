@@ -5,7 +5,6 @@ package codeupipe.syntax
 object JsonWriter {
     fun write(value: Any?): String = StringBuilder().also { write(value, it) }.toString()
 
-    // cup: allow-plain a writer of a tree
     private fun write(value: Any?, out: StringBuilder) {
         when (value) {
             null, is Boolean -> out.append(value)
@@ -33,7 +32,6 @@ object JsonWriter {
         }
     }
 
-    // cup: allow-plain a writer of characters
     private fun quote(text: String, out: StringBuilder) {
         out.append('"')
         for (c in text) {

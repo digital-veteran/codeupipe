@@ -44,6 +44,7 @@ typealias Json = Map<String, Any?>
 /** A case that this runner cannot express. It is reported, never judged. */
 class Unsupported(message: String) : Exception(message)
 
+// cup: allow-plain reads the fields of a case
 fun Json.value(name: String): Any? = if (name in this) get(name) else throw Unsupported("the step has no '$name'")
 
 fun Json.text(name: String): String = value(name) as String
@@ -157,6 +158,7 @@ fun runCase(spec: Json, mixed: Boolean): Json {
     return result
 }
 
+// cup: allow-plain the runner of the benchmark
 fun benchCase(spec: Json): Json {
     val target = Target(mixed = false)
     build(spec.maps("steps"), target, Sink())

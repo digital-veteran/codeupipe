@@ -11,7 +11,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
     private var line = 1
     private var lineStart = 0
 
-    // cup: allow-plain a reader of characters
     private fun read(): Source {
         if (text.startsWith("#!")) while (at < text.length && text[at] != '\n') at++
         while (at < text.length) next()
@@ -20,7 +19,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
         return Source(path, text, tokens, pairs, comments)
     }
 
-    // cup: allow-plain a reader of characters
     private fun next() {
         val c = text[at]
         when {
@@ -44,7 +42,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
     }
 
     // Moves to the end of a part, over its lines.
-    // cup: allow-plain a reader of characters
     private fun moveTo(end: Int) {
         while (at < end) if (text[at] == '\n') newLine() else at++
     }
@@ -68,7 +65,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
     }
 
     // A comment can have a comment in it.
-    // cup: allow-plain a reader of characters
     private fun blockEnd(): Int {
         var depth = 0
         var i = at
@@ -105,7 +101,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
         add(Kind.WORD, if (safe) end + 1 else end)
     }
 
-    // cup: allow-plain a reader of characters
     private fun numberEnd(): Int {
         var end = wordEnd(at)
         val fraction = end + 1 < text.length && text[end] == '.' && text[end + 1].isDigit()
@@ -115,7 +110,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
         return if (exponent) wordEnd(end + 1) else end
     }
 
-    // cup: allow-plain a reader of characters
     private fun character() {
         var end = at + 1
         while (end < text.length && text[end] != '\'' && text[end] != '\n') end += if (text[end] == '\\') 2 else 1
@@ -124,7 +118,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
     }
 
     // A string with no value in it is one token. With values, it is its pieces, and the code between them.
-    // cup: allow-plain a reader of characters
     private fun string() {
         val raw = text.startsWith("\"\"\"", at)
         val started = Token(Kind.STRING, "\"", at, line, at - lineStart + 1)
@@ -165,7 +158,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
     }
 
     // "$name" or "${code}", after the text before it.
-    // cup: allow-plain a reader of characters
     private fun value(dollar: Int) {
         if (text[dollar + 1] != '{') {
             add(Kind.TEMPLATE, dollar + 1)
@@ -181,7 +173,6 @@ class Tokenizer private constructor(private val path: String, private val text: 
         }
     }
 
-    // cup: allow-plain a reader of characters
     private fun symbol() {
         val name = SYMBOLS.firstOrNull { text.startsWith(it, at) && !(it.last().isLetter() && wordEnd(at + 1) != at + 3) }
         val index = add(Kind.SYMBOL, at + (name?.length ?: 1))

@@ -9,5 +9,10 @@
   "cmd": ["{python}", "{repo}/conformance/runners/kotlin/runner.py", "run_async"],
   "tools": ["gradle", "java"],
   "plays": ["async_steps"]
+ },
+ "kotlin:static": {
+  "cmd": ["{python}", "{repo}/conformance/runners/kotlin_static/runner.py"],
+  "tools": ["gradle", "java"],
+  "plays": ["async_steps"]
  }
 }

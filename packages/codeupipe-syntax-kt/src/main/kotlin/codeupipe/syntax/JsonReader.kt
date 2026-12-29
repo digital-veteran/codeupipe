@@ -22,7 +22,6 @@ class JsonReader private constructor(private val text: String) {
         if (!take(c)) fail("'$c' is missing")
     }
 
-    // cup: allow-plain a reader of characters
     private fun value(): Any? {
         space()
         return when (text.getOrNull(at)) {
@@ -34,7 +33,6 @@ class JsonReader private constructor(private val text: String) {
         }
     }
 
-    // cup: allow-plain a reader of characters
     private fun word(): Any? {
         val start = at
         while (at < text.length && (text[at].isLetterOrDigit() || text[at] in "+-.")) at++
@@ -55,7 +53,6 @@ class JsonReader private constructor(private val text: String) {
         return items
     }
 
-    // cup: allow-plain a reader of characters
     private fun map(): Map<String, Any?> {
         need('{')
         val items = LinkedHashMap<String, Any?>()
@@ -72,7 +69,6 @@ class JsonReader private constructor(private val text: String) {
         return items
     }
 
-    // cup: allow-plain a reader of characters
     private fun string(): String {
         val out = StringBuilder()
         at++
@@ -87,7 +83,6 @@ class JsonReader private constructor(private val text: String) {
         }
     }
 
-    // cup: allow-plain a reader of characters
     private fun escaped(): Char = when (val c = text.getOrNull(at++)) {
         '"', '\\', '/' -> c
         'b' -> '\b'

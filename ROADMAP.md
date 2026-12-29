@@ -23,6 +23,7 @@ shared cases and CI check this.
 |---|---|---|---|---|---|---|---|---|
 | Python | yes | yes | yes | yes | yes | yes | yes | yes |
 | TypeScript | yes | yes | yes | yes | yes | yes | yes | yes |
+| Kotlin | yes, sync and async | yes | yes | yes | yes | yes | yes | yes |
 | Rust | yes, sync and async | yes | yes | yes | yes | yes | yes | yes |
 | Go | yes | yes | yes | yes | yes | not needed | yes | yes |
 

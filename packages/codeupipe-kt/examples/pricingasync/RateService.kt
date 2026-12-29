@@ -8,6 +8,7 @@ import kotlin.coroutines.suspendCoroutine
 
 /** In the place of a service on the network: it answers after a short time, on another thread. */
 object RateService {
+    // cup: allow-plain in the place of a service on the network
     suspend fun rateFor(tier: String): Double {
         val rate = if (tier == "gold") 0.2 else 0.1
         return suspendCoroutine { caller ->

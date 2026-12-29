@@ -20,4 +20,3 @@ node_modules/
 .gradle/
 .kotlin/
 conformance/runners/kotlin/build/
-conformance/runners/kotlin_static/build/

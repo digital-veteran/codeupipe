@@ -19,7 +19,6 @@ class Scanner(private val source: Source) {
 
     private fun at(index: Int): Token = source.at(index)
 
-    // cup: allow-plain a reader of tokens
     fun file(): Declarations {
         var i = 0
         val last = source.tokens.size - 1
@@ -53,7 +52,6 @@ class Scanner(private val source: Source) {
     }
 
     /** The types that are declared in the code of a function, not those inside of them. */
-    // cup: allow-plain a reader of tokens
     fun typesIn(range: Range): List<Type> {
         val found = ArrayList<Type>()
         var i = range.first
@@ -71,7 +69,6 @@ class Scanner(private val source: Source) {
     }
 
     /** The parts of a range between its commas. Commas inside of brackets do not count. */
-    // cup: allow-plain a reader of tokens
     fun split(range: Range): List<Range> {
         val parts = ArrayList<Range>()
         var start = range.first
@@ -91,7 +88,6 @@ class Scanner(private val source: Source) {
     }
 
     /** The index after the type arguments that start at "<", or the same index when they are not type arguments. */
-    // cup: allow-plain a reader of tokens
     fun afterAngles(from: Int): Int {
         if (!at(from).at("<")) return from
         var depth = 0
@@ -110,7 +106,6 @@ class Scanner(private val source: Source) {
     }
 
     /** The index after the expression that starts at from. A new line ends it, unless the code goes on. */
-    // cup: allow-plain a reader of tokens
     fun afterExpression(from: Int, limit: Int): Int {
         var i = from
         while (i < limit) {
@@ -122,7 +117,6 @@ class Scanner(private val source: Source) {
     }
 
     // The line before does not end here, or the line that starts here is a part of it.
-    // cup: allow-plain a reader of tokens
     private fun goesOn(i: Int): Boolean {
         val next = at(i)
         val before = at(i - 1)
@@ -133,9 +127,8 @@ class Scanner(private val source: Source) {
         return false
     }
 
-    // The index after "@Name(..)", "@file:Name" or "@[A B]".
-    // cup: allow-plain a reader of tokens
-    private fun afterAnnotation(from: Int): Int {
+    /** The index after "@Name(..)", "@file:Name" or "@[A B]". */
+    fun afterAnnotation(from: Int): Int {
         var i = from + 1
         if (at(i).at("[")) return source.after(i)
         while (at(i + 1).at(".", ":")) i += 2
@@ -145,7 +138,6 @@ class Scanner(private val source: Source) {
         return i
     }
 
-    // cup: allow-plain a reader of tokens
     private fun scan(range: Range): Body {
         val body = Body()
         var i = range.first
@@ -165,7 +157,6 @@ class Scanner(private val source: Source) {
         return body
     }
 
-    // cup: allow-plain a reader of tokens
     private fun declaration(start: Int, i: Int, modifiers: List<String>, limit: Int, body: Body): Int {
         val token = at(i)
         when {
@@ -189,7 +180,6 @@ class Scanner(private val source: Source) {
         }
     }
 
-    // cup: allow-plain a reader of tokens
     private fun parameters(open: Int): List<Parameter> = split(Range(open + 1, source.pair(open))).mapNotNull { part ->
         var i = part.first
         val modifiers = ArrayList<String>()
@@ -206,7 +196,6 @@ class Scanner(private val source: Source) {
     }
 
     // The index after a type: "Map<String, Any?>", "(Payload) -> Unit", "suspend () -> T".
-    // cup: allow-plain a reader of tokens
     private fun afterType(from: Int, limit: Int): Int {
         var i = from
         while (i < limit) {
@@ -222,7 +211,6 @@ class Scanner(private val source: Source) {
         return i
     }
 
-    // cup: allow-plain a reader of tokens
     private fun function(start: Int, keyword: Int, modifiers: List<String>, limit: Int): Function {
         var i = keyword + 1
         if (at(i).at("<")) i = afterAngles(i)
@@ -252,7 +240,6 @@ class Scanner(private val source: Source) {
         return Function(at(name).text, name, Range(start, i), modifiers, receiver, parameters(open), result, body, isExpression)
     }
 
-    // cup: allow-plain a reader of tokens
     private fun constructor(start: Int, keyword: Int, modifiers: List<String>): Function {
         val parameters = parameters(keyword + 1)
         var i = source.after(keyword + 1)
@@ -263,7 +250,6 @@ class Scanner(private val source: Source) {
         return Function("constructor", keyword, Range(start, i), modifiers, none, parameters, none, body, false)
     }
 
-    // cup: allow-plain a reader of tokens
     private fun variable(start: Int, keyword: Int, modifiers: List<String>, limit: Int): Variable {
         var name = keyword + 1
         if (at(name).at("<")) name = afterAngles(name)
@@ -299,7 +285,6 @@ class Scanner(private val source: Source) {
         return named && (at(i + 1).at("(") || (i > from && source.startsLine(i + 1)))
     }
 
-    // cup: allow-plain a reader of tokens
     private fun type(start: Int, keyword: Int, modifiers: List<String>, limit: Int): Type {
         var i = keyword + 1
         val named = at(i).isWord && !at(i).at("{", ":")
@@ -341,7 +326,6 @@ class Scanner(private val source: Source) {
         return Range(i, body.last)
     }
 
-    // cup: allow-plain a reader of tokens
     private fun supertype(from: Int, limit: Int, found: MutableList<Supertype>): Int {
         var i = from
         while (at(i).at("@")) i = afterAnnotation(i)
