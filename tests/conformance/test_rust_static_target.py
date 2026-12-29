@@ -19,7 +19,7 @@ import run as conformance_run  # noqa: E402
 @pytest.mark.skipif("rust:static" not in conformance_run.default_targets(),
                     reason="needs cargo and the built compiler")
 def test_compiled_rust_fails_no_case():
-    cases = [case for case in conformance_run.load_cases() if "needs" not in case]
+    cases = [case for case in conformance_run.load_cases() if case.get("needs") in (None, "async_steps")]
     results, error = conformance_run.run_target("rust:static", conformance_run.TARGETS["rust:static"], cases)
     assert error is None, error
     verdicts = {case["id"]: conformance_run.judge(case, results.get(case["id"])) for case in cases}
@@ -27,4 +27,4 @@ def test_compiled_rust_fails_no_case():
     assert failed == {}, json.dumps(failed, indent=2)
     # The number that the compiler can express. It goes up as the compiler grows, and must not go down.
     expressed = [verdict for verdict in verdicts.values() if verdict[0] in ("pass", "partial")]
-    assert len(expressed) >= 39, json.dumps(verdicts, indent=2)
+    assert len(expressed) >= 47, json.dumps(verdicts, indent=2)

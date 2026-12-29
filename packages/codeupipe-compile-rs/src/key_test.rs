@@ -136,6 +136,7 @@ impl KeyTest {
         Step {
             role: Role::Predicate,
             type_name: "KeyPredicate".to_string(),
+            asynchronous: false,
             settings: Vec::new(),
             key_test: Some(self),
             place,
