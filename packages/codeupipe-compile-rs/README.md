@@ -79,10 +79,14 @@ made once, by a function of its own, and not at each run. See
 |---|---|
 | `impl NamedPipeline for P` (of `Payload`) | `pub fn run(input: &PData)`. `add_steps` only adds steps (a `let` for a setting is allowed; the setting must still be a literal) |
 | Filter (`call`) | A function on `&mut PData` |
+| `add_pipeline(Pipeline::named(T))` | The steps of `T`, in place |
 | Valve | `if predicate(&payload) { filter(&mut payload)?; }` |
+| A Valve with `KeyPredicate::new(key, type)` | A function that asks the field |
 | Tap (`observe`) | `let _ = tap(&payload);`: a failure does not stop the run |
 | A step made as `T`, `T { field: literal }` or `T::new(literal, ...)` | Each field of the step is a constant, from the literal; a `String` field is made once. `new` may keep a parameter as it is, or with `.to_string()`, `.into()`, `.to_owned()` or `String::from(..)` |
 | `payload.get(K).and_then(Value::as_f64)` (or `as_bool`, `as_str`, or a closure `\|v\| v.as_f64()`) | `payload.k` (`payload.k.as_deref()` for text) |
+| `payload.get(K).cloned()`, or `.and_then(Value::as_list)` / `as_map` | The field as a `Value` |
+| `use_hook(H)` on the outer pipeline | `pub const SOURCE_HOOKS`, and `run_observed` only: there is no `run`, so a Hook is not lost unseen |
 | `payload.has(K)` | `payload.k.is_some()` |
 | `payload.insert(K, v)` | `payload.k = Some(v.into())` |
 | `payload.remove(K)` | `payload.k = None` |
@@ -93,45 +97,75 @@ A key `K` is text in the code: a literal, or a setting that the pipeline
 gives as text. Its field has the name of the key; a character that a Rust
 name cannot have becomes `_`.
 
-**The type of a key** comes from the reads and the writes that show one:
-`as_f64` or a number is `f64`, `as_bool` or `true`/`false` is `bool`,
-`as_str`, text, `format!`, `String::from` or `.to_string()` is `String`. A
-key that the steps only test (`has`) or remove is text. Each field is an
+**The type of a key.** A key is a number (`f64`), true or false (`bool`) or text (`String`) when
+each typed read and each write of it shows that one type. Each other key is a `Value`,
+which the module defines itself: a list, a nested object, null, a key with two
+types, or a key that the code only tests with `has` or reads with `.cloned()`. An
+integer is a number, as in the Payload.
+
+- **A read shows a type** with `as_f64`, `as_bool` or `as_str`.
+- **A write shows a type** when the compiler can follow the value to a literal, a
+  setting, a typed read, a `format!`, a comparison, a cast such as `as f64`, or a
+  name with a written type (`let total: f64 = ..`). It follows names, arithmetic,
+  `if let`, `match`, `?`, and common methods such as `unwrap_or`, `map` and `round`.
+- **A write that shows no type makes the key a `Value`.** A copy with `.cloned()` is
+  one, and so is a length (`list.len()`). A `Value` holds what the step wrote, so a
+  later read gives what the live run gives. It is slower than a plain field: to have
+  a number, write `list.len() as f64`.
+
+A `Value` key borrows the caller's value until a step writes it, as text does. Each field is an
 `Option`, because a Payload can lack a key.
 
 ## What is refused
 
 | Shape | What to do |
 |---|---|
-| A Hook, or `observe(...)` on the pipeline | The compiled code has no lifecycle and no State. Run the pipeline itself |
-| A nested pipeline (`add_pipeline`) | Not compiled yet. Add its steps to this pipeline |
+| An async step or an async Hook | Not compiled yet. Run the pipeline itself with `run_async` |
+| `observe(..)` with lineage | Turn lineage off, or run the pipeline itself |
+| A Hook on a nested pipeline | Add it to the outer pipeline: the inner steps are compiled in place |
+| A nested pipeline made in another way than `Pipeline::named(T)`, or nested in itself | Make it as `Pipeline::named(T)` |
 | A pipeline of a type of your own (`NamedPipeline<Order>`) | It is plain data already |
 | A setting that is not a literal, or that the constructor computes | Give each setting as a literal, and compute in the method of the step |
 | A key that is not text in the code | Write the key, or give it as a setting |
-| A key with two types | Give each key one type |
-| A key whose type no use shows (only written with an expression) | Read it once with `.and_then(Value::as_...)`, or write a literal |
-| `payload.get(K)` with no `.and_then(Value::as_...)` | Read the key with its type |
-| Another method of the Payload (`to_dict`, `copy`, `merge`...), or the Payload given to other code | Use the Payload only through get, has, insert and remove |
+| `payload.get(K)` with neither `.and_then(Value::as_...)` nor `.cloned()` | Read the key with its type, or clone it |
+| A macro in the `impl` of a step that adds methods | Write the methods there |
+| `payload.copy()` that no name keeps | Write `let copy = payload.copy();` |
+| A merge of a Payload from elsewhere | Merge a copy, or `&Payload::from_map(Map::from([..]))` |
+| Another method of the Payload (`trace_id`, `lineage`...), or the Payload given to other code | Use it only through get, has, insert, remove, merge, copy and to_dict |
 | A chain of writes (`payload.insert(..).insert(..)`) | Write one key in each statement |
 | `self.method()`, or `self` used in another way | Put the code of the step in its method |
-| A `Value` used in another way | Read the key with its type |
 | A step with no source in the paths | Give the file of each step |
-| A `KeyPredicate` in a Valve | Not compiled yet. Write a Predicate that reads the key |
 
-The tests for each refusal are in [tests/compile.rs](tests/compile.rs). The
-runtime's own pricing example is refused, because its Tap prints
-`payload.to_dict()`, which plain data has not:
+The tests for each refusal are in [tests/compile.rs](tests/compile.rs).
 
-```
-../codeupipe-rs/examples/pricing/audit_tap.rs:9:33  `payload.to_dict()` is not in plain data. Use the Payload only through get(..).and_then(Value::as_...), has, insert and remove
-```
+## The Payload as a whole
+
+`to_dict`, `copy` and `merge` compile, and so does a key that holds two types
+(its field is then a `Value`).
+
+- When a step calls `to_dict`, the struct has one more field, `cup_other`,
+  for the keys that no step names. Give them there to have them in the map.
+- The map lists the keys of the fields first, in the order in which the steps
+  use them, and then the others. The entries are those of the pipeline; only
+  their order can differ.
+- A field has one type. A key that the steps only write takes the type that
+  they write, so the caller cannot give it a value of another type.
 
 ## What the compiled code does not have
 
-- **State.** No `executed`, `skipped`, `errors` or `timings`.
-- **Hooks.** A pipeline with a Hook is refused.
-- **Tap errors.** They are contained, as in the pipeline, but not recorded.
-- **Labels.** A function has a name such as `cup_01_discount_filter`.
+- **Lineage.** There is no Payload to label.
+- **Your `Hook` types.** A Hook reads a Payload, which compiled code does not
+  have, so write what it does as an `Observer`, which reads the compiled
+  struct: `run_observed(input, &mut observer)`. A pipeline with Hooks has no
+  `run`; `run_observed(input, &mut ())` runs it with none, on purpose.
+- **A State object on the pipeline.** `RunState` is the Observer that records
+  `executed`, `skipped` and Tap errors, with a `trace_id` of the caller's. Each
+  run empties it first, and two Observers are one as `(a, b)`. `run` watches
+  nothing and costs nothing extra.
+- **Timings unless asked for.** Set `RunState { timing: true, .. }` to have the
+  time of each step in `timings`, or give your own `Observer` a `timing` that
+  is `true` and a `timed`. A Tap is not timed, as in the pipeline. With timing
+  off, no clock is read.
 - **A Payload.** The caller gives and gets the struct.
 
 ## How fast
@@ -146,9 +180,8 @@ two alternated):
 
 The more a step does, the less the pipeline costs next to it: with steps
 of real work the gain is small. The large gain is for many runs of light
-steps. Before the compiled code borrowed the caller's text, signup ran in
-0.164 µs (3.1x): it copied the email and the coupon, and made the setting
-"Welcome", at each run.
+steps. The steps read the caller's text where it is. Text that no step writes is
+copied once, into the output. That is much of the gain in signup.
 
 ## How it is checked
 
@@ -164,11 +197,15 @@ steps. Before the compiled code borrowed the caller's text, signup ran in
   (the code is compared, not its layout; `UPDATE_EXPECTED=1` writes them
   again), and refuses each shape above with its place.
 
+## Conformance
+
+`python conformance/run.py rust:static` compiles each shared case and judges
+the plain code (build the compiler first: `cargo build --release`). The
+cases that show ➖ are what the compiler cannot express yet.
+
 ## Not yet
 
-- A conformance target `rust:static`, judged by the cases of
-  `conformance/cases/` as `typescript:static` is.
-- Nested pipelines.
+- Async steps and Hooks.
 - A `from_map`/`to_map` for a caller that has a Payload.
 - `--keep`, to compute only the keys that the caller keeps
   ([#25](https://github.com/orchestrate-solutions/codeupipe/issues/25)).

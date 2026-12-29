@@ -9,9 +9,10 @@ use crate::key_type::KeyType;
 use crate::key_use::KeyUse;
 use crate::place::Place;
 use crate::refusal::Refusal;
+use crate::shape_scope::ShapeScope;
 
 const USE_ONLY: &str =
-    "Use the Payload only through get(..).and_then(Value::as_...), has, insert and remove";
+    "Use the Payload only through get(..).and_then(Value::as_...), get(..).cloned(), has, insert, remove, merge, copy and to_dict";
 
 /// Rewrites the body of a step for the compiled struct: a key of the Payload
 /// becomes a field, and `self.setting` becomes the literal that the pipeline
@@ -25,13 +26,25 @@ pub struct PayloadRewriter<'a> {
     pub function: &'a str,
     /// The name of the Payload parameter of the step.
     pub payload: String,
+    /// The names that hold a copy of the Payload, in the block that is read.
+    pub copies: Vec<String>,
+    /// Each name that held a copy, at any place in the step.
+    pub copied: Vec<String>,
+    /// True when the step takes the Payload as a map: `to_dict()`.
+    pub snapshot: bool,
+    /// True when the step merges a copy into a Payload.
+    pub merges: bool,
     pub settings: &'a [(String, Expr)],
     pub writes: bool,
+    /// Each key with the type that the uses gave it, for the second pass. Empty in the first one.
+    pub keys: &'a [(String, String, KeyType)],
     pub uses: Vec<KeyUse>,
     /// The function of each `String` setting that the step uses.
     pub constants: Vec<syn::ItemFn>,
     /// True while the rewriter reads a key: a setting is then its literal.
     pub in_key: bool,
+    /// The type that each name shows, at the place that is read.
+    pub shapes: ShapeScope<'a>,
     pub refusal: Option<Refusal>,
 }
 
@@ -59,53 +72,12 @@ impl PayloadRewriter<'_> {
         field
     }
 
-    /// The type of a value that a step writes, when the code shows it.
-    fn written_type(expr: &Expr) -> Option<KeyType> {
-        match expr {
-            Expr::Lit(lit) => match lit.lit {
-                Lit::Float(_) | Lit::Int(_) => Some(KeyType::Number),
-                Lit::Bool(_) => Some(KeyType::Bool),
-                Lit::Str(_) => Some(KeyType::Text),
-                _ => None,
-            },
-            Expr::Unary(unary) => {
-                Self::written_type(&unary.expr).filter(|ty| *ty == KeyType::Number)
-            }
-            Expr::Paren(paren) => Self::written_type(&paren.expr),
-            Expr::Macro(mac) if mac.mac.path.is_ident("format") => Some(KeyType::Text),
-            Expr::Call(call) if matches!(&*call.func, Expr::Path(p) if p.path.segments.len() == 2 && p.path.segments[0].ident == "String") => {
-                Some(KeyType::Text)
-            }
-            Expr::MethodCall(call)
-                if ["to_string", "to_owned", "to_lowercase", "to_uppercase"]
-                    .contains(&call.method.to_string().as_str()) =>
-            {
-                Some(KeyType::Text)
-            }
-            _ => None,
-        }
-    }
-
-    /// The type that `Value::as_f64`, `Value::as_bool` or `Value::as_str` reads, from `.and_then(..)`.
-    fn read_type(arg: &Expr) -> Option<KeyType> {
-        let name = match arg {
-            Expr::Path(path)
-                if path.path.segments.len() == 2 && path.path.segments[0].ident == "Value" =>
-            {
-                path.path.segments[1].ident.to_string()
-            }
-            Expr::Closure(closure) if closure.inputs.len() == 1 => match &*closure.body {
-                Expr::MethodCall(call) if call.args.is_empty() => call.method.to_string(),
-                _ => return None,
-            },
-            _ => return None,
-        };
-        match name.as_str() {
-            "as_f64" => Some(KeyType::Number),
-            "as_bool" => Some(KeyType::Bool),
-            "as_str" => Some(KeyType::Text),
-            _ => None,
-        }
+    /// The type that a write gives a key. The key is any value when the code does not show the type,
+    /// so that it holds what the step writes, whatever the other steps read it as.
+    fn written_type(&self, value: &Expr) -> KeyType {
+        self.shapes
+            .shape(value)
+            .map_or(KeyType::Any, |shape| shape.key_type())
     }
 
     fn is_self(expr: &Expr) -> bool {
@@ -118,21 +90,22 @@ impl PayloadRewriter<'_> {
         }
     }
 
-    fn is_payload(&self, expr: &Expr) -> bool {
-        matches!(expr, Expr::Path(path) if path.path.is_ident(&self.payload))
+    /// The name, when `expr` is the Payload parameter or a copy of it.
+    fn payload_name(&self, expr: &Expr) -> Option<syn::Ident> {
+        let Expr::Path(path) = expr else { return None };
+        let name = path.path.get_ident()?;
+        (name == &self.payload || self.copies.iter().any(|copy| name == copy)).then(|| name.clone())
     }
 
-    fn record(
-        &mut self,
-        key: &str,
-        key_type: Option<KeyType>,
-        untyped_write: bool,
-        span: proc_macro2::Span,
-    ) {
+    fn is_payload(&self, expr: &Expr) -> bool {
+        self.payload_name(expr).is_some()
+    }
+
+    fn record(&mut self, key: &str, key_type: Option<KeyType>, span: proc_macro2::Span) {
         self.uses.push(KeyUse {
             key: key.to_string(),
             key_type,
-            untyped_write,
+            asks: false,
             step: self.step.to_string(),
             place: Place::of(self.path, span),
         });
@@ -204,28 +177,55 @@ impl PayloadRewriter<'_> {
         None
     }
 
-    /// `payload.get(K).and_then(Value::as_x)` to the field, or None.
+    /// The key of `payload.get(K)`.
+    fn get_key(&mut self, expr: &Expr) -> Option<(syn::Ident, String, proc_macro2::Span)> {
+        let Expr::MethodCall(get) = expr else {
+            return None;
+        };
+        if get.method != "get" || get.args.len() != 1 {
+            return None;
+        }
+        let name = self.payload_name(&get.receiver)?;
+        Some((name, self.key_of(&get.args[0])?, get.span()))
+    }
+
+    fn type_of(&self, key: &str) -> Option<KeyType> {
+        self.keys
+            .iter()
+            .find(|(known, ..)| known == key)
+            .map(|(_, _, key_type)| *key_type)
+    }
+
+    /// `payload.get(K).and_then(Value::as_x)` and `payload.get(K).cloned()` to the field, or None.
     fn typed_read(&mut self, expr: &Expr) -> Option<Expr> {
         let Expr::MethodCall(outer) = expr else {
             return None;
         };
-        if outer.method != "and_then" || outer.args.len() != 1 {
+        let cloned = outer.method == "cloned" && outer.args.is_empty();
+        if !cloned && (outer.method != "and_then" || outer.args.len() != 1) {
             return None;
         }
-        let Expr::MethodCall(get) = &*outer.receiver else {
-            return None;
+        let read = if cloned {
+            None
+        } else {
+            Some(ShapeScope::read_type(&outer.args[0])?)
         };
-        if get.method != "get" || get.args.len() != 1 || !self.is_payload(&get.receiver) {
-            return None;
-        }
-        let key_type = Self::read_type(&outer.args[0])?;
-        let key = self.key_of(&get.args[0])?;
-        self.record(&key, Some(key_type), false, get.span());
-        let payload = format_ident!("{}", self.payload);
+        let (payload, key, span) = self.get_key(&outer.receiver)?;
+        self.record(&key, read, span);
         let field = format_ident!("{}", Self::field_of(&key));
-        Some(match key_type {
-            KeyType::Text => syn::parse_quote!(#payload.#field.as_deref()),
-            _ => syn::parse_quote!(#payload.#field),
+        let known = self.type_of(&key);
+        Some(match (read, known) {
+            (None, Some(KeyType::Any) | None) => syn::parse_quote!(#payload.#field.clone()),
+            (None, Some(KeyType::Text)) => {
+                syn::parse_quote!(#payload.#field.as_deref().map(Value::from))
+            }
+            (None, Some(_)) => syn::parse_quote!(#payload.#field.map(Value::from)),
+            (Some(_), Some(KeyType::Any)) => {
+                let reader = &outer.args[0];
+                syn::parse_quote!(#payload.#field.as_ref().and_then(#reader))
+            }
+            (Some(KeyType::Text), _) => syn::parse_quote!(#payload.#field.as_deref()),
+            (Some(_), _) => syn::parse_quote!(#payload.#field),
         })
     }
 
@@ -234,33 +234,45 @@ impl PayloadRewriter<'_> {
         let Expr::MethodCall(call) = expr else { return };
         let method = call.method.to_string();
         let span = call.span();
-        let payload = format_ident!("{}", self.payload);
+        let Some(payload) = self.payload_name(&call.receiver) else {
+            return;
+        };
+        let read_only = !self.writes && payload == self.payload.as_str();
         match (method.as_str(), call.args.len()) {
             ("has", 1) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
-                self.record(&key, None, false, span);
+                self.record(&key, None, span);
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field.is_some());
             }
-            ("insert" | "remove", _) if !self.writes => {
+            ("insert" | "remove" | "merge", _) if read_only => {
                 self.refuse(span, format!("`{}.{method}(..)` in a step that only reads", self.payload), "Only a Filter writes");
+            }
+            // The compiled struct has a to_dict of its own.
+            ("to_dict", 0) => self.snapshot = true,
+            ("copy", 0) => self.refuse(span, "A copy of the Payload that is not kept in a name", "Write let copy = payload.copy();"),
+            ("merge", 1) => {
+                let arg = call.args[0].clone();
+                if let Some(merged) = self.merge(&payload, &arg, span) {
+                    *expr = merged;
+                }
             }
             ("insert", 2) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
                 let mut value = call.args[1].clone();
+                let key_type = self.written_type(&value);
                 self.visit_expr_mut(&mut value);
-                let key_type = Self::written_type(&value);
-                self.record(&key, key_type, key_type.is_none(), span);
+                self.record(&key, Some(key_type), span);
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field = Some(::core::convert::Into::into(#value)));
             }
             ("remove", 1) => {
                 let Some(key) = self.key_of(&call.args[0]) else { return };
-                self.record(&key, None, false, span);
+                self.record(&key, None, span);
                 let field = format_ident!("{}", Self::field_of(&key));
                 *expr = syn::parse_quote!(#payload.#field = None);
             }
-            ("get", _) => self.refuse(span, format!("A read with no type: `{}.get(..)`", self.payload), "Read a key with .and_then(Value::as_f64), .and_then(Value::as_bool) or .and_then(Value::as_str)"),
+            ("get", _) => self.refuse(span, format!("A read with no type: `{}.get(..)`", self.payload), "Read a key with .and_then(Value::as_f64), .and_then(Value::as_bool), .and_then(Value::as_str) or .cloned()"),
             _ => {
                 let shown = call.to_token_stream().to_string().replace(" . ", ".").replace(" (", "(").replace("( ", "(").replace(" )", ")");
                 self.refuse(span, format!("`{shown}` is not in plain data"), USE_ONLY);
@@ -268,7 +280,96 @@ impl PayloadRewriter<'_> {
         }
     }
 
-    /// The names that must not be left in the compiled function: the Payload, `self` and `Value`.
+    /// `payload.merge(&copy)` stays a call: the struct has a merge of its
+    /// own. `payload.merge(&Payload::from_map(Map::from([..])))` becomes one
+    /// write for each key, with every value made before the first write.
+    fn merge(&mut self, payload: &syn::Ident, arg: &Expr, span: proc_macro2::Span) -> Option<Expr> {
+        let fix = "Write payload.merge(&copy), or payload.merge(&Payload::from_map(Map::from([(key, value), ..])))";
+        let Expr::Reference(reference) = arg else {
+            self.refuse(span, "A merge of a Payload that the step did not make", fix);
+            return None;
+        };
+        if self.payload_name(&reference.expr).is_some() {
+            self.merges = true;
+            return None;
+        }
+        let Some(pairs) = Self::literal_pairs(&reference.expr) else {
+            self.refuse(span, "A merge of a Payload that the step did not make", fix);
+            return None;
+        };
+        let mut values = Vec::new();
+        let mut writes = Vec::new();
+        for (at, (key, value)) in pairs.iter().enumerate() {
+            let key = self.key_of(key)?;
+            let mut value = value.clone();
+            let key_type = self.written_type(&value);
+            self.visit_expr_mut(&mut value);
+            self.record(&key, Some(key_type), span);
+            let field = format_ident!("{}", Self::field_of(&key));
+            let name = format_ident!("cup_value_{}", at);
+            values.push(quote::quote!(let #name = #value;));
+            writes.push(quote::quote!(#payload.#field = Some(::core::convert::Into::into(#name));));
+        }
+        Some(syn::parse_quote!({ #(#values)* #(#writes)* }))
+    }
+
+    /// The pairs of `Payload::from_map(Map::from([..]))`, of an empty map, or of `Payload::new()`.
+    fn literal_pairs(expr: &Expr) -> Option<Vec<(Expr, Expr)>> {
+        let is = |func: &Expr, ty: &str, name: &str| matches!(func, Expr::Path(p) if p.path.segments.len() == 2 && p.path.segments[0].ident == ty && p.path.segments[1].ident == name);
+        let Expr::Call(payload) = expr else {
+            return None;
+        };
+        if is(&payload.func, "Payload", "new") && payload.args.is_empty() {
+            return Some(Vec::new());
+        }
+        if !is(&payload.func, "Payload", "from_map") || payload.args.len() != 1 {
+            return None;
+        }
+        let Expr::Call(map) = &payload.args[0] else {
+            return None;
+        };
+        if is(&map.func, "Map", "new") && map.args.is_empty() {
+            return Some(Vec::new());
+        }
+        if !is(&map.func, "Map", "from") || map.args.len() != 1 {
+            return None;
+        }
+        let Expr::Array(array) = &map.args[0] else {
+            return None;
+        };
+        array
+            .elems
+            .iter()
+            .map(|pair| match pair {
+                Expr::Tuple(tuple) if tuple.elems.len() == 2 => {
+                    Some((tuple.elems[0].clone(), tuple.elems[1].clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The name that `let name = payload.copy();` keeps, and the Payload that it copies.
+    fn copy_of(&self, local: &syn::Local) -> Option<(syn::PatIdent, syn::Ident)> {
+        let Expr::MethodCall(call) = &*local.init.as_ref()?.expr else {
+            return None;
+        };
+        if call.method != "copy" || !call.args.is_empty() {
+            return None;
+        }
+        let source = self.payload_name(&call.receiver)?;
+        let pat = match &local.pat {
+            syn::Pat::Type(typed) => &*typed.pat,
+            pat => pat,
+        };
+        match pat {
+            syn::Pat::Ident(name) => Some((name.clone(), source)),
+            _ => None,
+        }
+    }
+
+    /// The names that must not be left in the compiled function: the Payload and `self`.
+    /// `Value` and `Map` stay: the module has its own when a step uses them.
     pub fn check_left(&mut self, tokens: TokenStream) {
         for tree in tokens {
             match tree {
@@ -278,7 +379,7 @@ impl PayloadRewriter<'_> {
                     "`self` used in another way",
                     "Use self only to read a setting: self.field",
                 ),
-                TokenTree::Ident(ident) if ident == "Value" || ident == "Payload" => self.refuse(
+                TokenTree::Ident(ident) if ident == "Payload" => self.refuse(
                     ident.span(),
                     format!("`{ident}` used in another way"),
                     USE_ONLY,
@@ -292,6 +393,84 @@ impl PayloadRewriter<'_> {
 
 // cup: allow-plain the rewrite of a step body: a walk of its syntax tree, called by LowerStepsFilter
 impl VisitMut for PayloadRewriter<'_> {
+    fn visit_block_mut(&mut self, block: &mut syn::Block) {
+        let outer = self.copies.clone();
+        let place = self.shapes.enter();
+        visit_mut::visit_block_mut(self, block);
+        self.shapes.leave(place);
+        self.copies = outer;
+    }
+
+    fn visit_expr_if_mut(&mut self, branch: &mut syn::ExprIf) {
+        let place = self.shapes.enter();
+        let cond = branch.cond.clone();
+        self.visit_expr_mut(&mut branch.cond);
+        self.shapes.bind_condition(&cond);
+        self.visit_block_mut(&mut branch.then_branch);
+        self.shapes.leave(place);
+        if let Some((_, other)) = &mut branch.else_branch {
+            self.visit_expr_mut(other);
+        }
+    }
+
+    fn visit_expr_while_mut(&mut self, repeat: &mut syn::ExprWhile) {
+        let place = self.shapes.enter();
+        let cond = repeat.cond.clone();
+        self.visit_expr_mut(&mut repeat.cond);
+        self.shapes.bind_condition(&cond);
+        self.visit_block_mut(&mut repeat.body);
+        self.shapes.leave(place);
+    }
+
+    fn visit_expr_for_loop_mut(&mut self, repeat: &mut syn::ExprForLoop) {
+        self.visit_expr_mut(&mut repeat.expr);
+        let place = self.shapes.enter();
+        self.shapes.bind(&repeat.pat, None);
+        self.visit_block_mut(&mut repeat.body);
+        self.shapes.leave(place);
+    }
+
+    fn visit_expr_match_mut(&mut self, matched: &mut syn::ExprMatch) {
+        let given = self.shapes.shape(&matched.expr);
+        self.visit_expr_mut(&mut matched.expr);
+        for arm in &mut matched.arms {
+            let place = self.shapes.enter();
+            self.shapes.bind(&arm.pat, given.clone());
+            self.visit_arm_mut(arm);
+            self.shapes.leave(place);
+        }
+    }
+
+    fn visit_expr_closure_mut(&mut self, closure: &mut syn::ExprClosure) {
+        let place = self.shapes.enter();
+        for pat in &closure.inputs {
+            self.shapes.bind(pat, None);
+        }
+        visit_mut::visit_expr_closure_mut(self, closure);
+        self.shapes.leave(place);
+    }
+
+    fn visit_local_mut(&mut self, local: &mut syn::Local) {
+        if let Some((name, source)) = self.copy_of(local) {
+            let text = name.ident.to_string();
+            local.pat = syn::Pat::Ident(name);
+            if let Some(init) = &mut local.init {
+                *init.expr = syn::parse_quote!(#source.clone());
+            }
+            self.shapes.bind(&local.pat, None);
+            self.copied.push(text.clone());
+            self.copies.push(text);
+            return;
+        }
+        let before = local.clone();
+        visit_mut::visit_local_mut(self, local);
+        self.shapes.bind_local(&before);
+        // A name that is bound again holds something else.
+        if let syn::Pat::Ident(name) = &local.pat {
+            self.copies.retain(|copy| name.ident != copy);
+        }
+    }
+
     fn visit_expr_mut(&mut self, expr: &mut Expr) {
         if self.refusal.is_some() {
             return;
@@ -328,7 +507,7 @@ impl VisitMut for PayloadRewriter<'_> {
                 );
                 return;
             }
-            Expr::MethodCall(call) if matches!(&*call.receiver, Expr::MethodCall(inner) if self.is_payload(&inner.receiver) && (inner.method == "insert" || inner.method == "remove")) =>
+            Expr::MethodCall(call) if matches!(&*call.receiver, Expr::MethodCall(inner) if self.is_payload(&inner.receiver) && ["insert", "remove", "merge"].iter().any(|write| inner.method == write)) =>
             {
                 let span = call.span();
                 self.refuse(
@@ -342,8 +521,8 @@ impl VisitMut for PayloadRewriter<'_> {
                 self.payload_call(expr);
                 return;
             }
-            Expr::Path(path) if path.path.is_ident(&self.payload) => {
-                let span = path.span();
+            Expr::Path(_) if self.is_payload(expr) => {
+                let span = expr.span();
                 self.refuse(span, "The Payload given to other code", USE_ONLY);
                 return;
             }

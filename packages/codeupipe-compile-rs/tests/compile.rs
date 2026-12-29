@@ -11,7 +11,15 @@ fn expect_module(fixture: &str, pipeline: &str, expected: &str) {
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     let path = format!("tests/expected/{expected}");
     if std::env::var("UPDATE_EXPECTED").is_ok() {
-        fs::write(&path, &written).unwrap();
+        let old = fs::read_to_string(&path).unwrap_or_default();
+        let notice: String = old
+            .lines()
+            .take_while(|line| {
+                line.starts_with("// Modified by") || line.starts_with("// Added by")
+            })
+            .map(|line| format!("{line}\n"))
+            .collect();
+        fs::write(&path, notice + &written).unwrap();
     }
     // The code is compared, not its layout: cargo fmt can format the expected file in its own way.
     let same_layout = |text: &str| prettyplease::unparse(&syn::parse_file(text).unwrap());
@@ -37,12 +45,92 @@ fn the_greet_pipeline_compiles_to_the_expected_module() {
     expect_module("greet", "GreetPipeline", "greet.rs");
 }
 
+#[test]
+fn lists_nested_objects_and_keys_of_any_value_compile_to_the_expected_module() {
+    expect_module("tags", "TagsPipeline", "tags.rs");
+}
+
+#[test]
+fn the_payload_as_a_whole_compiles_to_the_expected_module() {
+    expect_module("ledger", "LedgerPipeline", "ledger.rs");
+}
+
+#[test]
+fn a_nested_pipeline_compiles_to_its_steps_in_place() {
+    expect_module("nested", "CheckoutPipeline", "nested.rs");
+}
+
+#[test]
+fn copies_of_keys_compile_to_the_expected_module() {
+    expect_module("copies", "CopiesPipeline", "copies.rs");
+}
+
+#[test]
+fn a_key_has_a_plain_type_only_when_each_write_shows_it() {
+    let field = |write: &str| {
+        let step = format!("use codeupipe::*;\npub struct Step;\nimpl Filter for Step {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        let n = payload.get(\"n\").and_then(Value::as_f64);\n        {write}\n        let _ = payload.get(\"out\").and_then(Value::as_f64);\n        Ok(())\n    }}\n}}\n");
+        let module = compile_one(&step, "pipeline.add_filter(Step);").unwrap();
+        let line = module.lines().find(|line| line.contains("pub out:"));
+        line.unwrap().trim().to_string()
+    };
+    let numbers = [
+        "payload.insert(\"out\", 1);",
+        "if let Some(n) = n { payload.insert(\"out\", n * 2.0); }",
+        "let Some(n) = n else { return Ok(()) }; payload.insert(\"out\", -n);",
+        "let out = n.ok_or(\"no n\")?; payload.insert(\"out\", out);",
+        "let out: f64 = other(); payload.insert(\"out\", out);",
+        "payload.insert(\"out\", other() as f64);",
+        "payload.insert(\"out\", if n.is_some() { 1.0 } else { 2.0 });",
+        "payload.insert(\"out\", n.map_or(0.0, |n| n.sqrt()));",
+        "match n { Some(n) if n > 1.0 => { payload.insert(\"out\", n); } _ => {} }",
+        "payload.merge(&Payload::from_map(Map::from([(\"out\", n.unwrap_or(0.0))])));",
+    ];
+    for write in numbers {
+        assert_eq!(field(write), "pub out: Option<f64>,", "{write}");
+    }
+    let others = [
+        "payload.insert(\"out\", n);",
+        "payload.insert(\"out\", other());",
+        "payload.insert(\"out\", n.is_some());",
+        "let out = 1; payload.insert(\"out\", out);",
+        "let out = 1.0; { let out = true; payload.insert(\"out\", out); }",
+        "let out = 1.0; for out in [true] { payload.insert(\"out\", out); }",
+        "let out = true; if let Some(out) = n { let _ = out; } payload.insert(\"out\", out);",
+        "let out = 1.0; [true].iter().for_each(|out| { payload.insert(\"out\", *out); });",
+        "let out = 1.0; match n.is_some() { out => { payload.insert(\"out\", out); } }",
+        "if let Some(out) = payload.get(\"n\").cloned() { payload.insert(\"out\", out); }",
+    ];
+    for write in others {
+        assert_eq!(field(write), "pub out: Option<Value>,", "{write}");
+    }
+}
+
+#[test]
+fn a_pipeline_nested_in_itself_is_refused() {
+    let step = "pub struct Unused;\n";
+    assert_refused(
+        &refused(step, "pipeline.add_pipeline(Pipeline::named(ThePipeline));"),
+        "nested in itself",
+        "the_pipeline.rs:5",
+    );
+}
+
+#[test]
+fn a_nested_pipeline_made_in_another_way_is_refused() {
+    let step = "pub struct Unused;\n";
+    assert_refused(
+        &refused(step, "pipeline.add_pipeline(Pipeline::new());"),
+        "nested pipeline that is made in another way",
+        "the_pipeline.rs:5",
+    );
+}
+
 /// A project of one step file and a pipeline file, in a new directory. The step is `step` added with `add`.
-fn refused(step: &str, add: &str) -> String {
+fn compile_one(step: &str, add: &str) -> Result<String, String> {
     let directory =
         std::env::temp_dir().join(format!("cup-compile-{}-{}", std::process::id(), fastrand()));
     fs::create_dir_all(&directory).unwrap();
-    fs::write(directory.join("step.rs"), step).unwrap();
+    fs::write(directory.join("lib.rs"), step).unwrap();
     fs::write(
         directory.join("the_pipeline.rs"),
         format!("use codeupipe::{{NamedPipeline, Pipeline}};\npub struct ThePipeline;\nimpl NamedPipeline for ThePipeline {{\n    fn add_steps(&self, pipeline: &mut Pipeline) {{\n        {add}\n    }}\n}}\n"),
@@ -50,9 +138,13 @@ fn refused(step: &str, add: &str) -> String {
     .unwrap();
     let out = compile(&[directory.to_string_lossy().to_string()], "ThePipeline");
     fs::remove_dir_all(&directory).unwrap();
-    match out {
+    out.map_err(|refusal| refusal.to_string())
+}
+
+fn refused(step: &str, add: &str) -> String {
+    match compile_one(step, add) {
         Ok(module) => panic!("compiled, and should be refused:\n{module}"),
-        Err(refusal) => refusal.to_string(),
+        Err(refusal) => refusal,
     }
 }
 
@@ -62,6 +154,8 @@ fn fastrand() -> usize {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+const HOOK: &str = "use codeupipe::Hook;\npub struct LogHook;\nimpl Hook for LogHook {}\n";
+
 const HEAD: &str = "use codeupipe::{Filter, Hook, Payload, Predicate, StepError, Value};\npub struct KeyFilter { key: String }\n";
 
 fn assert_refused(message: &str, what: &str, place: &str) {
@@ -70,12 +164,31 @@ fn assert_refused(message: &str, what: &str, place: &str) {
 }
 
 #[test]
-fn a_hook_is_refused() {
-    let step = "use codeupipe::{Hook, Payload};\npub struct LogHook;\nimpl Hook for LogHook {}\n";
+fn a_pipeline_with_a_hook_has_no_plain_run() {
+    let written = compile_one(HOOK, "pipeline.use_hook(LogHook);").unwrap();
+    assert!(written.contains("pub const SOURCE_HOOKS"), "{written}");
+    assert!(written.contains("\"LogHook\""), "{written}");
+    assert!(written.contains("pub fn run_observed"), "{written}");
+    assert!(!written.contains("pub fn run("), "{written}");
+}
+
+#[test]
+fn observe_compiles_with_timing_and_is_refused_with_lineage() {
+    compile_one("", "pipeline.observe(true, false);").unwrap();
     assert_refused(
-        &refused(step, "pipeline.use_hook(LogHook);"),
-        "A Hook",
+        &refused("", "pipeline.observe(true, true);"),
+        "lineage",
         "the_pipeline.rs:5",
+    );
+}
+
+#[test]
+fn a_hook_on_a_nested_pipeline_is_refused() {
+    let step = format!("{HOOK}pub struct Inner;\nimpl NamedPipeline for Inner {{ fn add_steps(&self, pipeline: &mut Pipeline) {{ pipeline.use_hook(LogHook); }} }}\n");
+    assert_refused(
+        &refused(&step, "pipeline.add_pipeline(Pipeline::named(Inner));"),
+        "A Hook on a nested pipeline",
+        "lib.rs:",
     );
 }
 
@@ -85,30 +198,44 @@ fn a_key_that_is_not_text_in_the_code_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(AnyFilter);"),
         "A key that is not text in the code",
-        "step.rs:7",
+        "lib.rs:7",
     );
 }
 
 #[test]
-fn a_key_with_two_types_is_refused() {
-    let step = format!("{HEAD}pub struct AFilter;\nimpl Filter for AFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"n\", 1.0);\n        Ok(())\n    }}\n}}\npub struct BFilter;\nimpl Filter for BFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"n\", true);\n        Ok(())\n    }}\n}}\n");
-    assert_refused(
-        &refused(
-            &step,
-            "pipeline.add_filter(AFilter);\n        pipeline.add_filter(BFilter);",
-        ),
-        "The key \"n\" is a number",
-        "step.rs:13",
-    );
+fn a_key_with_two_types_holds_any_value() {
+    let step = format!("{HEAD}pub struct AFilter;\nimpl Filter for AFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"n\", 1.0);\n        payload.insert(\"n\", true);\n        Ok(())\n    }}\n}}\n");
+    let written = compile_one(&step, "pipeline.add_filter(AFilter);").unwrap();
+    assert!(written.contains("pub n: Option<Value>"), "{written}");
 }
 
 #[test]
 fn the_payload_given_to_other_code_is_refused() {
-    let step = format!("{HEAD}pub struct PrintFilter;\nimpl Filter for PrintFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        println!(\"{{:?}}\", payload.to_dict());\n        Ok(())\n    }}\n}}\n");
+    let step = format!("{HEAD}pub struct PrintFilter;\nimpl Filter for PrintFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        println!(\"{{}}\", size(payload));\n        Ok(())\n    }}\n}}\n");
     assert_refused(
         &refused(&step, "pipeline.add_filter(PrintFilter);"),
-        "payload.to_dict()",
-        "step.rs:6",
+        "The Payload given to other code",
+        "lib.rs:6",
+    );
+}
+
+#[test]
+fn a_copy_that_is_not_kept_in_a_name_is_refused() {
+    let step = format!("{HEAD}pub struct CopyFilter;\nimpl Filter for CopyFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.insert(\"d\", payload.copy().to_dict());\n        Ok(())\n    }}\n}}\n");
+    assert_refused(
+        &refused(&step, "pipeline.add_filter(CopyFilter);"),
+        "not kept in a name",
+        "lib.rs:6",
+    );
+}
+
+#[test]
+fn a_merge_of_a_payload_from_elsewhere_is_refused() {
+    let step = format!("{HEAD}pub struct JoinFilter;\nimpl Filter for JoinFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{\n        payload.merge(&other());\n        Ok(())\n    }}\n}}\n");
+    assert_refused(
+        &refused(&step, "pipeline.add_filter(JoinFilter);"),
+        "A merge of a Payload that the step did not make",
+        "lib.rs:6",
     );
 }
 
@@ -118,7 +245,7 @@ fn a_read_with_no_type_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(MatchFilter);"),
         "and_then(Value::as_f64)",
-        "step.rs:6",
+        "lib.rs:6",
     );
 }
 
@@ -128,7 +255,7 @@ fn a_setting_that_the_constructor_computes_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(HalfFilter::new(1.0));"),
         "computes its setting",
-        "step.rs:6",
+        "lib.rs:6",
     );
 }
 
@@ -161,7 +288,7 @@ fn a_step_that_calls_a_method_of_its_own_is_refused() {
     assert_refused(
         &refused(&step, "pipeline.add_filter(HelpFilter);"),
         "self.rate()",
-        "step.rs:9",
+        "lib.rs:9",
     );
 }
 
@@ -172,4 +299,46 @@ fn the_compiler_refuses_a_pipeline_that_is_not_there() {
         .to_string();
     assert!(message.contains("NoSuchPipeline"), "{message}");
     assert!(Path::new("tests/fixtures/pricing").exists());
+}
+
+#[test]
+fn an_async_step_is_refused() {
+    let step = "use codeupipe::{AsyncFilter, Payload, StepFuture};\npub struct WaitFilter;\nimpl AsyncFilter for WaitFilter {\n    fn call<'a>(&'a self, _payload: &'a mut Payload) -> StepFuture<'a> { Box::pin(async { Ok(()) }) }\n}\n";
+    assert_refused(
+        &refused(step, "pipeline.add_filter(WaitFilter);"),
+        "An async step, `WaitFilter`",
+        "the_pipeline.rs:",
+    );
+}
+
+#[test]
+fn an_async_hook_is_refused() {
+    let hook = "use codeupipe::AsyncHook;\npub struct WaitHook;\nimpl AsyncHook for WaitHook {}\n";
+    assert_refused(
+        &refused(hook, "pipeline.use_hook(WaitHook);"),
+        "An async Hook, `WaitHook`",
+        "lib.rs:",
+    );
+}
+
+#[test]
+fn a_key_predicate_that_the_compiler_cannot_read_is_refused() {
+    let step = format!("{HEAD}pub struct AnyFilter;\nimpl Filter for AnyFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{ payload.insert(\"m\", true); Ok(()) }}\n}}\n");
+    for (question, what) in [
+        ("KeyPredicate::new(name(), None)", "whose key is not text"),
+        (
+            "KeyPredicate::new(\"a\", kind())",
+            "whose type is not written",
+        ),
+        ("KeyPredicate::new(\"a\")", "takes a key and a type"),
+    ] {
+        assert_refused(
+            &refused(
+                &step,
+                &format!("pipeline.add_valve({question}, AnyFilter);"),
+            ),
+            what,
+            "the_pipeline.rs:",
+        );
+    }
 }

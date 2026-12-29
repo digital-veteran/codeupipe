@@ -6,16 +6,18 @@ use crate::payload_rewriter::PayloadRewriter;
 use crate::refusal::Refusal;
 
 /// Gives each key one type, from the reads and the writes that show one, in
-/// the order of its first use. A key that two uses give two types is
-/// refused. A key that is only tested (`has`) or removed is text. A key that
-/// a step writes with a value whose type the code does not show, and that
-/// no use gives a type, is refused.
+/// the order of its first use. A key is any value (`Value`) when two uses give
+/// it two types, when a use reads or writes it as one, or when no use shows a
+/// plain type.
+///
+/// A `KeyPredicate` asks for a type and gives none: a key that has another type
+/// in the steps is any value, so that the answer is that of the live run.
 pub struct TypeKeysFilter;
 
 impl Filter<CompileRun> for TypeKeysFilter {
     fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
-        let mut keys: Vec<(String, String, Option<KeyType>, Option<usize>)> = Vec::new();
-        for (at, key_use) in run.uses.iter().enumerate() {
+        let mut keys: Vec<(String, String, Option<KeyType>)> = Vec::new();
+        for key_use in &run.uses {
             let known = keys.iter().position(|(key, ..)| *key == key_use.key);
             let index = match known {
                 Some(index) => index,
@@ -24,57 +26,30 @@ impl Filter<CompileRun> for TypeKeysFilter {
                         key_use.key.clone(),
                         PayloadRewriter::field_of(&key_use.key),
                         None,
-                        None,
                     ));
                     keys.len() - 1
                 }
             };
             let entry = &mut keys[index];
-            if key_use.untyped_write && entry.3.is_none() {
-                entry.3 = Some(at);
-            }
-            let Some(key_type) = key_use.key_type else {
+            let Some(key_type) = key_use.key_type.filter(|_| !key_use.asks) else {
                 continue;
             };
-            match entry.2 {
-                None => entry.2 = Some(key_type),
-                Some(before) if before != key_type => {
-                    let first = run
-                        .uses
-                        .iter()
-                        .find(|u| u.key == key_use.key && u.key_type == Some(before))
-                        .expect("the use that gave the first type");
-                    let what = format!(
-                        "The key \"{}\" is {} in {} and {} in {}",
-                        key_use.key,
-                        before.name(),
-                        first.step,
-                        key_type.name(),
-                        key_use.step
-                    );
-                    return Err(Refusal::new(
-                        key_use.place.clone(),
-                        what,
-                        "Give each key one type",
-                    )
-                    .into());
+            entry.2 = match entry.2 {
+                None => Some(key_type),
+                Some(before) if before == key_type => Some(before),
+                // Two types: the key holds any value, as it can in a Payload.
+                Some(_) => Some(KeyType::Any),
+            };
+        }
+        for asked in run.uses.iter().filter(|key_use| key_use.asks) {
+            let entry = keys.iter_mut().find(|(key, ..)| *key == asked.key);
+            if let (Some(entry), Some(_)) = (entry, asked.key_type) {
+                if entry.2 != asked.key_type {
+                    entry.2 = Some(KeyType::Any);
                 }
-                Some(_) => {}
             }
         }
-        for (key, field, key_type, untyped) in &keys {
-            if key_type.is_none() {
-                if let Some(at) = untyped {
-                    let key_use = &run.uses[*at];
-                    let what = format!("The type of the key \"{key}\" cannot be told");
-                    return Err(Refusal::new(
-                        key_use.place.clone(),
-                        what,
-                        "Read the key once with .and_then(Value::as_...), or write a literal",
-                    )
-                    .into());
-                }
-            }
+        for (key, field, ..) in &keys {
             if let Some(other) = keys
                 .iter()
                 .find(|(other, other_field, ..)| other != key && other_field == field)
@@ -93,7 +68,7 @@ impl Filter<CompileRun> for TypeKeysFilter {
         }
         run.keys = keys
             .into_iter()
-            .map(|(key, field, key_type, _)| (key, field, key_type.unwrap_or(KeyType::Text)))
+            .map(|(key, field, key_type)| (key, field, key_type.unwrap_or(KeyType::Any)))
             .collect();
         Ok(())
     }
