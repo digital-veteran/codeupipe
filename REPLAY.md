@@ -64,3 +64,14 @@ Check all of these in the Kotlin and Swift commands before their PRs.
 once in the CI of the C++ `add` PR, with 0.0018 s. Likely cause (from the source of asyncio; not reproduced on Linux): it sleeps for 10 ms and asks for 10 ms or more, but asyncio can wake a timer up to
 one clock step early, and the step of Windows is 15.6 ms. Fix it in `dev` and in the Windows PR: sleep for more than some clock
 steps (0.05 s), measure with `time.perf_counter()`, and ask for 0.01 s.
+
+## Kotlin runtime PR
+
+Take the package from this PR into `dev`. Faults of the `dev` version that it fixes, each with a test:
+
+- A Hook that throws in `before` or `after`: the Hooks were not told, and there was no time in State.
+- `Payload.insert` of a deep list or map with a number that is not a Double took exponential time (30 levels did not end).
+
+The README now says that `withTimeout` ends the run as a cancel does. `kotlin.md` in `dev` has old pass counts: they are 45 and 51.
+Check in the Swift runtime: the failing Hook, and the time that a deep value takes.
+Only what the runtime uses is in this PR: `codeupipe-syntax-kt` has JSON only, and `kotlin_example.py` comes with the compiler.
