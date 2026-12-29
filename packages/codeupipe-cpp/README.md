@@ -7,7 +7,8 @@ It implements the same contract as the other packages:
 [conformance/API.md](../../conformance/API.md), and passes its conformance
 cases (`python conformance/run.py cpp:run`), without those for async steps.
 Its linter is [codeupipe-lint for C++](../codeupipe-lint-cpp/README.md).
-There is no compiler for C++ yet.
+[codeupipe-compile for C++](../codeupipe-compile-cpp/README.md) writes a
+pipeline as plain C++.
 
 The version is below 1.0: the package is not stable yet, and a new version
 can change in a way that is not compatible.

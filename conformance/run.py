@@ -113,14 +113,19 @@ TARGETS = {
 }
 
 
+def _filled(text):
+    return text.replace("{repo}", str(REPO)).replace("{python}", sys.executable)
+
+
 # cup: allow-plain reads the files of conformance/languages/ before the pipeline runs
 def _languages():
     """The targets of the languages that have a file in languages/. See languages/README.md."""
     found = {}
     for path in sorted((HERE / "languages").glob("*.json")):
         for name, spec in json.loads(path.read_text(encoding="utf-8")).items():
-            cmd = [part.replace("{repo}", str(REPO)).replace("{python}", sys.executable) for part in spec["cmd"]]
-            found[name] = {**spec, "cmd": cmd, "env": {}, "cwd": REPO}
+            cmd = [_filled(part) for part in spec["cmd"]]
+            env = {key: _filled(value) for key, value in spec.get("env", {}).items()}
+            found[name] = {**spec, "cmd": cmd, "env": env, "cwd": REPO}
     return found
 
 
