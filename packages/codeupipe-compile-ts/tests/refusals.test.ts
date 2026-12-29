@@ -30,8 +30,9 @@ const FILTER = "this.addFilter(new Step());";
 const filter = (body: string) => `export class Step { call(payload) { ${body} } }\n`;
 
 const CASES: Array<[string, string, string, RegExp]> = [
-  ["a Hook", filter("return payload;"), FILTER + " this.useHook(new Step());", /the pipeline has a Hook/],
-  ["timing", filter("return payload;"), FILTER + " this.observe();", /timing or lineage/],
+  ["a Hook that is not made in the call", filter("return payload;"), FILTER + " this.useHook(globalThis.hook);", /the Hook is not/],
+  ["lineage", filter("return payload;"), FILTER + " this.observe({ timing: true, lineage: true });", /turns on lineage/],
+  ["options of observe that are not literals", filter("return payload;"), FILTER + " this.observe({ timing: !!globalThis.on });", /options of observe/],
   ["other code in the constructor", filter("return payload;"), FILTER + " console.log(1);", /does not add a step/],
   ["a step that is not made in the call", filter("return payload;"), "const step = new Step(); this.addFilter(step);", /does not add a step/],
   ["an argument that is not a literal", `export class Step { key; constructor(key) { this.key = key; } call(payload) { return payload; } }\n`,
@@ -45,7 +46,8 @@ const CASES: Array<[string, string, string, RegExp]> = [
   ["a return of another Payload", `import { Payload } from "codeupipe";\nexport class Step { call(payload) { return new Payload({}); } }\n`, FILTER,
     /returns something that is not the Payload/],
   ["no return", filter(`payload.insert("a", 1);`), FILTER, /does not return the Payload/],
-  ["copy", filter(`const mine = payload.copy(); return payload;`), FILTER, /`payload\.copy` in a form that has no plain code/],
+  ["a copy that no name keeps", filter(`payload.insert("d", payload.copy().toDict()); return payload;`), FILTER, /copy of the Payload that no name keeps/],
+  ["a copy that is returned", filter(`const mine = payload.copy(); return mine;`), FILTER, /returns something that is not the Payload/],
   ["the trace id", filter(`payload.insert("t", payload.traceId); return payload;`), FILTER, /uses `payload\.traceId`/],
   ["the Payload under another name", filter(`const other = payload; return payload;`), FILTER, /gives it another name/],
   ["the Payload given to other code", filter(`console.log(payload); return payload;`), FILTER, /gives the Payload to other code/],
@@ -84,6 +86,21 @@ export class MainPipeline extends Pipeline { constructor() { super(); this.addVa
   };
   await assert.rejects(refused("new KeyPredicate(process.env.KEY)"), /the key of a KeyPredicate is not literal text/);
   await assert.rejects(refused('new KeyPredicate("a", "integer")'), /KeyPredicate has no type `"integer"`/);
+});
+
+test("refused: a Hook on a nested pipeline", async () => {
+  const root = project({
+    "pipeline.ts": PIPELINE_IMPORT + `class InnerPipeline extends Pipeline { constructor() { super(); this.useHook(new AnyHook()); } }
+export class MainPipeline extends Pipeline { constructor() { super(); this.addPipeline(new InnerPipeline()); } }
+`,
+  });
+  await assert.rejects(compile(join(root, "pipeline.ts"), "MainPipeline"), /the nested pipeline has a Hook/);
+});
+
+test("refused: an import with a name that the module exports", async () => {
+  const error = await refusal(`import { run } from "./other.ts";\nexport class Step { call(payload) { return payload.insert("a", run()); } }\n`,
+    FILTER, { "other.ts": "export const run = () => 1;\n" });
+  assert.match(error.message, /imports `run`/);
 });
 
 test("refused: a step from a package", async () => {

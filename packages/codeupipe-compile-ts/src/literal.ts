@@ -30,3 +30,9 @@ export function isLiteral(node: ts.Expression): boolean {
   }
   return false;
 }
+
+/** The text of a literal. An argument that was left out is a node that the compiler made, with no text in a file. */
+export function literalText(node: ts.Expression | undefined): string {
+  if (node === undefined) return "undefined";
+  return ts.isIdentifier(node) ? node.text : node.getText();
+}

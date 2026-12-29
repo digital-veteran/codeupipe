@@ -29,7 +29,7 @@ test("exit 1: a refusal names the place and the fix, and nothing is written", ()
   const root = project({ "set-filter.ts": STEP, "pipeline.ts": pipeline("this.useHook(null);") });
   const done = run(root, "pipeline.ts:MainPipeline", "--out", "build/main.ts");
   assert.equal(done.code, 1);
-  assert.match(done.err, /^refused: MainPipeline: the pipeline has a Hook\. /);
+  assert.match(done.err, /^refused: MainPipeline: the Hook is not `new ClassName\(\.\.\.\)`\. /);
   assert.equal(existsSync(join(root, "build")), false);
 });
 

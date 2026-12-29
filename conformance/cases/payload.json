@@ -378,5 +378,32 @@
         }
       }
     }
+  },
+  {
+    "id": "payload/a-copy-is-separate",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "fork",
+        "op": "fork",
+        "key": "a",
+        "value": 9,
+        "to": "draft"
+      }
+    ],
+    "input": {
+      "a": 1,
+      "unread": "x"
+    },
+    "expect": {
+      "output": {
+        "a": 1,
+        "unread": "x",
+        "draft": {
+          "a": 9,
+          "unread": "x"
+        }
+      }
+    }
   }
 ]

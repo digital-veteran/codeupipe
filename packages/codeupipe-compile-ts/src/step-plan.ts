@@ -8,11 +8,12 @@ export type Made = { ref: ClassRef; args: readonly ts.Expression[]; argSource: S
 /** What a `new KeyPredicate(key, type)` asks. */
 export type KeyTest = { key: string; type: string | undefined };
 
-/** One step of the pipeline, in the order of the run. A nested pipeline is already flattened. */
+/** One step of the pipeline, in the order of the run. `label` is the name that State and Hooks report. */
 export type StepPlan =
-  | { kind: "filter"; filter: Made }
-  | { kind: "valve"; predicate: KeyTest | Made; filter: Made }
-  | { kind: "tap"; tap: Made };
+  | { kind: "filter"; label: string; filter: Made }
+  | { kind: "valve"; label: string; predicate: KeyTest | Made; filter: Made }
+  | { kind: "tap"; label: string; tap: Made }
+  | { kind: "pipeline"; label: string; steps: StepPlan[] };
 
 /** One step as plain code. */
 export type LoweredFunction = {
@@ -22,6 +23,7 @@ export type LoweredFunction = {
   consts: string[];
   /** The function. */
   code: string;
+  /** Whether a call of it is awaited. */
   isAsync: boolean;
   /** The identifiers that the constants and the function use. */
   names: Set<string>;
@@ -30,6 +32,7 @@ export type LoweredFunction = {
 };
 
 export type LoweredStep =
-  | { kind: "filter"; filter: LoweredFunction }
-  | { kind: "valve"; predicate: LoweredFunction; filter: LoweredFunction }
-  | { kind: "tap"; tap: LoweredFunction };
+  | { kind: "filter"; label: string; filter: LoweredFunction }
+  | { kind: "valve"; label: string; predicate: LoweredFunction; filter: LoweredFunction }
+  | { kind: "tap"; label: string; tap: LoweredFunction }
+  | { kind: "pipeline"; label: string; steps: LoweredStep[] };

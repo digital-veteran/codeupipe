@@ -1,7 +1,7 @@
 import ts from "typescript";
 
 import { CompileRefusal } from "./compile-refusal.ts";
-import { isLiteral } from "./literal.ts";
+import { isLiteral, literalText } from "./literal.ts";
 import type { LoweredFunction, Made } from "./step-plan.ts";
 
 export type Role = "Filter" | "Predicate" | "Tap";
@@ -19,7 +19,8 @@ function isThis(node: ts.Node): boolean {
   return node.kind === ts.SyntaxKind.ThisKeyword;
 }
 
-type Setting = { value: string; type: string | undefined };
+/** A literal and its type. No node is the value undefined. */
+type Setting = { node: ts.Expression | undefined; type: string | undefined };
 
 /**
  * The settings of one instance: each property of the class, with the value
@@ -39,7 +40,7 @@ function settingsOf(made: Made, where: string): Map<string, Setting> {
       throw new CompileRefusal(where, `the property \`${member.name.text}\` starts with a value that is not a literal`,
         "Start it with a literal, or take the value from the Payload");
     }
-    settings.set(member.name.text, { value: member.initializer?.getText() ?? "undefined", type: member.type?.getText() });
+    settings.set(member.name.text, { node: member.initializer, type: member.type?.getText() });
   }
   if (constructor === undefined) {
     if (made.args.length > 0) throw new CompileRefusal(where, "the class has no constructor, but it is given arguments", "Remove the arguments");
@@ -61,7 +62,7 @@ function settingsOf(made: Made, where: string): Map<string, Setting> {
       throw new CompileRefusal(where, `the default of \`${parameter.name.text}\` is not a literal`, "Use a literal default");
     }
     given.set(parameter.name.text, {
-      value: argument?.getText() ?? parameter.initializer?.getText() ?? "undefined", type: parameter.type?.getText(),
+      node: argument ?? parameter.initializer, type: parameter.type?.getText(),
     });
   });
   if (made.args.length > constructor.parameters.length) {
@@ -84,7 +85,7 @@ function settingsOf(made: Made, where: string): Map<string, Setting> {
         "Assign a parameter or a literal, and compute in the method");
     }
     settings.set(target, {
-      value: fromParameter?.value ?? value.getText(),
+      node: fromParameter === undefined ? value : fromParameter.node,
       type: settings.get(target)?.type ?? fromParameter?.type,
     });
   }
@@ -128,13 +129,31 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
   const used = new Set<string>();
   const helpers = new Set<string>();
   let returns = 0;
+  let givesValue = false; // a Tap that returns a value can return a promise, and the pipeline awaits it
   let depth = 0; // the number of functions inside the method that the visitor is in
 
-  /** The parameter itself, or a chain of writes on it: `payload.insert(..).remove(..)`. */
-  const isData = (expression: ts.Expression): boolean => {
-    if (ts.isIdentifier(expression)) return expression.text === data;
+  let copies = new Set<string>(); // the names that hold a copy of the Payload, in the block that is read
+
+  /** The name under a chain of writes: `payload` of `payload.insert(..).remove(..)`. */
+  const rootOf = (expression: ts.Expression): string | undefined => {
+    if (ts.isIdentifier(expression)) return expression.text;
     return ts.isCallExpression(expression) && ts.isPropertyAccessExpression(expression.expression)
-      && WRITES.has(expression.expression.name.text) && isData(expression.expression.expression);
+      && WRITES.has(expression.expression.name.text) ? rootOf(expression.expression.expression) : undefined;
+  };
+
+  /** The parameter or a copy of it, or a chain of writes on one. */
+  const isData = (expression: ts.Expression): boolean => {
+    const root = rootOf(expression);
+    return root !== undefined && (root === data || copies.has(root));
+  };
+
+  /** `name` of `const name = payload.copy()`, with the Payload that it copies. */
+  const copyOf = (node: ts.Node): { name: ts.Identifier; source: ts.Identifier } | undefined => {
+    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.initializer === undefined) return undefined;
+    const made = node.initializer;
+    if (!ts.isCallExpression(made) || made.arguments.length > 0 || !ts.isPropertyAccessExpression(made.expression)) return undefined;
+    const source = made.expression.expression;
+    return made.expression.name.text === "copy" && ts.isIdentifier(source) && isData(source) ? { name: node.name, source } : undefined;
   };
 
   const refuse = (what: string, hint: string): never => {
@@ -174,13 +193,31 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
         return refuse(`${methodName} uses \`this\` for more than a setting`, "Read settings as this.name, and use no other member");
       }
 
+      // const name = payload.copy()
+      const copied = copyOf(node);
+      if (copied !== undefined) {
+        const declaration = node as ts.VariableDeclaration;
+        copies.add(copied.name.text);
+        return factory.updateVariableDeclaration(declaration, copied.name, undefined, undefined,
+          factory.createNewExpression(factory.createIdentifier("Map"), undefined, [copied.source]));
+      }
+      // A name that is declared again holds something else.
+      if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) copies.delete(node.name.text);
+      if (ts.isBlock(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+        const outer = new Set(copies);
+        const result = ts.visitEachChild(node, visit, context);
+        copies = outer;
+        return result;
+      }
+
       // payload.operation(...)
       if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && isData(node.expression.expression)) {
         const operation = node.expression.name.text;
         const inner = node.expression.expression;
         const receiver = ts.isIdentifier(inner) ? inner : (visit(inner) as ts.Expression);
-        const args = node.arguments.map((argument) => visit(argument) as ts.Expression);
-        if (WRITES.has(operation) && role !== "Filter") {
+        // merge reads its argument itself: a copy is not "given to other code" there.
+        const args = operation === "merge" ? [] : node.arguments.map((argument) => visit(argument) as ts.Expression);
+        if (WRITES.has(operation) && role !== "Filter" && rootOf(inner) === data) {
           return refuse(`${methodName} writes to the Payload (\`${data}.${operation}\`)`, "Only a Filter writes. Put the write in a Filter");
         }
         if (operation === "insert" && args.length === 2) {
@@ -197,8 +234,15 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
           return factory.createCallExpression(factory.createPropertyAccessExpression(factory.createIdentifier("Object"), "fromEntries"),
             undefined, [receiver]);
         }
+        if (operation === "copy") {
+          return refuse(`${methodName} makes a copy of the Payload that no name keeps`, "Write const copy = payload.copy()");
+        }
         if (operation === "merge" && node.arguments.length === 1) {
           const other = node.arguments[0];
+          if (other !== undefined && ts.isIdentifier(other) && isData(other)) {
+            return call("cup_merge", undefined, [receiver, factory.createCallExpression(
+              factory.createPropertyAccessExpression(factory.createIdentifier("Object"), "fromEntries"), undefined, [other])]);
+          }
           if (other !== undefined && ts.isNewExpression(other) && other.expression.getText() === "Payload"
             && (other.arguments?.length ?? 0) <= 1) {
             const map = other.arguments?.[0];
@@ -207,28 +251,29 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
           return refuse(`${methodName} merges a Payload that it did not make there`, "Write payload.merge(new Payload(map))");
         }
         return refuse(`${methodName} uses \`${data}.${operation}\` in a form that has no plain code`,
-          "The operations are get, has, insert, remove, merge(new Payload(map)) and toDict");
+          "The operations are get, has, insert, remove, merge, copy and toDict");
       }
 
       // the payload itself, in any other place
-      if (ts.isIdentifier(node) && node.text === data) {
+      if (ts.isIdentifier(node) && (node.text === data || copies.has(node.text))) {
         const parent = node.parent;
         const isName = (ts.isPropertyAccessExpression(parent) && parent.name === node)
           || (ts.isPropertyAssignment(parent) && parent.name === node)
           || ((ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent)) && parent.name === node);
         if (isName) return node;
-        if (ts.isReturnStatement(parent) && depth === 0) return node;
+        if (ts.isReturnStatement(parent) && depth === 0 && node.text === data) return node;
         if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
           return refuse(`${methodName} uses \`${data}.${parent.name.text}\``,
-            "The operations are get, has, insert, remove, merge(new Payload(map)) and toDict");
+            "The operations are get, has, insert, remove, merge, copy and toDict");
         }
         return refuse(`${methodName} gives the Payload to other code, or gives it another name`,
           "Use the Payload only through its operations, and return it");
       }
 
+      if (ts.isReturnStatement(node) && depth === 0 && role === "Tap" && node.expression !== undefined) givesValue = true;
       if (ts.isReturnStatement(node) && depth === 0 && role === "Filter") {
         returns += 1;
-        if (node.expression === undefined || !isData(node.expression)) {
+        if (node.expression === undefined || rootOf(node.expression) !== data) {
           return refuse("call returns something that is not the Payload it was given",
             "Return the payload, or a write on it: return payload.insert(key, value)");
         }
@@ -258,7 +303,8 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
   const returnType = role === "Predicate" ? ": boolean" : "";
   const code = `${isAsync ? "async " : ""}function ${name}(${data}: ${DATA})${returnType} ${printed}`;
   const consts = [...used].map((setting) => {
-    const { value, type } = settings.get(setting) ?? { value: "undefined", type: undefined };
+    const { node: given, type } = settings.get(setting) ?? { node: undefined, type: undefined };
+    const value = literalText(given);
     return `const ${name}_${setting}${type === undefined ? "" : `: ${type}`} = ${value};`;
   });
 
@@ -273,5 +319,5 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
   };
   collect(scan);
 
-  return { name, consts, code, isAsync, names, source };
+  return { name, consts, code, isAsync: isAsync || givesValue, names, source };
 }
