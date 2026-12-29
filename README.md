@@ -2,7 +2,7 @@
 # codeupipe
 
 codeupipe is a library for writing a program as a pipeline of small steps.
-It is for Python, TypeScript, Rust and Go.
+It is for several languages. The table of packages, below, names them.
 
 There are eight primitives. Each one does one thing.
 
@@ -29,7 +29,7 @@ If you know Unix, these are close to things you know.
 | Hook | A git hook: code that runs before and after a step |
 | State | `$?` and `PIPESTATUS` |
 
-This repository has fifteen packages.
+This repository has these packages.
 
 | Package | Contents | Reference |
 |---|---|---|
@@ -44,7 +44,10 @@ This repository has fifteen packages.
 | `codeupipe` for Go | The eight primitives, 0.1.0. No dependencies | [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) |
 | `codeupipe-lint` for Go | A linter for pipeline code in Go, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-go/README.md](packages/codeupipe-lint-go/README.md) |
 | `codeupipe-compile` for Go | Writes a pipeline as plain Go: a struct and functions, with no codeupipe. No dependencies | [packages/codeupipe-compile-go/README.md](packages/codeupipe-compile-go/README.md) |
-| `codeupipe-add` for Python, TypeScript, Rust and Go | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
+| `codeupipe` for C++ | The eight primitives, 0.1.0, for C++20. Headers only. No dependencies | [packages/codeupipe-cpp/README.md](packages/codeupipe-cpp/README.md) |
+| `codeupipe-lint` for C++ | A linter for pipeline code in C++, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-cpp/README.md](packages/codeupipe-lint-cpp/README.md) |
+| `codeupipe-compile` for C++ | Writes a pipeline as plain C++: a struct and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-cpp/README.md](packages/codeupipe-compile-cpp/README.md) |
+| `codeupipe-add`, one for each language | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
 
 ## Install
 
@@ -88,7 +91,7 @@ These changes are not compatible with 1.0.0.
 - **`codeupipe.lower` is now `codeupipe.compile`.** The command is
   `python -m codeupipe.compile`.
 
-### The TypeScript, Rust and Go packages
+### The packages for the other languages
 
 They are version `0.1.0`. A version below 1.0 is not stable, and a new
 version can change in a way that is not compatible. They are not on a package
@@ -105,6 +108,8 @@ use the crate as a Git dependency.
 **Go:**
 [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) says how to
 use it from the `main` branch.
+
+**Each other language:** the README of its `codeupipe` package.
 
 ## Example
 
@@ -203,7 +208,7 @@ An editable install needs pip 21.3 or later.
 | Command | What it does |
 |---|---|
 | `python -m pytest tests -q` | Runs the tests |
-| `python conformance/run.py` | Runs the conformance cases against the Python targets, and against the TypeScript, Rust and Go targets that the machine can run. Each language has its live run and its compiled form |
+| `python conformance/run.py` | Runs the conformance cases against the Python targets, and against the targets of the other languages that the machine can run. Each language has its live run and its compiled form |
 | `python conformance/examples.py` | Compiles the pricing example of each language and compares what it prints with the live one |
 | `cargo run --manifest-path tools/parity-gate/Cargo.toml -- .` | Runs the checks of the Rust packages, and the conformance cases for Rust and Go. It stops at the first that fails |
 | `python -m codeupipe_lint.anonymous_steps` | Runs the anonymous-step linter. Paths come from `cup.config.json` |
@@ -227,8 +232,10 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-go/` | The Go runtime, with its tests and its example. A Go module of its own |
 | `packages/codeupipe-lint-go/` | The Go linter, with its tests. A Go module of its own |
 | `packages/codeupipe-compile-go/` | The Go compiler, with its tests. A Go module of its own |
-| `packages/codeupipe-add`, `-add-ts`, `-add-rs`, `-add-go` | `codeupipe add` in each language, judged by `python conformance/add.py` |
-| `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark |
+| `packages/codeupipe-cpp/`, `-lint-cpp`, `-compile-cpp` | The C++ runtime, linter and compiler, each with its tests. A CMake project each |
+| `packages/codeupipe-syntax-cpp/` | The reader of C++ source that the linter, the compiler and `codeupipe add` share |
+| `packages/codeupipe-add`, and `packages/codeupipe-add-...` | `codeupipe add` in each language, judged by `python conformance/add.py` |
+| `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark. [languages/](conformance/languages/README.md) has what a language adds to it |
 | `tests/` | The tests for the two Python packages |
 | `examples/pricing/` | The example, with its test in `tests/examples/` |
 | `scorecard/` | The comparison of the compiled code with the dynamic run on random pipelines |
@@ -246,12 +253,12 @@ with a `replace`.
 
 ## Other languages
 
-The contract and the conformance cases do not depend on a language. Python,
-TypeScript, Rust and Go each have a runtime, a linter, a compiler and
-`codeupipe add`. The design decisions for Rust and Go are in
+The contract and the conformance cases do not depend on a language. Each
+language has a runtime, a linter, a compiler and `codeupipe add`. The design decisions for Rust and Go are in
 [docs/rust-plan.md](docs/rust-plan.md) and [docs/go-plan.md](docs/go-plan.md).
 A runtime in another language must
-implement the contract and add a conformance runner.
+implement the contract and add a conformance runner:
+[conformance/languages/README.md](conformance/languages/README.md).
 
 ## License
 

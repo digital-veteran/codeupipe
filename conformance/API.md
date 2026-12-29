@@ -18,7 +18,8 @@ parameters, their defaults, and how they fail.
 Python, TypeScript, Rust and Go implement it. Each runtime has the same
 contract, with identifier casing in the style of its language, and the same
 conformance cases judge it. The tables below show the Python names. The
-TypeScript, Rust and Go names and differences are in "Runtimes".
+TypeScript, Rust and Go names and differences are in "Runtimes". A language
+that came later has a page of its own in [languages/](languages/README.md).
 
 ## Principles
 
@@ -256,6 +257,9 @@ map and fails the comparison.
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key | `packages/codeupipe-compile-go`: a struct with one field for each key |
 | Linter | `packages/codeupipe-lint` | `packages/codeupipe-lint-ts` | `packages/codeupipe-lint-rs` | `packages/codeupipe-lint-go` |
 | A type of your own | Any object with `copy()` | `class Order implements PipelineData<Order>`, then `new Pipeline<Order>()`, `Filter<Order>` | `impl PipelineData for Order {}`, then `Pipeline<Order>`, `Filter<Order>` | A type with `Copy() *Order`, then `NewPipelineOf[*Order]()`, `FilterOf[*Order]` |
+
+A language that came later has this table, and its notes, in a page of its
+own: [languages/](languages/README.md).
 
 Notes on TypeScript:
 

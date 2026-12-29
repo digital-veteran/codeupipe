@@ -24,6 +24,7 @@ Result per case and target:
                  nested pipeline); reported, never counted as a pass
 """
 
+import json
 import os
 import pathlib
 import sys
@@ -112,6 +113,29 @@ TARGETS = {
     "go:static": _go_static(),
 }
 
+
+# cup: allow-plain reads the files of conformance/languages/ before the pipeline runs
+def _languages():
+    """The targets of the languages that have a file in languages/. See languages/README.md."""
+    known = {"repo": str(REPO), "python": PYTHON, "exe": ".exe" if os.name == "nt" else "", "pathsep": os.pathsep}
+
+    def fill(text):
+        for key, value in known.items():
+            text = text.replace("{%s}" % key, value)
+        return text
+
+    found = {}
+    for path in sorted((HERE / "languages").glob("*.json")):
+        for name, spec in json.loads(path.read_text(encoding="utf-8")).items():
+            found[name] = {**spec, "cmd": [fill(part) for part in spec["cmd"]],
+                           "env": {key: fill(value) for key, value in spec.get("env", {}).items()},
+                           "cwd": fill(spec.get("cwd", "{repo}")),
+                           "needs": [pathlib.Path(fill(need)) for need in spec.get("needs", [])]}
+    return found
+
+
+TARGETS.update(_languages())
+
 # A static target runs a compile package, which must be there. TypeScript: its
 # dependencies installed (npm ci at the repository root) and the built core
 # package. Rust: the compiler built (cargo build --release in its directory).
@@ -120,6 +144,7 @@ _TYPESCRIPT_NEEDS = {  # cup: allow-plain a table of the paths that a target nee
                     / ("codeupipe-compile.exe" if os.name == "nt" else "codeupipe-compile")],
     "typescript:static": [REPO / "node_modules/typescript",
                           REPO / "packages/codeupipe-ts/dist/index.js"],
+    **{name: spec["needs"] for name, spec in TARGETS.items() if "needs" in spec},
 }
 
 

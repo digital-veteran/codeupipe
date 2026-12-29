@@ -76,6 +76,9 @@ load a number can leave the band.
 | `go:run` | `packages/codeupipe-go` Pipeline. `go run` builds the runner with `GOPROXY=off`: its `go.mod` points at the package with a `replace`, and it reads JSON with `encoding/json`, so it has nothing to download. With no arguments, `run.py` leaves this target out when the machine has no `go` |
 | `go:static` | `packages/codeupipe-compile-go`: each case is written as Go with a type for each step, compiled, and run as plain code. It shows State and Hooks through `RunObserved`; the case that asks a Pipeline object for its last State shows ➖. The runner builds the compiler itself |
 
+A language that is added later has its targets, and a page about them, in
+[languages/](languages/README.md).
+
 ## Statuses
 
 | | meaning |

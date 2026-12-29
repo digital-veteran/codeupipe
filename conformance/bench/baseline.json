@@ -115,6 +115,26 @@
       }
     }
   },
+  "cpp": {
+    "relative": {
+      "cpp:run": {
+        "heavy-allocation": 16.48540061171665,
+        "hook": 1.1120743102072603,
+        "micro-pass": 1.227663179952587,
+        "taps": 1.2541973452462116,
+        "valve-gated": 1.520864726440168
+      }
+    },
+    "us_per_run": {
+      "cpp:run": {
+        "heavy-allocation": 10.09509865,
+        "hook": 0.6645053500000001,
+        "micro-pass": 0.9120538500000002,
+        "taps": 0.90352205,
+        "valve-gated": 1.0792494000000001
+      }
+    }
+  },
   "go": {
     "relative": {
       "go:run": {

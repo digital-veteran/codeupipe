@@ -49,6 +49,7 @@ BENCH_TARGETS = {
     "python:static-observe": ("python:static-observe", "bench:static-observe"),
     "rust:run": ("rust:run", "bench:run"),
     "go:run": ("go:run", "bench:run"),
+    **{name: (name, spec["bench"]) for name, spec in conformance.TARGETS.items() if "bench" in spec},
 }
 
 
@@ -73,10 +74,10 @@ def load_baseline():
 # cup: allow-plain the speed check of the conformance suite: it times the scenarios and compares them with the baseline
 def baseline_key(target, python):
     """Where the baseline of ``target`` is kept. A Python target is kept per
-    Python version; the Rust and Go runs do not depend on Python, and each
-    has its own."""
+    Python version; the runs of the other languages do not depend on Python,
+    and each language has its own."""
     runtime = target.split(":")[0]
-    return runtime if runtime in ("rust", "go") else python
+    return python if runtime == "python" else runtime
 
 
 # cup: allow-plain the speed check of the conformance suite: it times the scenarios and compares them with the baseline
