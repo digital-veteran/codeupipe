@@ -38,6 +38,9 @@ This repository has these packages.
 | `codeupipe` for TypeScript | The eight primitives. No dependencies | [packages/codeupipe-ts/README.md](packages/codeupipe-ts/README.md) |
 | `codeupipe-lint` for TypeScript | A linter for pipeline code in TypeScript | [packages/codeupipe-lint-ts/README.md](packages/codeupipe-lint-ts/README.md) |
 | `codeupipe-compile` for TypeScript | Writes a pipeline as plain TypeScript with no import of codeupipe | [packages/codeupipe-compile-ts/README.md](packages/codeupipe-compile-ts/README.md) |
+| `codeupipe` for Kotlin | The primitives, 0.1.0, for the JVM. Sync and async. No dependencies | [packages/codeupipe-kt/README.md](packages/codeupipe-kt/README.md) |
+| `codeupipe-lint` for Kotlin | A linter for pipeline code in Kotlin, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-kt/README.md](packages/codeupipe-lint-kt/README.md) |
+| `codeupipe-compile` for Kotlin | Writes a pipeline as plain Kotlin: a data class and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-kt/README.md](packages/codeupipe-compile-kt/README.md) |
 | `codeupipe` for Rust | The primitives, 0.1.0. No dependencies | [packages/codeupipe-rs/README.md](packages/codeupipe-rs/README.md) |
 | `codeupipe-lint` for Rust | A linter for pipeline code in Rust, for the rules that the compiler does not check | [packages/codeupipe-lint-rs/README.md](packages/codeupipe-lint-rs/README.md) |
 | `codeupipe-compile` for Rust | Writes a pipeline as plain Rust: a struct and functions, with no codeupipe | [packages/codeupipe-compile-rs/README.md](packages/codeupipe-compile-rs/README.md) |
@@ -226,6 +229,8 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-ts/` | The TypeScript runtime, with its tests and its example |
 | `packages/codeupipe-lint-ts/` | The TypeScript linter, with its tests |
 | `packages/codeupipe-compile-ts/` | The TypeScript compiler, with its tests |
+| `packages/codeupipe-kt/`, `-lint-kt`, `-compile-kt` | The Kotlin runtime, linter and compiler, each with its tests. One Gradle build, with `settings.gradle.kts` at the root |
+| `packages/codeupipe-syntax-kt/` | The reader of Kotlin source that the linter and the compiler share |
 | `packages/codeupipe-rs/` | The Rust runtime, with its tests and its examples |
 | `packages/codeupipe-lint-rs/` | The Rust linter, with its tests. A Cargo workspace of its own |
 | `packages/codeupipe-compile-rs/` | The Rust compiler, with its tests. A Cargo workspace of its own |
