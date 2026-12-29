@@ -4,7 +4,9 @@ This document defines `codeupipe add`, the command that adds components to
 a project: their files, their tests, and the pipelines that join them. Where
 `cup` is installed, `cup add` is the same command.
 
-The command is in each runtime: Python, TypeScript, Rust and Go. Each one
+The command is in each runtime. This document names the files of Python,
+TypeScript, Rust and Go. A language that came later has its part of these
+tables in a page of its own, in [languages/](languages/README.md). Each one
 writes files in its own language. Each one follows this contract, and the
 same cases ([add/cases.json](add/cases.json)) judge each one, as the cases of
 [API.md](API.md) judge the runtimes.
@@ -179,7 +181,9 @@ and a Filter, and join them with add_valve(predicate, filter).`
 ## Conformance
 
 The cases are in [add/cases.json](add/cases.json). The same cases judge each
-runtime: `python:add`, `typescript:add`, `rust:add`, `go:add`.
+runtime: `python:add`, `typescript:add`, `rust:add`, `go:add`. A language of
+[languages/](languages/README.md) has the files that it expects in
+`add/languages/<lang>.json`, and not in the cases.
 
 ```json
 {"id": "add/a-filter-gets-its-suffix",
@@ -216,6 +220,7 @@ target is a file in [add/targets/](add/targets/), with these keys:
 | `env` | The environment of the command |
 | `setup` | `{path: text}`: the files of a new, empty project of the language, such as `Cargo.toml` and `src/lib.rs`, or `go.mod` |
 | `lint` | A list of steps, each `{"cmd", "env", "quiet"}`. Each must exit 0; with `"quiet": true`, it must also print nothing (`gofmt -l`) |
+| `tools` | The commands that the machine must have. With no target named, a target that lacks one is left out. Optional |
 | `test` | One step, `{"cmd", "env"}`: it runs the test file that the command made |
 
 In a text of a target, `{repo}` is the root of this repository,
