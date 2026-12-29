@@ -15,3 +15,9 @@ node_modules/
 /packages/codeupipe-compile-rs/target/
 /packages/codeupipe-add-rs/target/
 /packages/codeupipe-add-go/.build/
+
+# Kotlin and Gradle
+.gradle/
+.kotlin/
+conformance/runners/kotlin/build/
+conformance/runners/kotlin_static/build/
