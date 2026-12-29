@@ -35,3 +35,7 @@
 - C++ compiler: a State that is used again is reset in compiled code; the live run adds to it
 - conformance/languages: only what a PR uses. `plays` comes with Kotlin, *_example.py with the C++ compiler, add/languages and add/targets with codeupipe-add
 - C++ syntax reader and linter: an endless loop on code that is not complete ("A() : a"), a `/* */` comment over lines in a #define (dev refused valid files), "\" + CRLF in a string, `[]b]` in a glob, a directory that cannot be read, a const_cast with no "(". Run the syntax readers of Kotlin and Swift on damaged files too, with a time limit
+- Correction: a compiled module empties the State that it is given. That is right: the contract asks for a new State for each run, and Python and TypeScript do the same
+- C++ compiler (dev gave another result without a word): a local, loop name or binding that hides the name of a key; one name in two namespaces, for a key or a function; `shop::rate` beside a local or a member `rate`; a method of a user type with a standard name (`empty`, `size`) and another type; overloads with two types; a name in an inner block; `const int n = 2.5` as a setting; static, mutable or pointer state in a step or its helpers; an observer that throws before or after a step
+- C++ compiler (dev wrote code that does not build): keys such as `decltype` and `EOF`, `a::b::k`; and `std::move(a) + "!"` in a constructor was a syntax error
+- Do the same probes on the Kotlin and Swift compilers: compile about 60 short steps, run them live and compiled, and compare
