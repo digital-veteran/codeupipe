@@ -11,6 +11,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -19,10 +20,14 @@ REPO = HERE.parents[2]
 # cup: allow-plain the entry of the script: it builds the runner and starts it
 def main(target):
     gradle = shutil.which("gradle") or sys.exit("gradle is not on the PATH")
-    done = subprocess.run([gradle, "--quiet", "--console=plain", ":runner:installDist"], cwd=REPO,
-                          capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL)
-    if done.returncode != 0:
-        sys.exit("the Kotlin runner does not build:\n" + done.stdout[-4000:] + done.stderr[-4000:])
+    # The output goes to a file. Gradle leaves a process behind that, on Windows, keeps the pipe
+    # of its parent open, and the read of a pipe ends only when every process closes it.
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as printed:
+        done = subprocess.run([gradle, "--quiet", "--console=plain", ":runner:installDist"], cwd=REPO,
+                              stdout=printed, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        printed.seek(0)
+        if done.returncode != 0:
+            sys.exit("the Kotlin runner does not build:\n" + printed.read()[-8000:])
     program = HERE / "build/install/cup-runner/bin" / ("cup-runner.bat" if os.name == "nt" else "cup-runner")
     return subprocess.run([str(program), target]).returncode
 
