@@ -237,5 +237,74 @@
         "k": "v"
       }
     }
+  },
+  {
+    "id": "payload/a-copied-key-keeps-its-type",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "c",
+        "op": "copy",
+        "from": "text",
+        "to": "n"
+      },
+      {
+        "kind": "valve",
+        "name": "v",
+        "when": {
+          "op": "equals",
+          "key": "n",
+          "value": 5
+        },
+        "filter": {
+          "op": "set",
+          "key": "was_number",
+          "value": true
+        }
+      }
+    ],
+    "input": {
+      "text": "5"
+    },
+    "expect": {
+      "output": {
+        "text": "5",
+        "n": "5"
+      },
+      "state": {
+        "executed": [
+          "c"
+        ],
+        "skipped": [
+          "v"
+        ],
+        "errors": []
+      }
+    }
+  },
+  {
+    "id": "payload/a-key-can-change-type",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "number",
+        "op": "set",
+        "key": "n",
+        "value": 1
+      },
+      {
+        "kind": "filter",
+        "name": "text",
+        "op": "set",
+        "key": "n",
+        "value": "one"
+      }
+    ],
+    "input": {},
+    "expect": {
+      "output": {
+        "n": "one"
+      }
+    }
   }
 ]
