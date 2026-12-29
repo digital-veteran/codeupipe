@@ -10,6 +10,7 @@
 - #4/#6 runners of TypeScript and Rust really wait for an "async" step (dev ignored the flag)
 - #5 rust_static compiles the real KeyPredicate; its refusal tests
 - #7 Python compiler refuses an async predicate (dev awaited it)
+- #9 copies in the TypeScript compiler: a name reused as a parameter broke later writes (bug in dev); runner has real async steps; no FailPredicate (no case uses it)
 - #8 live Python and TypeScript refuse an async predicate; check C++, Kotlin and Swift docs say the same
 - leftovers of step contracts removed
 
@@ -24,3 +25,5 @@
 - #8 async predicates refused, when added and at run time: goes BEFORE the Python compiler PR
 - Python compiler: refuse an async predicate (dev awaited it: compiled != live). No step-contract leftovers (check, _flatten, _add)
 - Python compiler PR: only the to_dict case; the `fork` op and payload/a-copy-is-separate go in the TypeScript compiler PR (needs payload.copy lowered)
+- #6 should make the TypeScript async steps as own classes (async-*-filter.ts, async-*-tap.ts) from the start; #9 replaced AwaitedFilter and AwaitedTap
+- TypeScript compiler: do not rename settingsOf; keep the KeyPredicate refusal tests that dev dropped
