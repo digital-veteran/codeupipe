@@ -12,9 +12,8 @@ pub struct AsyncHookData {
     pub n: Option<f64>,
 }
 /// The future of an AsyncObserver method. It is `Send`, so that a run is too.
-pub type ObserverFuture<'a> = ::std::pin::Pin<
-    Box<dyn ::std::future::Future<Output = ()> + Send + 'a>,
->;
+pub type ObserverFuture<'a> =
+    ::std::pin::Pin<Box<dyn ::std::future::Future<Output = ()> + Send + 'a>>;
 /// Watches an async run: the Hooks of compiled code, which wait. Implement what you need.
 /// `()` watches nothing and costs nothing. An observer is `Send` and `Sync`, as an AsyncHook is.
 #[allow(dead_code)]
@@ -22,19 +21,11 @@ pub trait AsyncObserver<D>: Send + Sync {
     /// `false` when the data is not read, so that no copy is made for it.
     const READS_DATA: bool = true;
     /// Before a step, or before the run (`step` is `None`).
-    fn before<'a>(
-        &'a mut self,
-        _step: Option<&'static str>,
-        _data: &'a D,
-    ) -> ObserverFuture<'a> {
+    fn before<'a>(&'a mut self, _step: Option<&'static str>, _data: &'a D) -> ObserverFuture<'a> {
         Box::pin(async {})
     }
     /// After a step, or after the run (`step` is `None`).
-    fn after<'a>(
-        &'a mut self,
-        _step: Option<&'static str>,
-        _data: &'a D,
-    ) -> ObserverFuture<'a> {
+    fn after<'a>(&'a mut self, _step: Option<&'static str>, _data: &'a D) -> ObserverFuture<'a> {
         Box::pin(async {})
     }
     /// A step failed: told for the step, then for the run (`step` is `None`).
@@ -79,11 +70,7 @@ pub struct RunState {
 #[allow(dead_code)]
 impl<D> AsyncObserver<D> for RunState {
     const READS_DATA: bool = false;
-    fn before<'a>(
-        &'a mut self,
-        step: Option<&'static str>,
-        _data: &'a D,
-    ) -> ObserverFuture<'a> {
+    fn before<'a>(&'a mut self, step: Option<&'static str>, _data: &'a D) -> ObserverFuture<'a> {
         Box::pin(async move {
             if step.is_none() {
                 self.executed.clear();
@@ -112,21 +99,13 @@ impl<D> AsyncObserver<D> for RunState {
 /// Two observers of one run, such as a RunState and your own.
 impl<D: Sync, A: AsyncObserver<D>, B: AsyncObserver<D>> AsyncObserver<D> for (A, B) {
     const READS_DATA: bool = A::READS_DATA || B::READS_DATA;
-    fn before<'a>(
-        &'a mut self,
-        step: Option<&'static str>,
-        data: &'a D,
-    ) -> ObserverFuture<'a> {
+    fn before<'a>(&'a mut self, step: Option<&'static str>, data: &'a D) -> ObserverFuture<'a> {
         Box::pin(async move {
             self.0.before(step, data).await;
             self.1.before(step, data).await;
         })
     }
-    fn after<'a>(
-        &'a mut self,
-        step: Option<&'static str>,
-        data: &'a D,
-    ) -> ObserverFuture<'a> {
+    fn after<'a>(&'a mut self, step: Option<&'static str>, data: &'a D) -> ObserverFuture<'a> {
         Box::pin(async move {
             self.0.after(step, data).await;
             self.1.after(step, data).await;
@@ -196,7 +175,7 @@ async fn cup_01_double_async(payload: &mut AsyncHookData) -> Result<(), StepErro
 /// `run_observed` an Observer that does their work.
 pub const SOURCE_HOOKS: &[&str] = &["LogAsyncHook"];
 /** Runs the steps of AsyncHookPipeline, in order, telling `observer` what happens.
- AsyncHookPipeline has Hooks, so there is no `run_async`: give `&mut ()` to run with none.*/
+AsyncHookPipeline has Hooks, so there is no `run_async`: give `&mut ()` to run with none.*/
 pub async fn run_observed_async<O: AsyncObserver<AsyncHookData>>(
     input: &AsyncHookData,
     observer: &mut O,
