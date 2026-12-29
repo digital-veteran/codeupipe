@@ -39,3 +39,21 @@
 - C++ compiler (dev gave another result without a word): a local, loop name or binding that hides the name of a key; one name in two namespaces, for a key or a function; `shop::rate` beside a local or a member `rate`; a method of a user type with a standard name (`empty`, `size`) and another type; overloads with two types; a name in an inner block; `const int n = 2.5` as a setting; static, mutable or pointer state in a step or its helpers; an observer that throws before or after a step
 - C++ compiler (dev wrote code that does not build): keys such as `decltype` and `EOF`, `a::b::k`; and `std::move(a) + "!"` in a constructor was a syntax error
 - Do the same probes on the Kotlin and Swift compilers: compile about 60 short steps, run them live and compiled, and compare
+
+## C++ `codeupipe add` PR
+
+Take the package from this PR into `dev`. Faults of the `dev` version that it fixes, each with a test:
+
+- `HTTPGet` and `HttpGet` in one layout: the second was lost, with exit 0. Now refused.
+- When the second file could not be written, the first stayed. Now all or none.
+- A layout that contains itself by an alias crashed the command.
+- Pipelines that share nested pipelines: the search for a loop took exponential time.
+- `Inf` and `nan` as names were numbers, `True` was a text, and `!!str 12` was a number.
+- `--description --layoutish` was read as `--layout`; a blank line or a backslash and a space in a description.
+
+Same faults in the commands that were there before (own PR, not part of this one):
+
+- Python, TypeScript and Go: `HTTPGet` with `HttpGet` loses one with exit 0, and the search for a loop takes exponential time. Rust was not run for these: check it.
+- Go: the second line of a description is outside the comment, so the file does not compile.
+
+Check all of these in the Kotlin and Swift commands before their PRs.
