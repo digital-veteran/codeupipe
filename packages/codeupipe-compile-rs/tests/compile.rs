@@ -302,26 +302,6 @@ fn the_compiler_refuses_a_pipeline_that_is_not_there() {
 }
 
 #[test]
-fn an_async_step_is_refused() {
-    let step = "use codeupipe::{AsyncFilter, Payload, StepFuture};\npub struct WaitFilter;\nimpl AsyncFilter for WaitFilter {\n    fn call<'a>(&'a self, _payload: &'a mut Payload) -> StepFuture<'a> { Box::pin(async { Ok(()) }) }\n}\n";
-    assert_refused(
-        &refused(step, "pipeline.add_filter(WaitFilter);"),
-        "An async step, `WaitFilter`",
-        "the_pipeline.rs:",
-    );
-}
-
-#[test]
-fn an_async_hook_is_refused() {
-    let hook = "use codeupipe::AsyncHook;\npub struct WaitHook;\nimpl AsyncHook for WaitHook {}\n";
-    assert_refused(
-        &refused(hook, "pipeline.use_hook(WaitHook);"),
-        "An async Hook, `WaitHook`",
-        "lib.rs:",
-    );
-}
-
-#[test]
 fn a_key_predicate_that_the_compiler_cannot_read_is_refused() {
     let step = format!("{HEAD}pub struct AnyFilter;\nimpl Filter for AnyFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{ payload.insert(\"m\", true); Ok(()) }}\n}}\n");
     for (question, what) in [

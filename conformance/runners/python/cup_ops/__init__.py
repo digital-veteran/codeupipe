@@ -10,6 +10,7 @@ from .async_run_again_filter import AsyncRunAgainFilter
 from .append_filter import AppendFilter
 from .awaited_filter import AwaitedFilter
 from .awaited_hook import AwaitedHook
+from .awaited_tap import AwaitedTap
 from .copy_filter import CopyFilter
 from .fail_filter import FailFilter
 from .fail_tap import FailTap
@@ -31,6 +32,7 @@ __all__ = [
     "AsyncRunAgainFilter",
     "AwaitedFilter",
     "AwaitedHook",
+    "AwaitedTap",
     "CopyFilter",
     "FailFilter",
     "FailTap",

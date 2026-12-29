@@ -23,6 +23,9 @@ import { KeyPredicate, Payload, Pipeline, State } from "../../../packages/codeup
 import type { Filter, Predicate, Tap } from "../../../packages/codeupipe-ts/src/index.ts";
 import { AddFilter } from "./cup-ops/add-filter.ts";
 import { AppendFilter } from "./cup-ops/append-filter.ts";
+import { AwaitedFilter } from "./cup-ops/awaited-filter.ts";
+import { AwaitedHook } from "./cup-ops/awaited-hook.ts";
+import { AwaitedTap } from "./cup-ops/awaited-tap.ts";
 import { CopyFilter } from "./cup-ops/copy-filter.ts";
 import { EqualsPredicate } from "./cup-ops/equals-predicate.ts";
 import { FailFilter } from "./cup-ops/fail-filter.ts";
@@ -41,7 +44,7 @@ import { INNER_STATES, RUN_AGAIN, TAPS } from "./cup-ops/sink.ts";
 import { TruthyPredicate } from "./cup-ops/truthy-predicate.ts";
 
 type Spec = Record<string, any>;
-type Case = { id: string; hooks?: boolean; given_state?: boolean; steps: Spec[]; input: Record<string, unknown> };
+type Case = { id: string; hooks?: boolean | "async"; given_state?: boolean; steps: Spec[]; input: Record<string, unknown> };
 
 class Unsupported extends Error {}
 
@@ -79,14 +82,18 @@ function makePredicate(when: Spec): Predicate {
   }
 }
 
+/** The step of the case, or a step that waits before it does the same ("async": true). */
+const filterOf = (spec: Spec): Filter => (spec.async ? new AwaitedFilter(makeFilter(spec)) : makeFilter(spec));
+const tapOf = (spec: Spec): Tap => (spec.async ? new AwaitedTap(makeTap(spec)) : makeTap(spec));
+
 function build(steps: Spec[], pipeline: Pipeline): Pipeline {
   for (const step of steps) {
     if (step.kind === "filter") {
-      pipeline.addFilter(makeFilter(step));
+      pipeline.addFilter(filterOf(step));
     } else if (step.kind === "tap") {
-      pipeline.addTap(makeTap(step));
+      pipeline.addTap(tapOf(step));
     } else if (step.kind === "valve") {
-      pipeline.addValve(makePredicate(step.when), makeFilter(step.filter));
+      pipeline.addValve(makePredicate(step.when), filterOf(step.filter));
     } else if (step.kind === "pipeline") {
       pipeline.addPipeline(build(step.steps, new NestedPipeline()));
     } else {
@@ -112,7 +119,10 @@ async function runCase(spec: Case): Promise<Record<string, unknown>> {
   const pipeline = build(spec.steps, new Pipeline());
   const names = namesByLabel(pipeline, spec.steps);
   const named = (label: string) => names.get(label) ?? label;
-  if (spec.hooks) pipeline.useHook(new RecordHook(events));
+  if (spec.hooks) {
+    const hook = new RecordHook(events);
+    pipeline.useHook(spec.hooks === "async" ? new AwaitedHook(hook) : hook);
+  }
 
   const data = structuredClone(spec.input);
   const result: Record<string, unknown> = { id: spec.id };
