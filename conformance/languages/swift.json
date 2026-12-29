@@ -1,0 +1,18 @@
+{
+ "swift:run": {
+  "cmd": ["{python}", "{repo}/conformance/runners/swift/runner.py", "run"],
+  "tools": ["swift"],
+  "plays": ["sync_refusal"],
+  "bench": "bench:run"
+ },
+ "swift:run_async": {
+  "cmd": ["{python}", "{repo}/conformance/runners/swift/runner.py", "run_async"],
+  "tools": ["swift"],
+  "plays": ["async_steps"]
+ },
+ "swift:static": {
+  "cmd": ["{python}", "{repo}/conformance/runners/swift_static/runner.py"],
+  "tools": ["swift"],
+  "plays": ["async_steps"]
+ }
+}

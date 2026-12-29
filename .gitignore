@@ -10,6 +10,11 @@ conformance/results/
 scorecard/results/
 node_modules/
 
+# Swift
+.build/
+.swiftpm/
+/Package.resolved
+
 /target/
 /packages/codeupipe-lint-rs/target/
 /packages/codeupipe-compile-rs/target/

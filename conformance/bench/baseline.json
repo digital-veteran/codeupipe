@@ -194,5 +194,25 @@
         "valve-gated": 0.32411039999999997
       }
     }
+  },
+  "swift": {
+    "relative": {
+      "swift:run": {
+        "heavy-allocation": 15.980084733528878,
+        "hook": 3.417408057083073,
+        "micro-pass": 2.8034170120537762,
+        "taps": 3.389598379481863,
+        "valve-gated": 3.51072701619018
+      }
+    },
+    "us_per_run": {
+      "swift:run": {
+        "heavy-allocation": 22.416071849999998,
+        "hook": 4.8908438,
+        "micro-pass": 3.8569232000000007,
+        "taps": 4.41914125,
+        "valve-gated": 4.79099785
+      }
+    }
   }
 }
