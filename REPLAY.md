@@ -30,3 +30,7 @@
 - Go compiler: `context`/`time` under another name, `import .`, one name for two packages, `1<<n` in Insert, and the data that observers see when a nested pipeline fails (bugs in dev, with the fixture `edges`)
 - When C++, Kotlin and Swift are read: check the same for a failed nested pipeline, and imports with other names
 - conformance/examples.py (the pricing example, compiled and live, in each language) was left out of the Python and TypeScript PRs: a small PR of its own after Go
+- C++ runtime: a Hook that throws in before(step) or after(step) fails that step and on_error is told, as Python and TypeScript do (dev told nobody). dev has the same gap in the Kotlin and Swift runtimes and in the C++ compiler (cup_watch::step): check the compilers of all three
+- C++ JSON reader: refuse -inf, 01, 1. and a half of a \u pair (dev read them)
+- C++ compiler: a State that is used again is reset in compiled code; the live run adds to it
+- conformance/languages: only what a PR uses. `plays` comes with Kotlin, *_example.py with the C++ compiler, add/languages and add/targets with codeupipe-add
