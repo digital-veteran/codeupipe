@@ -59,6 +59,7 @@ the caller gives is not changed.
 | A pipeline class | `export async function run(input)`. The class extends `Pipeline`, and its constructor calls `super()` and then only adds steps |
 | Filter (`call`) | A function on a `Map`. An `async call` is awaited |
 | Valve | `if (predicate(data)) filter(data);` |
+| A Valve with `new KeyPredicate(key, type)` | A function that asks the `Map` |
 | Tap (`observe`) | The call in `try`/`catch`: a failure does not stop the run |
 | Nested pipeline | Its steps, in place |
 | A setting of an instance (`this.rate`) | A constant, from the literal that `new DiscountFilter(0.1)` gives |

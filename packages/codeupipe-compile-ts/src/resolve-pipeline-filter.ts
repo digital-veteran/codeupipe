@@ -6,7 +6,8 @@ import ts from "typescript";
 import { CompileRefusal } from "./compile-refusal.ts";
 import { findClass, loadSource } from "./source-files.ts";
 import type { ClassRef } from "./source-files.ts";
-import type { Made, StepPlan } from "./step-plan.ts";
+import { isKeyPredicate, keyTestOf } from "./key-predicate.ts";
+import type { KeyTest, Made, StepPlan } from "./step-plan.ts";
 
 function extendsPipeline(node: ts.ClassDeclaration): boolean {
   return (node.heritageClauses ?? []).some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
@@ -52,6 +53,11 @@ export class ResolvePipelineFilter implements Filter {
       return { ref, args: expression.arguments ?? [], argSource: pipeline.source };
     };
 
+    const predicateOf = (expression: ts.Expression | undefined): KeyTest | Made =>
+      (expression !== undefined && ts.isNewExpression(expression) && ts.isIdentifier(expression.expression)
+        && isKeyPredicate(pipeline.source, expression.expression.text)
+        ? keyTestOf(expression.arguments ?? [], where) : made(expression, "Predicate"));
+
     const steps: StepPlan[] = [];
     const constructor = pipeline.node.members.find(ts.isConstructorDeclaration);
     for (const statement of constructor?.body?.statements ?? []) {
@@ -67,7 +73,7 @@ export class ResolvePipelineFilter implements Filter {
       if (method === "addFilter") {
         steps.push({ kind: "filter", filter: made(call.arguments[0], "Filter") });
       } else if (method === "addValve") {
-        steps.push({ kind: "valve", predicate: made(call.arguments[0], "Predicate"), filter: made(call.arguments[1], "Filter") });
+        steps.push({ kind: "valve", predicate: predicateOf(call.arguments[0]), filter: made(call.arguments[1], "Filter") });
       } else if (method === "addTap") {
         steps.push({ kind: "tap", tap: made(call.arguments[0], "Tap") });
       } else if (method === "addPipeline") {
