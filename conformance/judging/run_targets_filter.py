@@ -12,6 +12,7 @@ _HAVE = {"sync_refusal": ("python:run", "rust:run"),
          "async_steps": ("python:run_async", "python:static-steps", "python:static-inline", "python:static-observe", "typescript:run", "typescript:static", "rust:run_async", "rust:static"),
          "compiled_async": ("python:static-steps", "python:static-inline", "python:static-observe"),
          }
+# A target of conformance/languages/ says what it has itself, in ``plays``.
 
 
 class RunTargetsFilter:
@@ -32,15 +33,17 @@ class RunTargetsFilter:
         targets, cases = payload.get("targets"), payload.get("cases")
         results, errors = {}, {}
         for name in payload.get("names"):
-            playable = [case for case in cases if self.can_play(name, case)]
+            playable = [case for case in cases if self.can_play(name, case, targets)]
             found, error = self.launcher.run(targets[name], playable)
             if error:
                 errors[name] = error
             else:
                 left_out = {case["id"]: {"id": case["id"], "unsupported": f"the target has no {case['needs']}"}
-                            for case in cases if not self.can_play(name, case)}
+                            for case in cases if not self.can_play(name, case, targets)}
                 results[name] = {**found, **left_out}
         return payload.insert("results", results).insert("target_errors", errors)
 
-    def can_play(self, name, case) -> bool:
-        return "needs" not in case or name in _HAVE[case["needs"]]
+    def can_play(self, name, case, targets) -> bool:
+        if "needs" not in case or case["needs"] in targets[name].get("plays", ()):
+            return True
+        return name in _HAVE[case["needs"]]

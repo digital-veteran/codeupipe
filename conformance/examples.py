@@ -1,7 +1,7 @@
 # Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
 """Compile the pricing example of each language, run it, and compare it with the live example.
 
-    python conformance/examples.py                 # all four
+    python conformance/examples.py                 # all of them
     python conformance/examples.py rust go
     python conformance/examples.py rust-async      # the pricing example with an async step, run_async
 
@@ -10,6 +10,7 @@ print the same ``audit:`` and ``result:`` lines as the example does with
 codeupipe. A language that is named and cannot run is a failure.
 """
 
+import importlib.util
 import os
 import pathlib
 import shutil
@@ -150,6 +151,19 @@ def go(work):
 
 
 LANGUAGES = {"python": python, "typescript": typescript, "rust": rust, "rust-async": rust_async, "go": go}
+
+
+# cup: allow-plain finds the languages that have a file of their own
+def add_languages():
+    """languages/<lang>_example.py has ``languages(tools)``: {name: function(work)} (languages/README.md)."""
+    for path in sorted((REPO / "conformance/languages").glob("*_example.py")):
+        spec = importlib.util.spec_from_file_location(path.stem, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        LANGUAGES.update(module.languages(sys.modules[__name__]))
+
+
+add_languages()
 
 
 # cup: allow-plain the entry of the script
