@@ -16,6 +16,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 
 
+# cup: allow-plain the entry of the script: it builds the runner and starts it
 def main(target):
     gradle = shutil.which("gradle") or sys.exit("gradle is not on the PATH")
     done = subprocess.run([gradle, "--quiet", "--console=plain", ":runner:installDist"], cwd=REPO,

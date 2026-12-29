@@ -29,6 +29,7 @@ application {
 """
 
 
+# cup: allow-plain the pricing example of one language, for the script examples.py
 def languages(tools):
     gradle = shutil.which("gradle") or "gradle"
     script = ".bat" if os.name == "nt" else ""
