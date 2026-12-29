@@ -11,6 +11,9 @@ from ._support import REPO
 # The places with a `cup: allow-plain` comment. It was 87 before the step contracts were removed:
 # nine of them were in the contract code and the wiring linter, which are gone.
 PLAIN_BY_DESIGN = 78
+# A language with files of its own has its number in plain_by_design/<language>.txt, so that a new language
+# does not change a line that another one changes.
+PLAIN_BY_LANGUAGE = pathlib.Path(__file__).parent / "plain_by_design"
 
 CHECKED = ["packages/codeupipe/codeupipe", "conformance", "scorecard", "packages/codeupipe-lint/codeupipe_lint",
            "packages/codeupipe-add/codeupipe_add", "tests", "examples"]
@@ -26,7 +29,8 @@ def test_repo_python_has_no_invariant_violations():
     # harness. The number is here so that a new one is a change that someone sees.
     allowed = out.get("suppressed")
     plain = [f for f in allowed if f.rule == "CUP-I008"]
-    assert len(plain) == PLAIN_BY_DESIGN, sorted({f.path for f in plain})
+    expected = PLAIN_BY_DESIGN + sum(int(path.read_text()) for path in PLAIN_BY_LANGUAGE.glob("*.txt"))
+    assert len(plain) == expected, sorted({f.path for f in plain})
     # One more comment, for another rule: the conformance runner reads the State of the pipeline of a
     # case, because that State is what it reports.
     other = [(f.rule, pathlib.Path(f.path).name) for f in allowed if f.rule != "CUP-I008"]
