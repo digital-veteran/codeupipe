@@ -87,7 +87,7 @@ fn a_type_defined_in_a_function_works() {
     assert_eq!(pipeline.labels(), ["LocalFilter"]);
 }
 
-struct WrapFilter<T>(PhantomData<T>);
+struct WrapFilter<T>(PhantomData<fn() -> T>);
 impl<T> Filter for WrapFilter<T> {
     fn call(&self, _payload: &mut Payload) -> Result<(), StepError> {
         Ok(())

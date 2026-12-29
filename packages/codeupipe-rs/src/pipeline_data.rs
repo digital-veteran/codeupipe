@@ -27,6 +27,9 @@
 /// # Ok::<(), StepError>(())
 /// ```
 ///
+/// Any such type works with `run`. `run_async` also needs `Send` and `Sync`,
+/// as its future can move between threads.
+///
 /// The Filters, Predicates, Taps and Hooks of that pipeline then take the
 /// type, and a step for another type is a compile error. The rules stay the
 /// same: `run` works on a clone of the input, only a Filter writes, a Tap
