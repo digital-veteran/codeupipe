@@ -57,3 +57,10 @@ Same faults in the commands that were there before (own PR, not part of this one
 - Go: the second line of a description is outside the comment, so the file does not compile.
 
 Check all of these in the Kotlin and Swift commands before their PRs.
+
+## Windows PR: one more test
+
+`tests/core/test_hook.py::TestTimingHook::test_timing_measurement` (from the original) fails now and then on Windows: it failed
+once in the CI of the C++ `add` PR, with 0.0018 s. It sleeps for 10 ms and asks for 10 ms or more, but asyncio wakes a timer up to
+one clock step early, and the step of Windows is 15.6 ms. Fix it in `dev` and in the Windows PR: sleep for more than some clock
+steps (0.05 s), measure with `time.perf_counter()`, and ask for 0.01 s.
