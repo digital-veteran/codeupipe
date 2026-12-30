@@ -116,7 +116,7 @@ reads the `lint` section and no other.
 ```
 
 The file is used only when no paths are given on the command line. A key in
-`lint` that no linter reads is an error.
+`lint` that the linter does not read is an error.
 
 ## Limits
 

@@ -233,12 +233,12 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-lint-ts/` | The TypeScript linter, with its tests |
 | `packages/codeupipe-compile-ts/` | The TypeScript compiler, with its tests |
 | `packages/codeupipe-kt/`, `-lint-kt`, `-compile-kt` | The Kotlin runtime, linter and compiler, each with its tests. One Gradle build, with `settings.gradle.kts` at the root |
-| `packages/codeupipe-syntax-kt/` | The reader of Kotlin source that the linter and the compiler share |
+| `packages/codeupipe-syntax-kt/` | The reader of Kotlin source that the linter, the compiler and `codeupipe add` share |
 | `packages/codeupipe-rs/` | The Rust runtime, with its tests and its examples |
 | `packages/codeupipe-lint-rs/` | The Rust linter, with its tests. A Cargo workspace of its own |
 | `packages/codeupipe-compile-rs/` | The Rust compiler, with its tests. A Cargo workspace of its own |
 | `packages/codeupipe-swift/`, `-lint-swift`, `-compile-swift` | The Swift runtime, linter and compiler, each with its tests. One SwiftPM package, with `Package.swift` at the root |
-| `packages/codeupipe-syntax-swift/` | The reader of Swift source that the linter and the compiler share |
+| `packages/codeupipe-syntax-swift/` | The reader of Swift source that the linter, the compiler and `codeupipe add` share |
 | `packages/codeupipe-go/` | The Go runtime, with its tests and its example. A Go module of its own |
 | `packages/codeupipe-lint-go/` | The Go linter, with its tests. A Go module of its own |
 | `packages/codeupipe-compile-go/` | The Go compiler, with its tests. A Go module of its own |

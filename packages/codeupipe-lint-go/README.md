@@ -116,7 +116,7 @@ well, so nothing else shows the mistake. This rule shows it.
 - **One line.** A comment on the line of the finding, on the line of the
   `Add...` call around it, or alone on the line directly above:
   `// cup: allow-anonymous` for a CUP-A finding;
-  `// cup: allow-state-read`, `allow-shared-file`, `allow-name`,
+  `// cup: allow-state-read`, `allow-shared-file`, `allow-name` or
   `allow-plain` for a CUP-I finding. Any text can follow the marker. A
   finding of a function or a type is on the line of its name, so the comment
   is the last line of its doc comment:
@@ -145,7 +145,7 @@ of `--config`. The linter reads the `lint` section and no other.
 ```
 
 The file is used only when no paths are given on the command line. A key in
-`lint` that no linter reads is an error.
+`lint` that the linter does not read is an error.
 
 ## Limits
 

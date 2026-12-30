@@ -1,5 +1,3 @@
-// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
-
 package codeupipelint
 
 import (
@@ -17,7 +15,8 @@ var invariantMarkers = []string{"allow-state-read", "allow-shared-file", "allow-
 // ApplySuppressionsFilter drops the findings that a comment allows.
 //
 // "// cup: allow-anonymous" allows a CUP-A finding. "// cup: allow-state-read",
-// "allow-shared-file", "allow-name" and "allow-plain" allow a CUP-I finding. The comment is on the line of the finding, on the line of the Add... call
+// "allow-shared-file", "allow-name" and "allow-plain" allow a CUP-I finding.
+// The comment is on the line of the finding, on the line of the Add... call
 // around it, or alone on the line directly above. Any text can follow the
 // marker.
 //

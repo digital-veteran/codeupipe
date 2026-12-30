@@ -1,7 +1,6 @@
-<!-- Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe. -->
 # codeupipe-lint
 
-Two linters for codeupipe pipelines, in Python: anonymous steps and
+Two linters for codeupipe pipelines, in Python: anonymous steps, and
 invariants. Standard library only; depends on `codeupipe`.
 
 ```bash
@@ -22,7 +21,7 @@ Each rule can be switched off. There are three ways.
 python -m codeupipe_lint.invariants --disable CUP-I005 src
 ```
 
-A rule id that does not exist is an error. A rule of another linter can be
+A rule id that does not exist is an error. A rule of the other linter can be
 in the list: each linter uses the ids that are its own.
 
 ## Anonymous-step linter
@@ -44,7 +43,7 @@ Each finding is one line, and the message names the fix:
 path:line:col  CUP-A001 lambda-step  Valve predicate is a lambda. Define it at module level (...) so it has a name in State and can be tested on its own.
 ```
 
-With no paths, this linter and the invariant linter read them from `cup.config.json`
+With no paths, both linters read them from `cup.config.json`
 ([docs/config.md](https://github.com/orchestrate-solutions/codeupipe/blob/main/docs/config.md)).
 
 Exit code: **0** no anonymous steps, **1** anonymous steps found, **2** a
@@ -179,8 +178,8 @@ does.
 
 **Why CUP-I009.** A comment that allows nothing says that the code has an
 exception that it does not have. Only a comment that starts with the marker
-counts. A `cup: allow-anonymous` comment is for another
-linter and is not looked at.
+counts. A `cup: allow-anonymous` comment is for the anonymous-step linter and
+is not looked at.
 
 **Why CUP-I003.** A Filter's result and a Valve's decision must depend only
 on the Payload. A step is never handed State, so the only way to read it is
