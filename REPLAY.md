@@ -80,7 +80,7 @@ Only what the runtime uses is in this PR: `codeupipe-syntax-kt` has JSON only, a
 
 Take `codeupipe-lint-kt` and `codeupipe-syntax-kt` from this PR into `dev`. Faults of the `dev` version that it fixes, each with a test:
 
-- `fun a<b` with no end: an endless loop. `constructor` with no "(": a crash.
+- `fun a<b` with no end: an endless loop. `constructor` with no "(" is now passed over (a guard: no crash was seen).
 - `$$"..."` (Kotlin 2.2) was read as an older string: a valid file could be refused.
 - A mark of the encoding (BOM) at the start of a file hid its package and imports.
 - An expression ended after `if (..)` at the end of a line, before `catch` or `finally`, and after `*`: code after it was not checked.
