@@ -28,7 +28,7 @@ If you know Unix, these are close to things you know.
 | Hook | A git hook: code that runs before and after a step |
 | State | `$?` and `PIPESTATUS` |
 
-This repository has twenty-six packages.
+This repository has twenty-seven packages.
 
 | Package | Contents | Reference |
 |---|---|---|
@@ -52,7 +52,7 @@ This repository has twenty-six packages.
 | `codeupipe` for Swift | The eight primitives, 0.1.0, for Swift 6. Sync and async. No dependencies | [packages/codeupipe-swift/README.md](packages/codeupipe-swift/README.md) |
 | `codeupipe-lint` for Swift | A linter for pipeline code in Swift, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-swift/README.md](packages/codeupipe-lint-swift/README.md) |
 | `codeupipe-compile` for Swift | Writes a pipeline as plain Swift: a struct and the types of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-swift/README.md](packages/codeupipe-compile-swift/README.md) |
-| `codeupipe-add` for Python, TypeScript, Rust, Go, C++ and Kotlin | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
+| `codeupipe-add` for Python, TypeScript, Rust, Go, C++, Kotlin and Swift | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
 
 ## Install
 
@@ -256,8 +256,8 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-swift/` | The Swift runtime, with its tests and its examples. The Swift code is one SwiftPM package, with `Package.swift` at the root |
 | `packages/codeupipe-lint-swift/` | The Swift linter, with its tests |
 | `packages/codeupipe-compile-swift/` | The compiler from Swift to plain Swift, with its tests |
-| `packages/codeupipe-syntax-swift/` | The reader of Swift source and of JSON, for the linter, the compiler and the Swift conformance runner |
-| `packages/codeupipe-add`, `-add-ts`, `-add-rs`, `-add-go`, `-add-cpp`, `-add-kt` | `codeupipe add` in each language, judged by `python conformance/add.py` |
+| `packages/codeupipe-syntax-swift/` | The reader of Swift source and of JSON, for the linter, the compiler, `codeupipe add` and the Swift conformance runner |
+| `packages/codeupipe-add`, `-add-ts`, `-add-rs`, `-add-go`, `-add-cpp`, `-add-kt`, `-add-swift` | `codeupipe add` in each language, judged by `python conformance/add.py` |
 | `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark |
 | `tests/` | The tests for the two Python packages |
 | `examples/pricing/` | The example, with its test in `tests/examples/` |
