@@ -8,6 +8,8 @@ file has a line for each language:
 | `languages/<lang>.json` | `run.py`, `bench.py` | Its targets |
 | `languages/<lang>_example.py` | `examples.py` | `languages(tools)`: `{name: function(work)}`, which gives what the live and the compiled pricing example print |
 | `languages/<lang>.md` | You | Its part of [API.md](../API.md), "Runtimes", and of the list of targets in the [README](../README.md) |
+| `add/languages/<lang>.json` | `add.py` | The files that each case of `codeupipe add` expects |
+| `add/targets/<lang>.json` | `add.py` | How to run the command ([ADD.md](../ADD.md)) |
 
 Its CI is in `.github/workflows/<lang>.yml`. Python, TypeScript, Rust and Go
 came before this folder. Their targets are in `run.py`, and their notes in
