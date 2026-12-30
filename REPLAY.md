@@ -90,3 +90,22 @@ Take `codeupipe-lint-kt` and `codeupipe-syntax-kt` from this PR into `dev`. Faul
 
 `Supertype` has a new field, `path`. The Kotlin compiler and `add` in `dev` use this reader: check them with it.
 Check the same list in the Swift reader and linter.
+
+## Kotlin compiler (#19)
+
+Faults of the `dev` version, each fixed with a test. Bring them into `dev`:
+
+- `Support.kt`: an Observer or Hook that throws in `before` or `after` fails the step, as in the runtime since #17. `cupValue` converts each level once: it took twice the time for each level.
+- Names. A constant that a destructured name, a typed or second lambda parameter, or a parameter of a local function hides was still used as the key, or as the type of a value. `Locals.kt` finds these. A local name that hides a setting was missed too.
+- `SourceIndex`: a name has the meaning of its own file (its imports, its package, private declarations). Before, the first file with the name won, with no message. A name with two meanings in the one module is refused.
+- `$$"a$b"` keys; a comment between a value and its end; `isOpen` with `open`; `3u`; a constant of a companion with the name of one of the file; `when (x) { LOW -> }` and `is Square ->` with declarations of the files.
+- An import of a `Duration` of the caller clashed with that of the module: the module writes full names. Names of the library that the module uses are refused for helpers.
+- State that can change: arrays, `StringBuffer`, an object with a `var`.
+- More than 244 keys made a class that the JVM refuses. The type search had exponential time.
+- Refused with no need: `return` on the line before a write, `Keys.TOTAL` as a key, a named setting with a default before it, two steps with one name in two packages.
+- Files: links, `build` and hidden directories are not read, and a directory that cannot be read is an error. A package name from `--out when.kt` was a keyword.
+- `codeupipe-syntax-kt`: type arguments with a comma ended an expression and a typealias.
+
+Look for the same faults in the Swift compiler: names, Hooks, deep values, type search, generics with commas.
+
+Open: two files with different `import x.*` lines that both have the used name do not build. It is not silent.
