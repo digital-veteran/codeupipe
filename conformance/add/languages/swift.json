@@ -1,0 +1,29 @@
+{
+ "files": {
+  "add/a-filter-gets-its-suffix": ["Sources/Shop/DiscountFilter.swift", "Tests/ShopTests/DiscountFilterTests.swift"],
+  "add/a-name-with-its-suffix-keeps-it": ["Sources/Shop/DiscountFilter.swift", "Tests/ShopTests/DiscountFilterTests.swift"],
+  "add/a-snake-case-name-becomes-pascal-case": ["Sources/Shop/AtLeastPredicate.swift", "Tests/ShopTests/AtLeastPredicateTests.swift"],
+  "add/a-kebab-case-name-becomes-pascal-case": ["Sources/Shop/AuditLogTap.swift", "Tests/ShopTests/AuditLogTapTests.swift"],
+  "add/capitals-together-are-one-word": ["Sources/Shop/HTTPGetFilter.swift", "Tests/ShopTests/HTTPGetFilterTests.swift"],
+  "add/a-predicate": ["Sources/Shop/AtLeastPredicate.swift", "Tests/ShopTests/AtLeastPredicateTests.swift"],
+  "add/a-tap": ["Sources/Shop/AuditTap.swift", "Tests/ShopTests/AuditTapTests.swift"],
+  "add/a-hook": ["Sources/Shop/PrintStepsHook.swift", "Tests/ShopTests/PrintStepsHookTests.swift"],
+  "add/a-pipeline": ["Sources/Shop/PricingPipeline.swift", "Tests/ShopTests/PricingPipelineTests.swift"],
+  "add/the-component-goes-in-the-dir": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift"],
+  "add/the-description-goes-in-the-header": ["Sources/Shop/DiscountFilter.swift", "Tests/ShopTests/DiscountFilterTests.swift"],
+  "add/with-no-description-the-header-says-todo": ["Sources/Shop/AuditTap.swift", "Tests/ShopTests/AuditTapTests.swift"],
+  "add/a-description-of-two-lines-stays-in-the-header": ["Sources/Shop/DiscountFilter.swift", "Tests/ShopTests/DiscountFilterTests.swift"],
+  "add/layout-makes-each-component-and-its-pipeline": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift", "src/pricing/AtLeastPredicate.swift", "Tests/PricingTests/AtLeastPredicateTests.swift", "src/pricing/MarkBulkFilter.swift", "Tests/PricingTests/MarkBulkFilterTests.swift", "src/pricing/AuditTap.swift", "Tests/PricingTests/AuditTapTests.swift", "src/pricing/PrintStepsHook.swift", "Tests/PricingTests/PrintStepsHookTests.swift", "src/pricing/PricingPipeline.swift", "Tests/PricingTests/PricingPipelineTests.swift"],
+  "add/layout-nests-a-pipeline": ["src/pricing/TrimFilter.swift", "Tests/PricingTests/TrimFilterTests.swift", "src/pricing/CleanPipeline.swift", "Tests/PricingTests/CleanPipelineTests.swift", "src/pricing/QueueWelcomeFilter.swift", "Tests/PricingTests/QueueWelcomeFilterTests.swift", "src/pricing/SignupPipeline.swift", "Tests/PricingTests/SignupPipelineTests.swift"],
+  "add/layout-reads-json": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift", "src/pricing/PricingPipeline.swift", "Tests/PricingTests/PricingPipelineTests.swift"],
+  "add/layout-keeps-a-file-that-exists": ["src/pricing/TaxFilter.swift", "Tests/PricingTests/TaxFilterTests.swift"],
+  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift"],
+  "add/layout-a-name-such-as-on-is-a-text": ["src/pricing/OnTap.swift", "Tests/PricingTests/OnTapTests.swift"]
+ },
+ "given": {
+  "add/an-existing-component-file-is-not-overwritten": {"Sources/Shop/DiscountFilter.swift": "existing\n"},
+  "add/an-existing-test-file-stops-both-files": {"Tests/ShopTests/DiscountFilterTests.swift": "existing\n"},
+  "add/layout-keeps-a-file-that-exists": {"src/pricing/DiscountFilter.swift": "// kept\n", "Tests/PricingTests/DiscountFilterTests.swift": "// kept\n"},
+  "add/layout-names-a-kept-pipeline-whose-steps-changed": {"src/pricing/PricingPipeline.swift": "// kept\n", "Tests/PricingTests/PricingPipelineTests.swift": "// kept\n"}
+ }
+}

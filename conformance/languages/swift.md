@@ -1,10 +1,12 @@
 # Swift
 
 The packages are [codeupipe-swift](../../packages/codeupipe-swift/README.md),
-[codeupipe-lint-swift](../../packages/codeupipe-lint-swift/README.md) and
-[codeupipe-compile-swift](../../packages/codeupipe-compile-swift/README.md). They need
+[codeupipe-lint-swift](../../packages/codeupipe-lint-swift/README.md),
+[codeupipe-compile-swift](../../packages/codeupipe-compile-swift/README.md) and
+[codeupipe-add-swift](../../packages/codeupipe-add-swift/README.md). They need
 Swift 6. The Swift code of this repository is one SwiftPM package, at the
-root, with no dependencies.
+root, with no dependencies. Only `codeupipe add` is a package of its own: it
+needs a YAML reader.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
 
@@ -48,3 +50,18 @@ With no arguments, `run.py` leaves them out when the machine has no `swift`.
 These are the numbers of Rust. `run` and `runAsync` each do not play the cases
 that need the other kind of run. Compiled code does not play the one that asks a
 Pipeline object for its last State.
+
+## `codeupipe add` ([ADD.md](../ADD.md))
+
+`swift:add` passes the 55 cases of [add/cases.json](../add/cases.json).
+
+| | Swift |
+|---|---|
+| Component | `<dir>/DiscountFilter.swift`. The default `dir` is that of the first target of `Package.swift` |
+| Test | `Tests/<Module>Tests/DiscountFilterTests.swift`, with XCTest |
+| Import | The module: the target of `Package.swift` that has the directory |
+| Filter | `struct DiscountFilter: Filter` with `func call(_ payload: inout Payload)` |
+| Pipeline | `final class PricingPipeline: Pipeline, @unchecked Sendable`, which adds its steps in its `init` |
+| Step in a layout | `addFilter(DiscountFilter())` |
+| Nested pipeline in a layout | `addPipeline(CleanPipeline())` |
+| Layout reader | `Yams`, from GitHub |
