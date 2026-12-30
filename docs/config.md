@@ -29,9 +29,9 @@ python -m codeupipe.compile          # every pipeline under compile
 
 | Key | Read by | Meaning |
 |---|---|---|
-| `lint.paths` | both linters | files or directories to check |
-| `lint.exclude` | both linters | fnmatch globs for files to skip |
-| `lint.disable` | both linters | rule ids to switch off for the whole project |
+| `lint.paths` | the anonymous-step and invariant linters | files or directories to check |
+| `lint.exclude` | the same two | fnmatch globs for files to skip |
+| `lint.disable` | all the linters | rule ids to switch off for the whole project |
 | `compile[].target` | Compile | the pipeline, as `module:name` |
 | `compile[].out` | Compile | the directory to write its package into |
 | `compile[].lowering` | Compile | `steps` (default) or `inline` |
@@ -46,11 +46,12 @@ That is all of them.
   checked even if `lint.exclude` would skip it. With no paths, `--exclude` on
   the command line replaces `lint.exclude`, and `--disable` replaces
   `lint.disable`.
+- **One file can serve all the languages.** The linters of the other languages
+  read the same `lint` keys.
 - **A key no tool reads is an error.** So is a wrong value. The message names
   the key and the keys there are. A setting that does nothing cannot sit in
   the file.
-- **The file is optional.** With no file the tools behave as before and need
-  their arguments.
+- **The file is optional.** With no file the tools need their arguments.
 - `--config FILE` reads another file. Unlike the default, a named file that
   does not exist is an error.
 - Compile tries every pipeline listed and exits with the worst result: 1 if
