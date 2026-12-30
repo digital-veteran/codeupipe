@@ -474,7 +474,8 @@ work on text 3 times faster. So the first version of the compiler writes a
 struct, and keeps the rest of this section's rules: the same output, a
 refusal with the place, a codeupipe pipeline itself. It is in
 `packages/codeupipe-compile-rs/` ([README](../packages/codeupipe-compile-rs/README.md)).
-Not in it yet: the conformance target `rust:static`, and nested pipelines.
+It has nested pipelines, State and Hooks (`run_observed`), and the conformance
+target `rust:static`. Not in it yet: async steps.
 
 The next gain was measured by hand before it was built: the compiled code
 reads the caller's text where it is, and copies only the text that no step
@@ -588,7 +589,7 @@ correctness. The others are about form.
 | 0 | Settle D1 to D10 | One review of this page |
 | 1 | Core crate, example, README | About 600 lines with tests (TypeScript: 415 lines of source) |
 | 2 | Runner, `run.py`, bench, CI, documents | About 400 lines, most of it the JSON reader and the `cup_ops` |
-| 3 | Compiler and `rust:static`. **Started**: the compiler, as a struct; `rust:static` not yet | About 1,000 lines (TypeScript: 851 lines of source). Written: 1,471 of source, 268 of tests |
+| 3 | Compiler and `rust:static`. **Done**: the compiler, as a struct, and `rust:static`. An async step is not compiled yet | About 1,000 lines (TypeScript: 851 lines of source). Written: 1,471 of source, 268 of tests |
 | 4 | Linter. **Done** | About 1,200 lines (written: 2,060 of source with its comments, 950 of tests) |
 
 Phases 1 and 2 are one release: `codeupipe` 0.1.0 for Rust, in the
