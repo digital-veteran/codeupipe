@@ -1,8 +1,8 @@
 # The syntax reader for C++
 
-The linter of codeupipe for C++ and the conformance runner read their input
-with this package. It is not for use outside of this repository, and it can change at
-any time. It is headers only, and it has no dependency but the runtime.
+The linter and the compiler of codeupipe for C++ read source with this
+package, and the conformance runner reads JSON. It is not for use outside of
+this repository, and it can change at any time. It is headers only, and it has no dependency but the runtime.
 
 | Header | What it does |
 |---|---|

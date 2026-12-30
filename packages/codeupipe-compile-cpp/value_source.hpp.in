@@ -1,0 +1,10 @@
+// Made by CMake from the runtime. The compiler puts the Value of the runtime in the modules that need it.
+#pragma once
+
+#include <string_view>
+
+namespace cup_compile {
+
+inline constexpr std::string_view value_source = R"cup(@CUP_VALUE_SOURCE@)cup";
+
+}  // namespace cup_compile
