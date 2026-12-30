@@ -260,3 +260,8 @@ What is different from the first replay:
 `dev` has the same changes (cecad99, by #49 and #50). `dev` and `upstream-preview-3` differ in notices and in the parts of the fork only: CI triggers, ROADMAP.md, tools/parity-gate, the benchmark baselines, and the lists of plain code.
 
 To replay on another commit of `main`: apply the 24 commits of `upstream-preview-3` in order. If `main` moved, solve conflicts in the pull request where they come up.
+
+## Two bundles for the original
+
+1. **Four-language parity** (`upstream/four-language-parity`): #51 to #61 as tested, then #75, the documents for Python, TypeScript, Rust and Go. 12 pull requests.
+2. **C++, Kotlin and Swift**: #62 to #74, on `upstream-preview-3`. Send it after the original has the first bundle. Put it on their `main` then. #74 has the document changes of #75 too: keep only what is about the three new languages.
