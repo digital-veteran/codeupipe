@@ -5,7 +5,7 @@ This is the TypeScript runtime. It has no dependencies. The built JavaScript
 runs in a browser and in Node.
 
 It implements the same contract as the Python
-package, and the same conformance cases judge it (51 of the 54: the other three are about a sync `run`):
+package, and the same conformance cases judge it:
 [conformance/API.md](../../conformance/API.md).
 
 The version is below 1.0: the package is not stable yet, and a new version
@@ -195,7 +195,7 @@ that keeps names, and the labels change only in the second.
 
 Node 22.18 or later runs the `.ts` files as they are.
 
-The three TypeScript packages are one npm workspace. Run `npm ci` once, at
+The four TypeScript packages are one npm workspace. Run `npm ci` once, at
 the root of the repository. Then, in this directory:
 
 ```bash

@@ -129,7 +129,7 @@ The file is used only when no paths are given on the command line. A key in
 
 ## Development
 
-The three TypeScript packages are one npm workspace. Run `npm ci` once, at
+The four TypeScript packages are one npm workspace. Run `npm ci` once, at
 the root of the repository. Then, in this directory:
 
 ```bash

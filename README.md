@@ -1,7 +1,7 @@
 # codeupipe
 
 codeupipe is a library for writing a program as a pipeline of small steps.
-It is for Python and for TypeScript.
+It is for several languages. The table of packages, below, names them.
 
 There are eight primitives. Each one does one thing.
 
@@ -28,7 +28,7 @@ If you know Unix, these are close to things you know.
 | Hook | A git hook: code that runs before and after a step |
 | State | `$?` and `PIPESTATUS` |
 
-This repository has twenty-seven packages.
+This repository has these packages.
 
 | Package | Contents | Reference |
 |---|---|---|
@@ -37,22 +37,22 @@ This repository has twenty-seven packages.
 | `codeupipe` for TypeScript | The eight primitives. No dependencies | [packages/codeupipe-ts/README.md](packages/codeupipe-ts/README.md) |
 | `codeupipe-lint` for TypeScript | A linter for pipeline code in TypeScript | [packages/codeupipe-lint-ts/README.md](packages/codeupipe-lint-ts/README.md) |
 | `codeupipe-compile` for TypeScript | Writes a pipeline as plain TypeScript with no import of codeupipe | [packages/codeupipe-compile-ts/README.md](packages/codeupipe-compile-ts/README.md) |
+| `codeupipe` for Kotlin | The primitives, 0.1.0, for the JVM. Sync and async. No dependencies | [packages/codeupipe-kt/README.md](packages/codeupipe-kt/README.md) |
+| `codeupipe-lint` for Kotlin | A linter for pipeline code in Kotlin, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-kt/README.md](packages/codeupipe-lint-kt/README.md) |
+| `codeupipe-compile` for Kotlin | Writes a pipeline as plain Kotlin: a data class and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-kt/README.md](packages/codeupipe-compile-kt/README.md) |
 | `codeupipe` for Rust | The primitives, 0.1.0. No dependencies | [packages/codeupipe-rs/README.md](packages/codeupipe-rs/README.md) |
 | `codeupipe-lint` for Rust | A linter for pipeline code in Rust, for the rules that the compiler does not check | [packages/codeupipe-lint-rs/README.md](packages/codeupipe-lint-rs/README.md) |
 | `codeupipe-compile` for Rust | Writes a pipeline as plain Rust: a struct and functions, with no codeupipe | [packages/codeupipe-compile-rs/README.md](packages/codeupipe-compile-rs/README.md) |
+| `codeupipe` for Swift | The primitives, 0.1.0. Sync and async. No dependencies | [packages/codeupipe-swift/README.md](packages/codeupipe-swift/README.md) |
+| `codeupipe-lint` for Swift | A linter for pipeline code in Swift, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-swift/README.md](packages/codeupipe-lint-swift/README.md) |
+| `codeupipe-compile` for Swift | Writes a pipeline as plain Swift: a struct and the types of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-swift/README.md](packages/codeupipe-compile-swift/README.md) |
 | `codeupipe` for Go | The eight primitives, 0.1.0. No dependencies | [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) |
 | `codeupipe-lint` for Go | A linter for pipeline code in Go, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-go/README.md](packages/codeupipe-lint-go/README.md) |
 | `codeupipe-compile` for Go | Writes a pipeline as plain Go: a struct and functions, with no codeupipe. No dependencies | [packages/codeupipe-compile-go/README.md](packages/codeupipe-compile-go/README.md) |
 | `codeupipe` for C++ | The eight primitives, 0.1.0, for C++20. Headers only. No dependencies | [packages/codeupipe-cpp/README.md](packages/codeupipe-cpp/README.md) |
 | `codeupipe-lint` for C++ | A linter for pipeline code in C++, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-cpp/README.md](packages/codeupipe-lint-cpp/README.md) |
 | `codeupipe-compile` for C++ | Writes a pipeline as plain C++: a struct and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-cpp/README.md](packages/codeupipe-compile-cpp/README.md) |
-| `codeupipe` for Kotlin | The eight primitives, 0.1.0, for the JVM. Sync and async. No dependencies | [packages/codeupipe-kt/README.md](packages/codeupipe-kt/README.md) |
-| `codeupipe-lint` for Kotlin | A linter for pipeline code in Kotlin, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-kt/README.md](packages/codeupipe-lint-kt/README.md) |
-| `codeupipe-compile` for Kotlin | Writes a pipeline as plain Kotlin: a data class and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-kt/README.md](packages/codeupipe-compile-kt/README.md) |
-| `codeupipe` for Swift | The eight primitives, 0.1.0, for Swift 6. Sync and async. No dependencies | [packages/codeupipe-swift/README.md](packages/codeupipe-swift/README.md) |
-| `codeupipe-lint` for Swift | A linter for pipeline code in Swift, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-swift/README.md](packages/codeupipe-lint-swift/README.md) |
-| `codeupipe-compile` for Swift | Writes a pipeline as plain Swift: a struct and the types of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-swift/README.md](packages/codeupipe-compile-swift/README.md) |
-| `codeupipe-add` for Python, TypeScript, Rust, Go, C++, Kotlin and Swift | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
+| `codeupipe-add`, one for each language | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
 
 ## Install
 
@@ -96,34 +96,25 @@ These changes are not compatible with 1.0.0.
 - **`codeupipe.lower` is now `codeupipe.compile`.** The command is
   `python -m codeupipe.compile`.
 
-The TypeScript packages are new. They are version `0.1.0`. A version below
-1.0 is not stable yet, and a new version can change in a way that is not
-compatible. They are not on npm yet:
+### The packages for the other languages
+
+They are version `0.1.0`. A version below 1.0 is not stable, and a new
+version can change in a way that is not compatible. They are not on a package
+registry, so install them from this repository.
+
+**TypeScript:**
 [packages/codeupipe-ts/README.md](packages/codeupipe-ts/README.md) says how to
-install them from this repository.
+make and install the packages.
 
-The Rust crate is new too, version `0.1.0` on the same terms. It is not on
-crates.io yet:
+**Rust:**
 [packages/codeupipe-rs/README.md](packages/codeupipe-rs/README.md) says how to
-use it from this repository.
+use the crate as a Git dependency.
 
-The Go package is new too, version `0.1.0` on the same terms. No version is
-tagged yet:
+**Go:**
 [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) says how to
 use it from the `main` branch.
 
-The C++ package is new too, version `0.1.0` on the same terms:
-[packages/codeupipe-cpp/README.md](packages/codeupipe-cpp/README.md) says how to
-use it with CMake.
-
-The Kotlin package is new too, version `0.1.0` on the same terms. It is not on
-Maven Central yet:
-[packages/codeupipe-kt/README.md](packages/codeupipe-kt/README.md) says how to
-use it with Gradle.
-
-The Swift package is new too, version `0.1.0` on the same terms:
-[packages/codeupipe-swift/README.md](packages/codeupipe-swift/README.md) says how
-to use it with SwiftPM.
+**Each other language:** the README of its `codeupipe` package.
 
 ## Example
 
@@ -222,11 +213,11 @@ An editable install needs pip 21.3 or later.
 | Command | What it does |
 |---|---|
 | `python -m pytest tests -q` | Runs the tests |
-| `python conformance/run.py` | Runs the 54 conformance cases against the Python dynamic run and the three compiled forms, and against the TypeScript targets that the machine can run |
+| `python conformance/run.py` | Runs the conformance cases against the Python targets, and against the targets of the other languages that the machine can run. Each language has its live run and its compiled form |
+| `python conformance/examples.py` | Compiles the pricing example of each language and compares what it prints with the live one |
 | `python -m codeupipe_lint.anonymous_steps` | Runs the anonymous-step linter. Paths come from `cup.config.json` |
 | `python -m codeupipe_lint.invariants` | Runs the invariant linter. Paths come from `cup.config.json` |
 | `python -m codeupipe.compile examples.pricing.pricing_pipeline:PricingPipeline --out build/pricing` | Compiles the example to `build/pricing/src/steps/` |
-| `python conformance/examples.py` | Compiles the pricing example of each language and compares what it prints with the live one |
 | `python conformance/bench.py` | Measures every target on the benchmark scenarios. It reports numbers and judges nothing |
 | `python -m scorecard.differential` | Compares the compiled code with the dynamic run on random pipelines |
 
@@ -239,33 +230,27 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-ts/` | The TypeScript runtime, with its tests and its example |
 | `packages/codeupipe-lint-ts/` | The TypeScript linter, with its tests |
 | `packages/codeupipe-compile-ts/` | The TypeScript compiler, with its tests |
+| `packages/codeupipe-kt/`, `-lint-kt`, `-compile-kt` | The Kotlin runtime, linter and compiler, each with its tests. One Gradle build, with `settings.gradle.kts` at the root |
+| `packages/codeupipe-syntax-kt/` | The reader of Kotlin source that the linter, the compiler and `codeupipe add` share |
 | `packages/codeupipe-rs/` | The Rust runtime, with its tests and its examples |
 | `packages/codeupipe-lint-rs/` | The Rust linter, with its tests. A Cargo workspace of its own |
 | `packages/codeupipe-compile-rs/` | The Rust compiler, with its tests. A Cargo workspace of its own |
+| `packages/codeupipe-swift/`, `-lint-swift`, `-compile-swift` | The Swift runtime, linter and compiler, each with its tests. One SwiftPM package, with `Package.swift` at the root |
+| `packages/codeupipe-syntax-swift/` | The reader of Swift source that the linter, the compiler and `codeupipe add` share |
 | `packages/codeupipe-go/` | The Go runtime, with its tests and its example. A Go module of its own |
 | `packages/codeupipe-lint-go/` | The Go linter, with its tests. A Go module of its own |
 | `packages/codeupipe-compile-go/` | The Go compiler, with its tests. A Go module of its own |
-| `packages/codeupipe-cpp/` | The C++ runtime, with its tests and its example. A CMake project |
-| `packages/codeupipe-lint-cpp/` | The C++ linter, with its tests. A CMake project |
-| `packages/codeupipe-compile-cpp/` | The C++ compiler, with its tests. A CMake project |
-| `packages/codeupipe-syntax-cpp/` | The reader of C++ source and of JSON, for the linter, the compiler, `codeupipe add` and the C++ conformance runner |
-| `packages/codeupipe-kt/` | The Kotlin runtime, with its tests and its examples. The Kotlin code is one Gradle build, with `settings.gradle.kts` at the root |
-| `packages/codeupipe-lint-kt/` | The Kotlin linter, with its tests |
-| `packages/codeupipe-compile-kt/` | The compiler from Kotlin to plain Kotlin, with its tests |
-| `packages/codeupipe-syntax-kt/` | The reader of Kotlin source and of JSON, for the linter, the compiler, `codeupipe add` and the Kotlin conformance runner |
-| `packages/codeupipe-swift/` | The Swift runtime, with its tests and its examples. The Swift code is one SwiftPM package, with `Package.swift` at the root |
-| `packages/codeupipe-lint-swift/` | The Swift linter, with its tests |
-| `packages/codeupipe-compile-swift/` | The compiler from Swift to plain Swift, with its tests |
-| `packages/codeupipe-syntax-swift/` | The reader of Swift source and of JSON, for the linter, the compiler, `codeupipe add` and the Swift conformance runner |
-| `packages/codeupipe-add`, `-add-ts`, `-add-rs`, `-add-go`, `-add-cpp`, `-add-kt`, `-add-swift` | `codeupipe add` in each language, judged by `python conformance/add.py` |
-| `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark |
+| `packages/codeupipe-cpp/`, `-lint-cpp`, `-compile-cpp` | The C++ runtime, linter and compiler, each with its tests. A CMake project each |
+| `packages/codeupipe-syntax-cpp/` | The reader of C++ source that the linter, the compiler and `codeupipe add` share |
+| `packages/codeupipe-add`, and `packages/codeupipe-add-...` | `codeupipe add` in each language, judged by `python conformance/add.py` |
+| `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark. [languages/](conformance/languages/README.md) has what a language adds to it |
 | `tests/` | The tests for the two Python packages |
 | `examples/pricing/` | The example, with its test in `tests/examples/` |
 | `scorecard/` | The comparison of the compiled code with the dynamic run on random pipelines |
-| `docs/` | Reference for the compiler and the config file |
+| `docs/` | Reference for the Python compiler and the config file, and the design decisions of the Rust and Go packages |
 
 The root `pyproject.toml` is not a package. It holds the test settings. The
-root `package.json` is not a package: it makes the three TypeScript packages
+root `package.json` is not a package: it makes the four TypeScript packages
 one npm workspace. The root `Cargo.toml` is not a package either: it makes
 the Rust runtime and its conformance runner one Cargo workspace, which
 builds with no download. The Rust linter needs `syn`, so it is a workspace
@@ -275,23 +260,12 @@ with a `replace`.
 
 ## Other languages
 
-The contract and the conformance cases do not depend on a language. Python
-is the first runtime and TypeScript is the second
-([packages/codeupipe-ts/](packages/codeupipe-ts/)), with its own linter and
-its own compiler. Rust is the third
-([packages/codeupipe-rs/](packages/codeupipe-rs/)), with its own linter and
-its own compiler; its plan is [docs/rust-plan.md](docs/rust-plan.md). Go is
-the fourth ([packages/codeupipe-go/](packages/codeupipe-go/)), with its own
-linter and its own compiler; its plan is
-[docs/go-plan.md](docs/go-plan.md). C++ is the fifth
-([packages/codeupipe-cpp/](packages/codeupipe-cpp/)), with its own linter
-and its own compiler. Kotlin is the sixth
-([packages/codeupipe-kt/](packages/codeupipe-kt/)), with its own linter and
-its own compiler. Swift is the seventh
-([packages/codeupipe-swift/](packages/codeupipe-swift/)), with its own linter and
-its own compiler. A runtime in another language must implement the contract and
-add a conformance runner:
-[conformance/languages/](conformance/languages/README.md).
+The contract and the conformance cases do not depend on a language. Each
+language has a runtime, a linter, a compiler and `codeupipe add`. The design decisions for Rust and Go are in
+[docs/rust-plan.md](docs/rust-plan.md) and [docs/go-plan.md](docs/go-plan.md).
+A runtime in another language must
+implement the contract and add a conformance runner:
+[conformance/languages/README.md](conformance/languages/README.md).
 
 ## License
 
