@@ -17,8 +17,9 @@ parameters, their defaults, and how they fail.
 Python, TypeScript, Rust and Go implement it. Each runtime has the same
 contract, with identifier casing in the style of its language, and the same
 conformance cases judge it. The tables below show the Python names. The
-TypeScript, Rust and Go names and differences are in "Runtimes". C++ implements
-it too, and has a page of its own in [languages/](languages/README.md).
+TypeScript, Rust and Go names and differences are in "Runtimes". C++ and
+Kotlin implement it too, and each has a page of its own in
+[languages/](languages/README.md).
 
 ## Principles
 
