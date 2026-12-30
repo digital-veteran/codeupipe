@@ -1,0 +1,21 @@
+# Languages
+
+A language that is added to the suite has its own files, so that no shared
+file has a line for each language:
+
+| File | Read by | Contents |
+|---|---|---|
+| `languages/<lang>.json` | `run.py`, `bench.py` | Its targets |
+| `languages/<lang>.md` | You | Its part of [API.md](../API.md), "Runtimes", and of the list of targets in the [README](../README.md) |
+
+Its CI is in `.github/workflows/<lang>.yml`. Python, TypeScript, Rust and Go
+came before this folder. Their targets are in `run.py`, and their notes in
+those documents.
+
+## A target
+
+| Key | Meaning |
+|---|---|
+| `cmd` | How to start the runner. `{repo}` and `{python}` are filled in |
+| `tools` | The commands that the machine must have. With no target named, one that lacks a tool is left out |
+| `bench` | The argument that takes the place of the last one, to time the scenarios |
