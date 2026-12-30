@@ -116,6 +116,7 @@ key that the steps only test (`has`) or remove is text. Each field is an
 | `self.method()`, or `self` used in another way | Put the code of the step in its method |
 | A `Value` used in another way | Read the key with its type |
 | A step with no source in the paths | Give the file of each step |
+| A `KeyPredicate` in a Valve | Not compiled yet. Write a Predicate that reads the key |
 
 The tests for each refusal are in [tests/compile.rs](tests/compile.rs). The
 runtime's own pricing example is refused, because its Tap prints

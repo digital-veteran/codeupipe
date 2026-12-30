@@ -7,6 +7,8 @@
  */
 export type { Filter } from "./filter.ts";
 export { Hook } from "./hook.ts";
+export { KeyPredicate } from "./key-predicate.ts";
+export type { KeyType } from "./key-predicate.ts";
 export { Payload } from "./payload.ts";
 export { Pipeline } from "./pipeline.ts";
 export type { PipelineData } from "./pipeline-data.ts";

@@ -42,6 +42,9 @@ class WritePredicatesFilter:
         return found
 
     def source(self, name, when) -> str:
+        if when["op"] == "key":  # the Predicate of the library itself, which the compiler reads too
+            return ("from codeupipe import KeyPredicate\n\n\n"
+                    f"when_{name} = KeyPredicate({when['key']!r}, {when.get('type')!r})\n")
         key = json.dumps(when["key"])
         if when["op"] == "equals":
             body = f"payload.get({key}) == {when['value']!r}"
