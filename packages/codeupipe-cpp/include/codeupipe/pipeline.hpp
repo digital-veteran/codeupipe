@@ -213,10 +213,12 @@ class PipelineOf {
         const auto time = [&] {
             if (timing_) state.timings_[step.label] = Clock::now() - started;
         };
-        tell([&](const HookOf<P>& hook) { hook.before(step.label, payload); });
-        bool ran = true;
+        // A Hook that throws in before or after fails the step, as in the other runtimes.
         try {
-            ran = work(step, payload);
+            tell([&](const HookOf<P>& hook) { hook.before(step.label, payload); });
+            const bool ran = work(step, payload);
+            (ran ? state.executed_ : state.skipped_).push_back(step.label);
+            tell([&](const HookOf<P>& hook) { hook.after(step.label, payload); });
         } catch (...) {
             const std::exception_ptr error = std::current_exception();
             time();
@@ -226,8 +228,6 @@ class PipelineOf {
             tell([&](const HookOf<P>& hook) { hook.on_error("", error, payload); });
             throw;
         }
-        (ran ? state.executed_ : state.skipped_).push_back(step.label);
-        tell([&](const HookOf<P>& hook) { hook.after(step.label, payload); });
         time();
         if constexpr (KeepsLineage<P>) {
             if (lineage_) payload.stamp(step.label);

@@ -15,12 +15,18 @@ struct Shown: Equatable {
 ///
 /// Nil is always safe: the key then keeps a value of any type, as in the Payload.
 struct InferKind {
+    /// How many expressions one answer can look at. Values that are made from each other can be very many.
+    final class Budget { var left = 2_000 }
+
     let file: SourceFile
     var type: TypeDeclaration?
     var method: Function?
     let index: SourceIndex
     /// The names of the Payload in the method.
     var payloads: Set<String> = []
+    /// The tokens of the method that declare a name.
+    var locals: Set<Int> = []
+    var budget = Budget()
 
     private var code: Source { file.code }
 
@@ -42,7 +48,8 @@ struct InferKind {
     // cup: allow-plain part of TypeKeysFilter: the type of an expression
     private func infer(_ given: Range<Int>, _ depth: Int) -> Shown? {
         let range = given.drop { at($0).at("try", "await", "try!") }
-        guard let first = range.first, depth <= 40 else { return nil }
+        budget.left -= 1
+        guard let first = range.first, depth <= 40, budget.left > 0 else { return nil }
         var tokens: [Int] = []
         var i = first
         while i < range.upperBound {
@@ -144,6 +151,7 @@ struct InferKind {
             return Shown(kind: .number, isWhole: isWhole, isLiteral: true)
         }
         guard at(first).isWord, at(first + 1).at("("), code.after(first + 1) == range.upperBound else { return nil }
+        if declared(at(first).text).count > 0 { return nil }  // A local function.
         return call(at(first).text, Scanner(code).split(first + 2..<range.upperBound - 1), depth)
     }
 
@@ -157,15 +165,15 @@ struct InferKind {
             if at(first).at("self", "Self") { return isCall ? call(name, [], depth) : self.name(dot + 1, depth) }
             if payloads.contains(at(first).text) { return name == "has" ? Shown(kind: .bool) : nil }
             // A function or a constant of a type of the files: "RateService.rate(for: tier)".
-            if let owner = try? index.type(at(first).text) {
-                let there = InferKind(file: owner.file, type: owner.type, index: index)
+            if let owner = try? index.type(at(first).text, from: file) {
+                let there = InferKind(file: owner.file, type: owner.type, index: index, budget: budget)
                 let functions = owner.type.functions.filter { $0.name == name }
                 if isCall { return functions.count == 1 ? there.ofType(functions[0].result) : nil }
                 return there.memberOf(owner.type, name, depth)
             }
         }
         // A type or an extension of the files can have a member with the name of one of the library.
-        let extended = index.extensions { $0.members.has(name) }
+        let extended = index.extensions(with: name, from: file)
         if !extended.isEmpty {
             let found = extended.flatMap { one in
                 one.type!.functions.filter { $0.name == name }.map { (one.file, $0.result) }
@@ -200,32 +208,24 @@ struct InferKind {
         if ["true", "false"].contains(name) { return Shown(kind: .bool) }
         if !at(i).isWord { return nil }
         if let method, !at(i - 1).at(".") {
-            let uses = (method.body ?? 0..<0).filter { at($0).at(name) && !at($0 - 1).at(".", "?.") }
-            // A parameter of a closure, or of a loop, or a part of a tuple.
-            let isOther = uses.contains { use in
-                at(use + 1).at("in")
-                    || (at(use - 1).at("(", ",", "{") && at(use + 1).at(",") && isPattern(use, method.body!))
+            let declared = declared(name)
+            if let one = declared.first {
+                // A parameter of a closure, or of a loop, or a part of a tuple, has a type that is not shown.
+                guard declared.count == 1, at(one - 1).at("let", "var"), let body = method.body else { return nil }
+                return local(one, i, body, depth)
             }
-            let declared = uses.filter { at($0 - 1).at("let", "var") }
-            if isOther || declared.count > 1 { return nil }
-            if declared.count == 1 { return local(declared[0], method.body!, depth) }
             if let parameter = method.parameters.first(where: { $0.name == name }) { return ofType(parameter.type) }
         }
         if let type, type.variables.contains(where: { $0.name == name }) { return memberOf(type, name, depth) }
-        guard let constant = index.variable(name) else { return nil }
-        return InferKind(file: constant.file, index: index).ofVariable(constant.variable, depth)
+        guard let constant = index.variable(name, from: file) else { return nil }
+        return InferKind(file: constant.file, index: index, budget: budget).ofVariable(constant.variable, depth)
     }
 
-    /// "let (a, b)", or "{ a, b in".
-    // cup: allow-plain part of TypeKeysFilter: the type of an expression
-    private func isPattern(_ i: Int, _ body: Range<Int>) -> Bool {
-        guard let open = code.enclosing(i, body) else { return false }
-        return at(open).at("{") || at(open - 1).at("let", "var")
-    }
+    private func declared(_ name: String) -> [Int] { locals.filter { at($0).text == name } }
 
     private func memberOf(_ type: TypeDeclaration, _ name: String, _ depth: Int) -> Shown? {
         type.variables.first { $0.name == name }.flatMap {
-            InferKind(file: file, type: type, index: index).ofVariable($0, depth)
+            InferKind(file: file, type: type, index: index, budget: budget).ofVariable($0, depth)
         }
     }
 
@@ -245,9 +245,10 @@ struct InferKind {
 
     /// let total: Double = .., if let total = .., guard let total = .. else
     // cup: allow-plain part of TypeKeysFilter: the type of an expression
-    private func local(_ name: Int, _ body: Range<Int>, _ depth: Int) -> Shown? {
+    private func local(_ name: Int, _ use: Int, _ body: Range<Int>, _ depth: Int) -> Shown? {
         let before = at(name - 2)
         let isBinding = before.at("if", "guard", "while") || (before.at(",") && !code.startsLine(name + 1))
+        guard scope(name, isBinding, body).contains(use) else { return nil }
         if at(name + 1).at(":") && !isBinding {
             return ofType(name + 2..<Scanner(code).afterType(name + 2, body.upperBound))
         }
@@ -260,15 +261,34 @@ struct InferKind {
         return shown
     }
 
+    /// Where a name of "let" is that value: after the statement, up to the end of the braces around it. That of an "if" is in
+    /// its block.
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
+    private func scope(_ name: Int, _ isBinding: Bool, _ body: Range<Int>) -> Range<Int> {
+        var open = code.enclosing(name, body)
+        while let one = open, !at(one).at("{") { open = code.enclosing(one, body) }
+        let end = open.map(code.pair) ?? body.upperBound
+        if !isBinding { return min(Scanner(code).afterExpression(name, end), end)..<end }
+        let next = { (wanted: Set<String>) in (name..<end).first { at($0).at(wanted) } ?? end }
+        var first = name - 2
+        while first > body.lowerBound && !at(first).at("if", "guard", "while", ";") {
+            first = min(code.pair(first), first) - 1
+        }
+        if at(first).at("guard") { return next([",", "else"])..<end }
+        // The value of the name cannot have braces that are not in a bracket.
+        let block = code.outside(name..<end).first { at($0).at("{") } ?? end
+        return min(next([","]), block)..<code.after(block)
+    }
+
     // cup: allow-plain part of TypeKeysFilter: the type of an expression
     private func call(_ name: String, _ given: [Range<Int>], _ depth: Int) -> Shown? {
         let own = (type?.functions ?? []).filter { $0.name == name }
-        let found = own.isEmpty ? index.functions(name).map { ($0.file, $0.function) } : own.map { (file, $0) }
+        let found = own.isEmpty ? index.functions(name, from: file).map { ($0.file, $0.function) } : own.map { (file, $0) }
         if !found.isEmpty {
             let isOne = found.count == 1 && !found[0].1.isGeneric
             return isOne ? InferKind(file: found[0].0, index: index).ofType(found[0].1.result) : nil
         }
-        if !index.units(name).isEmpty { return nil }
+        if !index.units(name, from: file).isEmpty { return nil }
         let kinds = given.map { infer($0, depth + 1) }
         let label = given.first.map { at($0.lowerBound + 1).at(":") ? at($0.lowerBound).text : "" } ?? ""
         let one = kinds.first ?? nil

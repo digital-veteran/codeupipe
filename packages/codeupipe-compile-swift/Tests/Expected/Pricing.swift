@@ -163,15 +163,24 @@ public enum Pricing {
         defer { state = watch.state }
         for observer in watch.observers { try observer.before("", payload) }
 
-        try watch.before("DiscountFilter", payload)
-        cupStep1.call(&payload)
-        try watch.after("DiscountFilter", true, payload)
+        do {
+            try watch.before("DiscountFilter", payload)
+            cupStep1.call(&payload)
+            try watch.after("DiscountFilter", true, payload)
+        } catch {
+            try watch.failed("DiscountFilter", error, payload)
+            throw error
+        }
 
-        try watch.before("MarkBulkFilter", payload)
-        let ran2: Bool
-        ran2 = cupStep2When.test(payload)
-        if ran2 { cupStep2.call(&payload) }
-        try watch.after("MarkBulkFilter", ran2, payload)
+        do {
+            try watch.before("MarkBulkFilter", payload)
+            let ran = cupStep2When.test(payload)
+            if ran { cupStep2.call(&payload) }
+            try watch.after("MarkBulkFilter", ran, payload)
+        } catch {
+            try watch.failed("MarkBulkFilter", error, payload)
+            throw error
+        }
 
         cupStep3.observe(payload)
         watch.state.executed.append("AuditTap")

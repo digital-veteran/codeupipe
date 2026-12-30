@@ -142,11 +142,6 @@ class StepIR:  # cup: allow-plain a record of data: it checks its own fields whe
         """The step's ``call`` (or ``observe``, for a Tap) is a coroutine."""
         return isinstance(self.call_ast, ast.AsyncFunctionDef)
 
-    @property
-    def predicate_is_async(self) -> bool:
-        """A Valve's predicate ``test`` is a coroutine."""
-        return isinstance(self.predicate_ast, ast.AsyncFunctionDef)
-
     def __post_init__(self):
         # IR built by hand (tests, the import direction) names steps with
         # identifiers already; default ``ident`` to that name.
@@ -185,4 +180,4 @@ class PipelineIR:
     @property
     def is_async(self) -> bool:
         """The compiled ``run`` is a coroutine: some step or Hook is async."""
-        return self.async_hooks or any(step.is_async or step.predicate_is_async for step in self.steps)
+        return self.async_hooks or any(step.is_async for step in self.steps)

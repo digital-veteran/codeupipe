@@ -54,6 +54,13 @@ TEST(the_preprocessor_gives_no_tokens_and_the_first_branch_is_read) {
     CHECK_EQ(source.comments.size(), 1u);
 }
 
+TEST(a_comment_in_a_line_of_the_preprocessor_is_not_code) {
+    CHECK_EQ(words("#define A 1 /* it's (\n  two lines */\nb"), (Words{"b"}));
+    CHECK_EQ(words("#define A(x) f( /* why */ \\\n  x)\nb"), (Words{"b"}));
+    CHECK_EQ(words("#define A \"// it's\"\nb"), (Words{"b"}));
+    CHECK_EQ(words("\"a\\\r\nb\" c"), (Words{"\"a\\\r\nb\"", "c"}));
+}
+
 TEST(what_has_no_end_is_an_error_with_its_place) {
     CHECK_THROWS(SyntaxError, "a string has no end", Tokenizer::read("a.cpp", "\"abc\n\""));
     CHECK_THROWS(SyntaxError, "a comment has no end", Tokenizer::read("a.cpp", "/* abc"));

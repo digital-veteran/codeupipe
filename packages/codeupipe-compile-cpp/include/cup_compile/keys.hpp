@@ -58,15 +58,18 @@ class Keys {
     // cup: allow-plain part of TypeKeysFilter: the keys of the data
     std::string field_of(const std::string& name) const {
         static const std::set<std::string_view> words{
-            "alignas",  "alignof", "and",     "asm",       "auto",   "bool",     "break",    "case",
-            "catch",    "char",    "class",   "concept",   "const",  "continue", "co_await", "default",
-            "delete",   "do",      "double",  "else",      "enum",   "explicit", "export",   "extern",
-            "false",    "float",   "for",     "friend",    "goto",   "if",       "inline",   "int",
-            "long",     "module",  "mutable", "namespace", "new",    "noexcept", "not",      "nullptr",
-            "operator", "or",      "private", "protected", "public", "register", "requires", "return",
-            "short",    "signed",  "sizeof",  "static",    "struct", "switch",   "template", "this",
-            "throw",    "true",    "try",     "typedef",   "typeid", "typename", "union",    "unsigned",
-            "using",    "virtual", "void",    "volatile",  "while",  "xor",      "import",   "wchar_t"};
+            "alignas", "alignof", "and", "asm", "auto", "bool", "break", "case", "catch", "char", "class",
+            "concept", "const", "continue", "co_await", "default", "delete", "do", "double", "else", "enum",
+            "explicit", "export", "extern", "false", "float", "for", "friend", "goto", "if", "inline", "int",
+            "long", "module", "mutable", "namespace", "new", "noexcept", "not", "nullptr", "operator", "or",
+            "private", "protected", "public", "register", "requires", "return", "short", "signed", "sizeof",
+            "static", "struct", "switch", "template", "this", "throw", "true", "try", "typedef", "typeid",
+            "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "while", "xor", "import",
+            "wchar_t", "and_eq", "bitand", "bitor", "char8_t", "char16_t", "char32_t", "compl", "const_cast",
+            "consteval", "constexpr", "constinit", "co_return", "co_yield", "decltype", "dynamic_cast",
+            "not_eq", "or_eq", "reinterpret_cast", "static_assert", "static_cast", "thread_local", "xor_eq",
+            // A type of the module, and macros of the standard library.
+            "Value", "NULL", "EOF", "errno"};
         std::string out;
         for (const char c : name) {
             const bool plain = (c & 0x80) == 0 && (std::isalnum(static_cast<unsigned char>(c)) || c == '_');

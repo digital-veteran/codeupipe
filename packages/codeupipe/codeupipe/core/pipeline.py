@@ -69,15 +69,17 @@ class Pipeline(Generic[TInput, TOutput]):
         self._preflight_key = None  # shape changed
         return base if count == 1 else f"{base}#{count}"
 
-    def _add(self, step: Any, step_type: str) -> None:
-        label = self._label(step)
-        self._steps.append((label, step, step_type))
-
     @staticmethod
     def _require(step: Any, method: str, what: str) -> None:
         """Refuse a step that does not have the method of its kind."""
         if not callable(getattr(step, method, None)):
             raise TypeError(f"{what} has {method}(payload). {step!r} does not.")
+
+    @staticmethod
+    def _refuse_async_predicate(predicate: Any) -> None:
+        """A coroutine counts as true, so the Filter would run whatever the answer is."""
+        raise TypeError(f"The test of {type(predicate).__name__} is async. A Predicate answers at once. Do the "
+                        "async work in a Filter before the Valve, and test its result.")
 
     def add_filter(self, filter: Union[Filter[TInput, TOutput], AsyncFilter[TInput, TOutput]]) -> None:
         """Add a Filter. A filter whose ``call`` is a coroutine needs ``run_async()``."""
@@ -85,14 +87,15 @@ class Pipeline(Generic[TInput, TOutput]):
             raise TypeError("A Valve is added with add_valve(predicate, filter), not with add_filter.")
         self._require(filter, "call", "A Filter")
         step_type = "async_filter" if self._is_async_method(filter, "call") else "filter"
-        self._add(filter, step_type)
+        self._steps.append((self._label(filter), filter, step_type))
 
     def add_valve(self, predicate: Any, filter: Union[Filter[TInput, TOutput], AsyncFilter[TInput, TOutput]]) -> None:
         """Add a Valve: ``filter`` runs only when ``predicate.test(payload)`` is true.
 
         The condition comes first, then the Filter that it controls. When the
         test is false the Payload passes through unchanged and the step is
-        recorded as skipped. The step has the label of its Filter.
+        recorded as skipped. The step has the label of its Filter. A
+        predicate whose ``test`` is a coroutine is refused.
         """
         if not callable(getattr(predicate, "test", None)) and callable(getattr(predicate, "call", None)) \
                 and callable(getattr(filter, "test", None)):
@@ -100,13 +103,16 @@ class Pipeline(Generic[TInput, TOutput]):
                             "The condition comes first, then the Filter.")
         self._require(predicate, "test", "A Predicate")
         self._require(filter, "call", "A Filter")
-        self._add(Valve(filter, predicate), "valve")
+        if self._is_async_method(predicate, "test"):
+            self._refuse_async_predicate(predicate)
+        valve = Valve(filter, predicate)
+        self._steps.append((self._label(valve), valve, "valve"))
 
     def add_tap(self, tap: Union[Tap, AsyncTap]) -> None:
         """Add a Tap. A tap whose ``observe`` is a coroutine needs ``run_async()``."""
         self._require(tap, "observe", "A Tap")
         step_type = "async_tap" if self._is_async_method(tap, "observe") else "tap"
-        self._add(tap, step_type)
+        self._steps.append((self._label(tap), tap, step_type))
 
     def use_hook(self, hook: Hook) -> None:
         """Attach a lifecycle hook. A hook with coroutine methods needs ``run_async()``."""
@@ -117,7 +123,7 @@ class Pipeline(Generic[TInput, TOutput]):
         """Nest a Pipeline as a single step inside this Pipeline."""
         if not isinstance(pipeline, Pipeline):
             raise TypeError(f"add_pipeline takes a Pipeline. {pipeline!r} is not one.")
-        self._add(pipeline, "pipeline")
+        self._steps.append((self._label(pipeline), pipeline, "pipeline"))
 
     def observe(self, *, timing: bool = True, lineage: bool = False) -> None:
         """Enable observation features (timing, lineage tracking)."""
@@ -163,10 +169,12 @@ class Pipeline(Generic[TInput, TOutput]):
             if step_type == "valve":
                 # The Pipeline asks the Predicate itself. A flag on the Valve
                 # would be shared by each run that is in progress.
-                if not step._predicate(payload):
+                answer = step._predicate(payload)
+                if not answer:
                     state.mark_skipped(name)
                     continue
-            if step_type == "valve":
+                if answer is not True and inspect.isawaitable(answer):
+                    self._refuse_async_predicate(step._predicate_object)
                 result = step._inner.call(payload)
                 payload = await result if inspect.isawaitable(result) else result
             elif step_type == "async_filter":
@@ -241,7 +249,10 @@ class Pipeline(Generic[TInput, TOutput]):
                     payload = await step.run_async(payload)
                     state.mark_executed(name)
                 elif step_type == "valve":
-                    if step._predicate(payload):
+                    answer = step._predicate(payload)
+                    if answer:
+                        if answer is not True and inspect.isawaitable(answer):
+                            self._refuse_async_predicate(step._predicate_object)
                         result = step._inner.call(payload)
                         payload = await result if inspect.isawaitable(result) else result
                         state.mark_executed(name)
@@ -261,8 +272,6 @@ class Pipeline(Generic[TInput, TOutput]):
                     state.record_timing(name, time.perf_counter() - _step_t0)
                 if self._observe_lineage:
                     self._stamp(payload, name)
-
-            _failing = _step_t0 = None  # each step has ended: what fails now is the pipeline
 
         except Exception as e:
             if _step_t0 is not None and _step_name is not None and self._observe_timing:
@@ -415,7 +424,10 @@ class Pipeline(Generic[TInput, TOutput]):
                 elif step_type == "valve":
                     # The Pipeline asks the Predicate itself: a flag on the
                     # Valve would be shared by each run that is in progress.
-                    if step._predicate(payload):
+                    answer = step._predicate(payload)
+                    if answer:
+                        if answer is not True and inspect.isawaitable(answer):
+                            self._refuse_async_predicate(step._predicate_object)
                         payload = step._sync_inner(payload)  # admitted by _has_sync_path
                         state.mark_executed(name)
                     else:
@@ -430,8 +442,6 @@ class Pipeline(Generic[TInput, TOutput]):
                     state.record_timing(name, time.perf_counter() - _step_t0)
                 if self._observe_lineage:
                     self._stamp(payload, name)
-
-            _failing = _step_t0 = None  # each step has ended: what fails now is the pipeline
 
         except Exception as e:
             if timed and _step_t0 is not None and _step_name is not None:

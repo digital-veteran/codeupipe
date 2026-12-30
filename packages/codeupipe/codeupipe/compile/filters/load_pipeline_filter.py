@@ -65,7 +65,7 @@ class LoadPipelineFilter:
         step_instances = []
         step_predicates = []
 
-        for name, instance, step_type, group in LoadPipelineFilter._flatten(pipeline):
+        for name, instance, step_type, group in LoadPipelineFilter._flatten(pipeline._steps):
             kind = None
             source_instance = instance
             predicate = None
@@ -133,7 +133,7 @@ class LoadPipelineFilter:
                           "(top-level Hooks only), or remove them.")
 
     @staticmethod
-    def _flatten(pipeline, prefix="", group=None):
+    def _flatten(steps, prefix="", group=None):
         """Expand nested pipelines into their steps, in order.
 
         A nested pipeline runs its steps in sequence on the parent's payload, so
@@ -143,11 +143,10 @@ class LoadPipelineFilter:
         top-level step it came from, so observable export can still report the
         nested pipeline as one step.
         """
-        for name, instance, step_type in pipeline._steps:
+        for name, instance, step_type in steps:
             if step_type == "pipeline":
                 LoadPipelineFilter._check_pipeline(instance, f"{prefix}{name}")
-                inside, outermost = f"{prefix}{name}/", group or name
-                yield from LoadPipelineFilter._flatten(instance, inside, outermost)
+                yield from LoadPipelineFilter._flatten(instance._steps, f"{prefix}{name}/", group or name)
             else:
                 yield f"{prefix}{name}", instance, step_type, group
 
@@ -157,7 +156,7 @@ class LoadPipelineFilter:
         observable export to hang its State entry and Hook calls on, while the
         dynamic run still reports it as executed. Refuse rather than drop it."""
         for name, instance, step_type in steps:
-            if step_type == "pipeline" and not any(True for _ in LoadPipelineFilter._flatten(instance)):
+            if step_type == "pipeline" and not any(True for _ in LoadPipelineFilter._flatten(instance._steps)):
                 raise _refuse(name, "EmptyPipeline",
                               "A nested pipeline with no steps cannot be reported in State and Hooks "
                               "by observable export. Remove it, or export without observe=True.")

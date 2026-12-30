@@ -65,6 +65,13 @@ final class AddTests: XCTestCase {
         XCTAssertTrue(try read("Sources/Shop/AFilter.swift").hasPrefix("// AFilter: one\n//\n// two */\nimport Codeupipe\n"))
     }
 
+    func testADescriptionHasNoEmptyLinesAtItsEnd() throws {
+        _ = try add("filter", "A", "--description", " \n ")
+        XCTAssertTrue(try read("Sources/Shop/AFilter.swift").hasPrefix("// AFilter: TODO: say what AFilter does.\nimport "))
+        _ = try add("filter", "B", "--description", "one\n \ntwo \n\n")
+        XCTAssertTrue(try read("Sources/Shop/BFilter.swift").hasPrefix("// BFilter: one\n//\n// two\nimport "))
+    }
+
     func testAnArgumentThatCannotBeUsedIsRefused() throws {
         XCTAssertTrue(refusal { try add("filter", "A", "--description") }.contains("needs a text"))
         XCTAssertTrue(refusal { try add("filter", "A", "b", "c") }.contains("Too many arguments"))
@@ -81,6 +88,55 @@ final class AddTests: XCTestCase {
             "The layout l.yaml, line 2 has the key lang two times in one mapping. Keep one.")
         XCTAssertEqual(
             try layout("lang: \"swift\"\ncomponents: [{kind: tap, name: 'true'}]\n").first, "Sources/Shop/TrueTap.swift")
+    }
+
+    func testATextThatIsATypeOfYaml11StaysAText() throws {
+        for (name, type) in [("On", "On"), ("No", "No"), ("y", "Y")] {
+            XCTAssertEqual(
+                try layout("lang: swift\ncomponents: [{kind: tap, name: \(name), description: 2026-01-02}]\n").first,
+                "Sources/Shop/\(type)Tap.swift")
+            XCTAssertTrue(try read("Sources/Shop/\(type)Tap.swift").hasPrefix("// \(type)Tap: 2026-01-02\n"))
+        }
+    }
+
+    func testALayoutThatCannotBeReadIsRefused() throws {
+        // Nine aliases of nine aliases, nine times.
+        let bomb = (1...9).map { i in
+            "a\(i): &a\(i) [" + Array(repeating: "*a\(i - 1)", count: 9).joined(separator: ",") + "]\n"
+        }
+        XCTAssertTrue(refusal { try layout("a0: &a0 [x]\n" + bomb.joined() + "lang: *a9\n") }.contains("too large"))
+        XCTAssertTrue(refusal { try layout("lang: &a [*a]\n") }.contains("cannot be read"))
+        XCTAssertTrue(refusal { try layout("lang: swift\n[a, b]: 1\n") }.contains("a key is not a text"))
+    }
+
+    func testTwoComponentsThatAreOneFileOnSomeSystemsAreRefused() throws {
+        let both = "[{kind: filter, name: HTTPGet}, {kind: filter, name: HttpGet}]"
+        XCTAssertTrue(refusal { try layout("lang: swift\ncomponents: \(both)\n") }.contains("on some systems"))
+    }
+
+    func testAllOfTheFilesAreWrittenOrNone() throws {
+        try write("Tests", "a file")
+        let two = "[{kind: filter, name: A}, {kind: tap, name: B}]"
+        XCTAssertTrue(refusal { try layout("lang: swift\ncomponents: \(two)\n") }.contains("Cannot write Tests/"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder + "/Sources/Shop/AFilter.swift"))
+    }
+
+    func testAPipelineFileThatIsADirectoryIsRefused() throws {
+        let path = folder + "/Sources/Shop/PPipeline.swift"
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        XCTAssertTrue(
+            refusal { try layout("lang: swift\ncomponents: [{kind: pipeline, name: P}]\n") }.contains("is a directory"))
+    }
+
+    /// Each of 40 pipelines has the one before it two times. To follow each path takes an exponential time.
+    func testPipelinesThatShareAPipelineAreRead() throws {
+        let all = (0..<40).map { i in
+            " - {kind: pipeline, name: P\(i)" + (i == 0 ? "" : ", steps: [P\(i - 1), P\(i - 1)]") + "}\n"
+        }
+        XCTAssertEqual(try layout("lang: swift\ncomponents:\n" + all.joined()).count, 80)
+        let loop = "[{kind: pipeline, name: A, steps: [B]}, {kind: pipeline, name: B, steps: [A]}]"
+        XCTAssertTrue(
+            refusal { try layout("lang: swift\ncomponents: \(loop)\n") }.contains("APipeline -> BPipeline -> APipeline"))
     }
 
     func testTheStepsOfAPipelineAreComparedWithoutTheirArguments() {

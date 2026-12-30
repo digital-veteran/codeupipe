@@ -7,19 +7,18 @@ step in each file.
 """
 
 from .add_filter import AddFilter
+from .append_filter import AppendFilter
+from .async_add_filter import AsyncAddFilter
 from .async_fail_filter import AsyncFailFilter
 from .async_fail_tap import AsyncFailTap
 from .async_record_tap import AsyncRecordTap
-from .async_add_filter import AsyncAddFilter
-from .async_set_filter import AsyncSetFilter
 from .async_run_again_filter import AsyncRunAgainFilter
+from .async_set_filter import AsyncSetFilter
 from .awaited_filter import AwaitedFilter
 from .awaited_hook import AwaitedHook
-from .append_filter import AppendFilter
+from .awaited_tap import AwaitedTap
 from .copy_filter import CopyFilter
-from .equals_predicate import EqualsPredicate
 from .fail_filter import FailFilter
-from .fail_predicate import FailPredicate
 from .fail_tap import FailTap
 from .fork_filter import ForkFilter
 from .has_filter import HasFilter
@@ -37,18 +36,15 @@ from .to_dict_filter import ToDictFilter
 
 __all__ = [
     "AddFilter",
-    "AsyncFailFilter",
-    "AsyncFailTap",
-    "AsyncRecordTap",
-    "AsyncSetFilter",
     "AppendFilter",
+    "AsyncAddFilter",
+    "AsyncFailFilter",
     "AsyncRunAgainFilter",
-    "AwaitedHook",
     "AwaitedFilter",
+    "AwaitedHook",
+    "AwaitedTap",
     "CopyFilter",
-    "EqualsPredicate",
     "FailFilter",
-    "FailPredicate",
     "FailTap",
     "ForkFilter",
     "HasFilter",
@@ -62,5 +58,4 @@ __all__ = [
     "RemoveFilter",
     "RunAgainFilter",
     "SetFilter",
-    "ToDictFilter",
 ]

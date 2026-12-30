@@ -18,8 +18,8 @@
 
 // cup: allow-plain the entry of the program: it runs the pipeline and prints what it did
 static int run(cup_add::AddRun given) {
-    const bool layout =
-        std::ranges::any_of(given.args, [](const std::string& arg) { return arg.starts_with("--layout"); });
+    const bool layout = std::ranges::any_of(
+        given.args, [](const std::string& arg) { return arg == "--layout" || arg.starts_with("--layout="); });
     const cup_add::AddRun done =
         layout ? cup_add::LayoutPipeline().run(given) : cup_add::AddPipeline().run(given);
     for (const std::string& path : done.kept) {

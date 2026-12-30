@@ -75,6 +75,7 @@ on. Each field is an `Opt`, because a Payload can lack a key.
 | A setting of an embedded type | Give the step fields of its own |
 | A step that writes its settings, or uses itself in another way | Keep what a run changes in the Payload |
 | A variable of the package | Use a constant |
+| `import . "strings"`, or one name for two packages (`time` and `context` are the module's own) | Import the package with a name of its own |
 | A key that is not a constant or a setting | Write the key, or give it as a setting |
 | `payload.Copy()` that no name keeps | Write `copied := payload.Copy()` |
 | A merge of a Payload from elsewhere | Merge a copy, or `codeupipe.NewPayload(map[string]any{..})` |

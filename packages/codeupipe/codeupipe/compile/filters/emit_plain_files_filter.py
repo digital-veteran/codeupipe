@@ -36,8 +36,6 @@ class EmitPlainFilesFilter:
         files = list(payload.get("files") or [])
 
         for step in pipeline_ir.steps:
-            if step.kind == "check":  # its lines are in run()
-                continue
             imports = tuple(getattr(step, "imports", ()) or ())
             definitions = [ast.parse(d) for d in (getattr(step, "definitions", ()) or ())]
             call_ast = ast.parse(ast.unparse(step.call_ast)).body[0]
@@ -53,7 +51,7 @@ class EmitPlainFilesFilter:
                     moved = EmitPlainFilesFilter._unused_name(f"{wanted}_impl", definitions)
                     for tree in [*definitions, call_ast, predicate]:
                         EmitPlainFilesFilter._rename(tree, wanted, moved)
-                if isinstance(predicate, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if isinstance(predicate, ast.FunctionDef):
                     predicate.name = wanted
 
             header = ""

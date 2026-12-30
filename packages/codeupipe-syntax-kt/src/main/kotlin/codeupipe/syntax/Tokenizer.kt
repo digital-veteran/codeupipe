@@ -12,7 +12,12 @@ class Tokenizer private constructor(private val path: String, private val text: 
     private var lineStart = 0
 
     private fun read(): Source {
-        if (text.startsWith("#!")) while (at < text.length && text[at] != '\n') at++
+        // An editor of Windows can put a mark of the encoding first.
+        if (text.startsWith('\uFEFF')) {
+            at = 1
+            lineStart = 1
+        }
+        if (text.startsWith("#!", at)) while (at < text.length && text[at] != '\n') at++
         while (at < text.length) next()
         open.lastOrNull()?.let { fail("'${tokens[it].text}' is not closed", tokens[it]) }
         add(Kind.END, at)
@@ -26,7 +31,8 @@ class Tokenizer private constructor(private val path: String, private val text: 
             c.isWhitespace() -> at++
             text.startsWith("//", at) -> comment(lineEnd())
             text.startsWith("/*", at) -> comment(blockEnd())
-            c == '"' -> string()
+            c == '"' -> string(0)
+            c == '$' && text.getOrNull(at + dollars()) == '"' -> string(dollars())
             c == '\'' -> character()
             c == '`' -> add(Kind.WORD, end("`", at + 1, "a name in backticks"))
             c.isDigit() -> add(Kind.NUMBER, numberEnd())
@@ -117,18 +123,22 @@ class Tokenizer private constructor(private val path: String, private val text: 
         add(Kind.CHARACTER, end + 1)
     }
 
-    // A string with no value in it is one token. With values, it is its pieces, and the code between them.
-    private fun string() {
-        val raw = text.startsWith("\"\"\"", at)
+    private fun dollars(): Int = generateSequence(at) { it + 1 }.first { text.getOrNull(it) != '$' } - at
+
+    // A string with no value in it is one token. With values, it is its pieces, and the code between them. In a string
+    // that has dollars before it, a value has as many: $$"costs $5 $$name".
+    private fun string(dollars: Int) {
+        val mark = "$".repeat(maxOf(dollars, 1))
+        val raw = text.startsWith("\"\"\"", at + dollars)
         val started = Token(Kind.STRING, "\"", at, line, at - lineStart + 1)
         val first = tokens.size
-        var end = at + if (raw) 3 else 1
+        var end = at + dollars + if (raw) 3 else 1
         while (true) {
             if (end >= text.length || (!raw && text[end] == '\n')) fail("a string is not closed", started)
             when {
                 !raw && text[end] == '\\' -> end += 2
-                text[end] == '$' && isValue(end) -> {
-                    value(end)
+                text.startsWith(mark, end) && isValue(end + mark.length) -> {
+                    value(end + mark.length)
                     end = at
                 }
                 raw && text.startsWith("\"\"\"", end) -> {
@@ -152,20 +162,20 @@ class Tokenizer private constructor(private val path: String, private val text: 
         pairs[last] = first
     }
 
-    private fun isValue(dollar: Int): Boolean {
-        val next = text.getOrNull(dollar + 1) ?: return false
+    private fun isValue(start: Int): Boolean {
+        val next = text.getOrNull(start) ?: return false
         return next == '{' || next == '_' || next == '`' || next.isLetter()
     }
 
-    // "$name" or "${code}", after the text before it.
-    private fun value(dollar: Int) {
-        if (text[dollar + 1] != '{') {
-            add(Kind.TEMPLATE, dollar + 1)
+    // "$name" or "${code}", after the text before it. start is after the "$".
+    private fun value(start: Int) {
+        if (text[start] != '{') {
+            add(Kind.TEMPLATE, start)
             add(Kind.WORD, if (text[at] == '`') end("`", at + 1, "a name in backticks") else wordEnd(at))
             return
         }
-        add(Kind.TEMPLATE, dollar)
-        open.addLast(add(Kind.SYMBOL, dollar + 2))
+        add(Kind.TEMPLATE, start - 1)
+        open.addLast(add(Kind.SYMBOL, start + 1))
         val depth = open.size
         while (open.size >= depth) {
             if (at >= text.length) fail("'\${' is not closed", tokens[open.last()])

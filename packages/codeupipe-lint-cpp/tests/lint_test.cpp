@@ -135,6 +135,10 @@ TEST(i004_a_const_cast_of_the_payload) {
                      "struct ATap : codeupipe::Tap {\n void observe(const Payload& p) const override {\n"
                      "  const_cast<Payload&>(p).insert(\"a\", 1);\n  const_cast<int&>(x) = 1;\n }\n};\n"}}),
              Lines{"a_tap.hpp:3:3 CUP-I004"});
+    CHECK_EQ(found({{"a_tap.hpp",
+                     "struct ATap : codeupipe::Tap {\n void observe(const Payload& p) const override {\n"
+                     "  const_cast;\n }\n};\n"}}),
+             Lines{});
 }
 
 TEST(i005_i006_i007_one_primitive_in_a_file_with_its_name) {
@@ -206,7 +210,8 @@ TEST(files_are_collected_and_excluded) {
 TEST(a_glob_follows_fnmatch) {
     using Drop = cup_lint::DropExcludedFilter;
     CHECK(Drop::matches("a/b.cpp", "*.cpp") && Drop::matches("abc", "a?c") && Drop::matches("a1", "a[0-9]"));
-    CHECK(Drop::matches("ab", "a[!0-9]") && Drop::matches("a[", "a[") && !Drop::matches("abc", "ab"));
+    CHECK(Drop::matches("ab", "a[!0-9]") && Drop::matches("a[", "a[") && Drop::matches("a]", "a[]b]") &&
+          !Drop::matches("abc", "ab"));
 }
 
 TEST(the_config_file_is_read_and_checked) {

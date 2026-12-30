@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 package codeupipecompile_test
 
 import (
@@ -7,9 +6,11 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/expected/edges"
 	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/expected/everything"
 	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/expected/ledger"
 	"github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/expected/pricing"
+	fixtureedges "github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/fixtures/edges"
 	fixtureeverything "github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/fixtures/everything"
 	fixtureledger "github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/fixtures/ledger"
 	fixturepricing "github.com/orchestrate-solutions/codeupipe/packages/codeupipe-compile-go/tests/fixtures/pricing"
@@ -193,6 +194,50 @@ func TestCompiledLedgerGivesTheMapsThatThePipelineMakes(t *testing.T) {
 		got, want := message(state.Errors[0].Err), message(pipeline.State().Errors()[0].Err)
 		if got != want {
 			t.Errorf("total %v: the Tap saw\ncompiled %v\nlive     %v", total, got, want)
+		}
+	}
+}
+
+type edgeSeen struct{ data []map[string]any }
+
+type liveEdgeHook struct {
+	codeupipe.HookBase
+	seen *edgeSeen
+}
+
+func (h liveEdgeHook) OnError(_ context.Context, _ string, _ error, payload *codeupipe.Payload) {
+	h.seen.data = append(h.seen.data, payload.ToDict())
+}
+
+type plainEdgeHook struct {
+	seen *edgeSeen
+	keys map[string]string
+}
+
+func (plainEdgeHook) Before(context.Context, string, *edges.EdgesData) {}
+func (plainEdgeHook) After(context.Context, string, *edges.EdgesData)  {}
+func (h plainEdgeHook) OnError(_ context.Context, _ string, _ error, data *edges.EdgesData) {
+	h.seen.data = append(h.seen.data, plain(*data, h.keys))
+}
+
+func TestAFailedNestedPipelineLeavesTheDataAsItWas(t *testing.T) {
+	keys := map[string]string{"Flag": "flag", "Wait": "wait", "Limit": "limit"}
+	for _, limit := range []float64{4, 8} { // the nested pipeline sets flag to 8
+		var liveSeen, plainSeen edgeSeen
+		pipeline := codeupipe.NewNamedPipeline(fixtureedges.EdgesPipeline{})
+		pipeline.UseHook(liveEdgeHook{seen: &liveSeen})
+		live, liveErr := pipeline.Run(context.Background(), codeupipe.NewPayload(map[string]any{"limit": limit}))
+		data := edges.EdgesData{Limit: edges.Some(limit)}
+		out, err := edges.RunObserved(context.Background(), data, nil, plainEdgeHook{&plainSeen, keys})
+		direct, directErr := edges.Run(context.Background(), data)
+		if message(liveErr) != message(err) || message(liveErr) != message(directErr) || (err == nil) != (limit == 8) {
+			t.Fatalf("limit %v: %v, %v, %v", limit, liveErr, err, directErr)
+		}
+		if !reflect.DeepEqual(liveSeen, plainSeen) {
+			t.Errorf("limit %v: OnError saw %v live, and %v compiled", limit, liveSeen, plainSeen)
+		}
+		if err == nil && (!reflect.DeepEqual(live.ToDict(), plain(out, keys)) || out != direct) {
+			t.Errorf("limit %v: live %v, compiled %v", limit, live.ToDict(), plain(out, keys))
 		}
 	}
 }

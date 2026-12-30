@@ -23,8 +23,11 @@ function isThis(node: ts.Node): boolean {
 /** A literal and its type. No node is the value undefined. */
 type Setting = { node: ts.Expression | undefined; type: string | undefined };
 
-/** The settings of one instance: each property of the class, with the value that this `new ClassName(...)` gives it. Each value is a literal. */
-function instanceOf(made: Made, where: string): Map<string, Setting> {
+/**
+ * The settings of one instance: each property of the class, with the value
+ * that this `new ClassName(...)` gives it. Each value is a literal.
+ */
+function settingsOf(made: Made, where: string): Map<string, Setting> {
   const settings = new Map<string, Setting>();
   const node = made.ref.node;
   const constructor = node.members.find(ts.isConstructorDeclaration);
@@ -123,7 +126,7 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
     throw new CompileRefusal(where, `${methodName} does not take one plain parameter`, `Write ${methodName}(payload)`);
   }
   const data = parameter.name.text;
-  const settings = instanceOf(made, where);
+  const settings = settingsOf(made, where);
   const used = new Set<string>();
   const helpers = new Set<string>();
   let returns = 0;
@@ -201,7 +204,7 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
       }
       // A name that is declared again holds something else.
       if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) copies.delete(node.name.text);
-      if (ts.isBlock(node)) {
+      if (ts.isBlock(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
         const outer = new Set(copies);
         const result = ts.visitEachChild(node, visit, context);
         copies = outer;

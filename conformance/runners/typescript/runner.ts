@@ -22,13 +22,18 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { KeyPredicate, Payload, Pipeline, State } from "../../../packages/codeupipe-ts/src/index.ts";
-import type { Filter, Predicate, Tap } from "../../../packages/codeupipe-ts/src/index.ts";
+import type { Filter, Hook, Predicate, Tap } from "../../../packages/codeupipe-ts/src/index.ts";
 import { AddFilter } from "./cup-ops/add-filter.ts";
 import { AppendFilter } from "./cup-ops/append-filter.ts";
+import { AsyncAddFilter } from "./cup-ops/async-add-filter.ts";
+import { AsyncFailFilter } from "./cup-ops/async-fail-filter.ts";
+import { AsyncFailTap } from "./cup-ops/async-fail-tap.ts";
+import { AsyncRecordTap } from "./cup-ops/async-record-tap.ts";
+import { AsyncSetFilter } from "./cup-ops/async-set-filter.ts";
+import { AwaitedHook } from "./cup-ops/awaited-hook.ts";
 import { CopyFilter } from "./cup-ops/copy-filter.ts";
 import { EqualsPredicate } from "./cup-ops/equals-predicate.ts";
 import { FailFilter } from "./cup-ops/fail-filter.ts";
-import { FailPredicate } from "./cup-ops/fail-predicate.ts";
 import { FailTap } from "./cup-ops/fail-tap.ts";
 import { ForkFilter } from "./cup-ops/fork-filter.ts";
 import { HasFilter } from "./cup-ops/has-filter.ts";
@@ -41,12 +46,12 @@ import { RecordTap } from "./cup-ops/record-tap.ts";
 import { RemoveFilter } from "./cup-ops/remove-filter.ts";
 import { SetFilter } from "./cup-ops/set-filter.ts";
 import { RunAgainFilter } from "./cup-ops/run-again-filter.ts";
-import { ToDictFilter } from "./cup-ops/to-dict-filter.ts";
 import { INNER_STATES, RUN_AGAIN, TAPS } from "./cup-ops/sink.ts";
+import { ToDictFilter } from "./cup-ops/to-dict-filter.ts";
 import { TruthyPredicate } from "./cup-ops/truthy-predicate.ts";
 
 type Spec = Record<string, any>;
-type Case = { id: string; hooks?: boolean; given_state?: boolean; steps: Spec[]; input: Record<string, unknown> };
+type Case = { id: string; hooks?: boolean | "async"; given_state?: boolean; steps: Spec[]; input: Record<string, unknown> };
 
 class Unsupported extends Error {}
 
@@ -82,19 +87,42 @@ function makePredicate(when: Spec): Predicate {
     case "equals": return new EqualsPredicate(when.key, when.value);
     case "truthy": return new TruthyPredicate(when.key);
     case "key": return new KeyPredicate(when.key, when.type);
-    case "fail": return new FailPredicate(when.message);
     default: throw new Unsupported(`unknown valve op '${when.op}'`);
   }
 }
 
+function makeAsyncFilter(spec: Spec): Filter {
+  switch (spec.op) {
+    case "set": return new AsyncSetFilter(spec.key, spec.value);
+    case "add": return new AsyncAddFilter(spec.key, spec.by);
+    case "fail": return new AsyncFailFilter(spec.message);
+    default: throw new Unsupported(`no async form of filter op '${spec.op}'`);
+  }
+}
+
+function makeAsyncTap(spec: Spec): Tap {
+  switch (spec.op) {
+    case "record": return new AsyncRecordTap(spec.key);
+    case "fail": return new AsyncFailTap(spec.message);
+    default: throw new Unsupported(`no async form of tap op '${spec.op}'`);
+  }
+}
+
+/** The step of the case. An async one ("async": true) waits before it does the same. */
+const filterOf = (spec: Spec): Filter => (spec.async ? makeAsyncFilter(spec) : makeFilter(spec));
+const tapOf = (spec: Spec): Tap => (spec.async ? makeAsyncTap(spec) : makeTap(spec));
+
+/** The Hook of the case, which writes to `events`. An async one ("hooks": "async") waits first. */
+const hookOf = (spec: Case, events: string[]) => (spec.hooks === "async" ? new AwaitedHook(new RecordHook(events)) : new RecordHook(events));
+
 function build(steps: Spec[], pipeline: Pipeline): Pipeline {
   for (const step of steps) {
     if (step.kind === "filter") {
-      pipeline.addFilter(makeFilter(step));
+      pipeline.addFilter(filterOf(step));
     } else if (step.kind === "tap") {
-      pipeline.addTap(makeTap(step));
+      pipeline.addTap(tapOf(step));
     } else if (step.kind === "valve") {
-      pipeline.addValve(makePredicate(step.when), makeFilter(step.filter));
+      pipeline.addValve(makePredicate(step.when), filterOf(step.filter));
     } else if (step.kind === "pipeline") {
       pipeline.addPipeline(build(step.steps, new NestedPipeline()));
     } else {
@@ -120,7 +148,7 @@ async function runCase(spec: Case): Promise<Record<string, unknown>> {
   const pipeline = build(spec.steps, new Pipeline());
   const names = namesByLabel(pipeline, spec.steps);
   const named = (label: string) => names.get(label) ?? label;
-  if (spec.hooks) pipeline.useHook(new RecordHook(events));
+  if (spec.hooks) pipeline.useHook(hookOf(spec, events));
 
   const data = structuredClone(spec.input);
   const result: Record<string, unknown> = { id: spec.id };
@@ -163,6 +191,9 @@ const CLASS_OF: Record<string, [string, string]> = {
   append: ["AppendFilter", "append-filter"], remove: ["RemoveFilter", "remove-filter"],
   merge: ["MergeFilter", "merge-filter"], has: ["HasFilter", "has-filter"], mutate: ["MutateFilter", "mutate-filter"],
   hook: ["RecordHook", "record-hook"], fail: ["FailFilter", "fail-filter"], run_again: ["RunAgainFilter", "run-again-filter"], record: ["RecordTap", "record-tap"], "tap:fail": ["FailTap", "fail-tap"],
+  "async:set": ["AsyncSetFilter", "async-set-filter"], "async:add": ["AsyncAddFilter", "async-add-filter"],
+  "async:fail": ["AsyncFailFilter", "async-fail-filter"], "async:record": ["AsyncRecordTap", "async-record-tap"],
+  "async:tap:fail": ["AsyncFailTap", "async-fail-tap"],
   noop: ["NoopTap", "noop-tap"], to_dict: ["ToDictFilter", "to-dict-filter"], fork: ["ForkFilter", "fork-filter"], equals: ["EqualsPredicate", "equals-predicate"], truthy: ["TruthyPredicate", "truthy-predicate"],
 };
 const ARGUMENTS: Record<string, string[]> = {
@@ -183,7 +214,7 @@ function sourceOf(spec: Case, named: Map<number, string>): string {
   const classes: string[] = [];
   let keyPredicate = false;
   const made = (op: string, step: Spec): string => {
-    const entry = CLASS_OF[op];
+    const entry = CLASS_OF[step.async ? `async:${op}` : op];
     if (entry === undefined) throw new Unsupported(`unknown op '${op}'`);
     imports.set(entry[0], join(HERE, "cup-ops", entry[1] + ".ts"));
     return `new ${entry[0]}(${(ARGUMENTS[op] ?? []).map((name) => JSON.stringify(step[name])).join(", ")})`;
@@ -227,7 +258,7 @@ function sourceOf(spec: Case, named: Map<number, string>): string {
 type Report = { executed: string[]; skipped: string[]; errors: Array<[string, unknown]> };
 type Compiled = {
   run?(input: Record<string, unknown>): Promise<Record<string, unknown>>;
-  runObserved(input: Record<string, unknown>, options: { state: Report; hooks: RecordHook[] }): Promise<Record<string, unknown>>;
+  runObserved(input: Record<string, unknown>, options: { state: Report; hooks: Hook[] }): Promise<Record<string, unknown>>;
   newState(): Report;
 };
 type Compile = (file: string, className: string, options: { outFile: string }) => Promise<string>;
@@ -271,7 +302,7 @@ async function runStatic(spec: Case, compile: Compile, directory: string, index:
     INNER_STATES.push(inner);
     return compiled.runObserved(input, { state: inner, hooks: [] });
   };
-  const result = await play((input) => compiled.runObserved(input, { state, hooks: spec.hooks ? [new RecordHook(events)] : [] }));
+  const result = await play((input) => compiled.runObserved(input, { state, hooks: spec.hooks ? [hookOf(spec, events)] : [] }));
   if (plain !== undefined && JSON.stringify(plain) !== JSON.stringify(result)) {
     return { id: spec.id, error: `run gave ${JSON.stringify(plain)}, and runObserved gave ${JSON.stringify(result)}` };
   }

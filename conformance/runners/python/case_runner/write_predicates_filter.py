@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """WritePredicatesFilter: the Predicates of a case, as real classes in a module on disk."""
 
 import importlib
@@ -7,12 +8,6 @@ import sys
 from codeupipe import Payload
 
 from .unsupported import Unsupported
-
-
-_KEY_CHECKS = {"null": "{value} is None", "bool": "isinstance({value}, bool)",
-               "number": "isinstance({value}, (int, float)) and not isinstance({value}, bool)",
-               "string": "isinstance({value}, str)", "list": "isinstance({value}, list)",
-               "map": "isinstance({value}, dict)"}
 
 
 class WritePredicatesFilter:
@@ -48,28 +43,17 @@ class WritePredicatesFilter:
         return found
 
     def source(self, name, when) -> str:
+        if when["op"] == "key":  # the Predicate of the library itself, which the compiler reads too
+            return ("from codeupipe import KeyPredicate\n\n\n"
+                    f"when_{name} = KeyPredicate({when['key']!r}, {when.get('type')!r})\n")
         key = json.dumps(when["key"])
         if when["op"] == "equals":
             body = f"payload.get({key}) == {when['value']!r}"
         elif when["op"] == "truthy":
             body = f"bool(payload.get({key}))"
-        elif when["op"] == "key":
-            # payload.get with a default works on a Payload and on the dict of a compiled step
-            present = f"payload.get({key}, _MISSING) is not _MISSING"
-            kind = when.get("type")
-            body = present if kind is None else f"{present} and ({_KEY_CHECKS[kind].format(value=f'payload.get({key})')})"
         else:
             raise Unsupported(f"unknown valve op {when['op']!r}")
-        # an "async": true predicate awaits before it answers, so its test is a coroutine
-        if when.get("async"):
-            test = f"    async def test(self, payload):\n        await asyncio.sleep(0)\n        return {body}\n"
-            imports = "import asyncio\n\n\n"
-        else:
-            test = f"    def test(self, payload):\n        return {body}\n"
-            imports = ""
-        if when["op"] == "key":
-            imports = "_MISSING = object()\n\n\n" + imports
         # a predicate object (conformance/API.md, "Valve"): a class with test(),
         # plus a module-level instance under the name the builders look up
-        return (f"{imports}class When_{name}:\n{test}\n\n"
+        return (f"class When_{name}:\n    def test(self, payload):\n        return {body}\n\n\n"
                 f"when_{name} = When_{name}()\n")

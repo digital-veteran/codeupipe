@@ -14,11 +14,16 @@ struct NameComponentsFilter: FilterOf {
         let (module, inside) = moduleOf(directory, run.targets.filter { !$0.isTest })
         let tests = run.targets.first { $0.isTest && $0.name == module + "Tests" }?.path ?? "Tests/\(module)Tests"
         var seen: [String: String] = [:]
+        var files: [String: String] = [:]
         run.components = try run.components.map { given in
             var component = given
             let type = try typeName(given.kind, given.name)
             if let other = seen.updateValue(given.name, forKey: type) {
                 throw Refusal("Two components are \(type): \(other) and \(given.name).")
+            }
+            // HTTPGet and HttpGet are two types, and one file on Windows and on macOS.
+            if let other = files.updateValue(given.name, forKey: type.lowercased()) {
+                throw Refusal("Two components have the file \(type).swift on some systems: \(other) and \(given.name).")
             }
             component.typeName = type
             component.module = module

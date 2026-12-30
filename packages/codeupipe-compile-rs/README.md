@@ -81,6 +81,7 @@ made once, by a function of its own, and not at each run. See
 | `impl NamedPipeline for P` (of `Payload`) | `pub fn run(input: &PData)`. `add_steps` only adds steps (a `let` for a setting is allowed; the setting must still be a literal) |
 | Filter (`call`) | A function on `&mut PData` |
 | `add_pipeline(Pipeline::named(T))` | The steps of `T`, in place |
+| An `AsyncFilter`, `AsyncTap` or `AsyncHook` | `run_async` and `run_observed_async`, with an `AsyncObserver`, in place of `run` and `run_observed`. The method of the step must be `Box::pin(async move { .. })`, and nothing else |
 | Valve | `if predicate(&payload) { filter(&mut payload)?; }` |
 | A Valve with `KeyPredicate::new(key, type)` | A function that asks the field |
 | Tap (`observe`) | `let _ = tap(&payload);`: a failure does not stop the run |
@@ -121,6 +122,7 @@ A `Value` key borrows the caller's value until a step writes it, as text does. E
 
 | Shape | What to do |
 |---|---|
+| An async step whose method is not only `Box::pin(async move { .. })` | Write the body of the step in the `async` block |
 | `observe(..)` with lineage | Turn lineage off, or run the pipeline itself |
 | A Hook on a nested pipeline | Add it to the outer pipeline: the inner steps are compiled in place |
 | A nested pipeline made in another way than `Pipeline::named(T)`, or nested in itself | Make it as `Pipeline::named(T)` |
@@ -190,6 +192,8 @@ copied once, into the output. That is much of the gain in signup.
   the output and the errors of the pipelines that they come from, on many
   inputs, and do not change their input. The greet fixture gives back the
   caller's note when its Valve does not run.
+- [tests/same_output_async.rs](tests/same_output_async.rs): the same for async
+  steps, and that a run is `Send`.
 - [tests/allocations.rs](tests/allocations.rs): a compiled run allocates
   only for the text that its steps make, and for the caller's text that it
   gives back as it is.

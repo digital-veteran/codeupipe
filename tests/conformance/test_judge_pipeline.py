@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """The judge is a pipeline, so each of its steps is tested alone, with no runner and no process."""
 
 import json
@@ -15,6 +16,7 @@ from judging.default_targets_filter import DefaultTargetsFilter  # noqa: E402
 from judging.judge_pipeline import JudgePipeline  # noqa: E402
 from judging.judge_results_filter import JudgeResultsFilter  # noqa: E402
 from judging.load_cases_filter import LoadCasesFilter  # noqa: E402
+from judging.run_targets_filter import RunTargetsFilter  # noqa: E402
 
 CASE = {"id": "a/one", "steps": [], "input": {"n": 1},
         "expect": {"output": {"n": 2}, "state": {"executed": ["s"], "skipped": [], "errors": []}, "hooks": ["before:"]}}
@@ -65,6 +67,13 @@ def test_a_rust_target_needs_cargo():
     targets = {"python:run": {}, "rust:run": {}}
     assert DefaultTargetsFilter(lambda: False, lambda: True).choose(targets, {}) == ["python:run", "rust:run"]
     assert DefaultTargetsFilter(lambda: False, lambda: False).choose(targets, {}) == ["python:run"]
+
+
+def test_the_compiled_rust_target_needs_the_built_compiler(tmp_path):
+    needs = {"rust:static": [tmp_path / "codeupipe-compile"]}
+    assert DefaultTargetsFilter(lambda: False, lambda: True).choose({"rust:static": {}}, needs) == []
+    (tmp_path / "codeupipe-compile").write_text("")
+    assert DefaultTargetsFilter(lambda: False, lambda: True).choose({"rust:static": {}}, needs) == ["rust:static"]
 
 
 def test_a_go_target_needs_go():
@@ -125,3 +134,17 @@ def test_the_whole_judge_with_no_process(tmp_path):
     assert pipeline.state.executed[1] == "DefaultTargetsFilter"
     run(["t:good"])
     assert pipeline.state.skipped == ["DefaultTargetsFilter"]
+
+
+def test_a_case_that_needs_more_than_a_target_has_is_unsupported_there():
+    class Launcher:
+        def run(self, spec, cases):
+            return {case["id"]: {"id": case["id"], "output": {}} for case in cases}, None
+
+    cases = [{"id": "a"}, {"id": "b", "needs": "sync_refusal"}]
+    ran = RunTargetsFilter(Launcher()).call(Payload({
+        "names": ["rust:run", "go:run"], "targets": {"rust:run": {}, "go:run": {}}, "cases": cases}))
+    results = ran.get("results")
+    assert "unsupported" not in results["rust:run"]["b"]
+    assert results["go:run"]["b"]["unsupported"] == "the target has no sync_refusal"
+    assert "unsupported" not in results["go:run"]["a"]

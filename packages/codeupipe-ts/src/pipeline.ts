@@ -38,6 +38,19 @@ function require(step: unknown, method: string, what: string): void { // cup: al
   }
 }
 
+/** A Promise counts as true, so the Filter would run whatever the answer is. */
+function refuseAsyncPredicate(predicate: unknown): never {
+  throw new TypeError(`The test of ${labelOf(predicate)} is async. A Predicate answers at once. `
+    + "Do the async work in a Filter before the Valve, and test its result.");
+}
+
+/** Whether the Predicate says yes. An async `test` can look like a plain one in compiled JavaScript, so its answer is checked. */
+function holds<P>(predicate: Predicate<P>, payload: P): boolean { // cup: allow-plain the framework itself: a primitive is made of this
+  const answer: unknown = predicate.test(payload);
+  if (isThenable(answer)) refuseAsyncPredicate(predicate);
+  return Boolean(answer);
+}
+
 /**
  * Pipeline: runs the steps in order.
  *
@@ -86,7 +99,8 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
    *
    * The condition comes first, then the Filter that it controls. When the
    * test is false the Payload passes through unchanged and the step is
-   * recorded as skipped. The step has the label of its Filter.
+   * recorded as skipped. The step has the label of its Filter. A predicate
+   * whose `test` is async is refused.
    */
   addValve(predicate: Predicate<P>, filter: Filter<P>): void {
     if (!has(predicate, "test") && has(predicate, "call") && has(filter, "test")) {
@@ -95,6 +109,7 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
     }
     require(predicate, "test", "A Predicate");
     require(filter, "call", "A Filter");
+    if (Object.prototype.toString.call(predicate.test) === "[object AsyncFunction]") refuseAsyncPredicate(predicate);
     this.#steps.push({ kind: "valve", label: this.#label(filter), valve: new Valve(predicate, filter) });
   }
 
@@ -178,7 +193,7 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
         if (step.kind === "pipeline") {
           payload = await step.pipeline.run(payload);
           state.markExecuted(label);
-        } else if (step.kind === "valve" && !step.valve.predicate.test(payload)) {
+        } else if (step.kind === "valve" && !holds(step.valve.predicate, payload)) {
           state.markSkipped(label);
         } else {
           const filter = step.kind === "valve" ? step.valve.filter : step.filter;
@@ -194,8 +209,6 @@ export class Pipeline<P extends PipelineData<P> = Payload> {
         if (timed && started !== null) state.recordTiming(label, (performance.now() - started) / 1000);
         if (this.#lineage) payload._stamp?.(label);
       }
-      failing = null; // what is left to fail is the pipeline itself
-      started = null;
     } catch (error) {
       if (timed && started !== null && failing !== null) {
         state.recordTiming(failing, (performance.now() - started) / 1000);

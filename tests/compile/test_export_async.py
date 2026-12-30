@@ -1,4 +1,4 @@
-"""Compiled async steps: an async call, observe or test, and async Hooks.
+"""Compiled async steps: an async call or observe, and async Hooks.
 
 A pipeline with an async step exports as ``async def run``. Each async
 step is awaited; a sync step stays sync inside that run. The compiled form
@@ -63,23 +63,10 @@ class _AsyncTapFail:
 
 
 class _AtLeast:
-    """A sync predicate, for comparison."""
-
     def __init__(self, limit):
         self.limit = limit
 
     def test(self, payload):
-        return payload.get("n", 0) >= self.limit
-
-
-class _AsyncAtLeast:
-    """An async predicate: its test awaits before it answers."""
-
-    def __init__(self, limit):
-        self.limit = limit
-
-    async def test(self, payload):
-        await asyncio.sleep(0)
         return payload.get("n", 0) >= self.limit
 
 
@@ -220,26 +207,7 @@ class TestAsyncFilterAndTap:
 
 @pytest.mark.parametrize("lowering", LOWERINGS)
 class TestAsyncValve:
-    """The predicate of a Valve is awaited when its ``test`` is a coroutine.
-
-    The expected values are written out: the dynamic ``run_async`` does not
-    await an async predicate, so its result is a truthy coroutine, not the
-    answer. docs/compile.md, "Async steps", records this difference.
-    """
-
-    @pytest.mark.parametrize("n, want", [(1, {"n": 1}), (10, {"n": 11})])
-    def test_async_predicate_gates_a_sync_filter(self, lowering, n, want, tmp_path):
-        p = Pipeline()
-        p.add_valve(_AsyncAtLeast(5), _Add())
-        package = _load(_export(p, lowering), tmp_path)
-        assert asyncio.run(package.run({"n": n})) == want
-
-    @pytest.mark.parametrize("n, want", [(1, {"n": 1}), (10, {"n": 20})])
-    def test_async_predicate_gates_an_async_filter(self, lowering, n, want, tmp_path):
-        p = Pipeline()
-        p.add_valve(_AsyncAtLeast(5), _AsyncDouble())
-        package = _load(_export(p, lowering), tmp_path)
-        assert asyncio.run(package.run({"n": n})) == want
+    """The predicate is sync, and asks before the Filter is awaited."""
 
     @pytest.mark.parametrize("n", [1, 10])
     def test_sync_predicate_gates_an_async_filter(self, lowering, n, tmp_path):
@@ -251,12 +219,6 @@ class TestAsyncValve:
         want = _dynamic(make(), {"n": n})
         package = _load(_export(make(), lowering), tmp_path)
         assert asyncio.run(package.run({"n": n})) == want
-
-    def test_the_predicate_is_awaited_in_the_emitted_code(self, lowering):
-        p = Pipeline()
-        p.add_valve(_AsyncAtLeast(5), _Add())
-        code = "".join(f["content"] for f in _export(p, lowering))
-        assert "await " in code
 
 
 class TestAsyncObservable:

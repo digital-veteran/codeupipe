@@ -35,7 +35,6 @@ from codeupipe.core import Payload
 from ..errors import UnsupportedFilterShape
 
 
-
 __all__ = ["EmitInlineModuleFilter"]
 
 
@@ -76,11 +75,7 @@ class EmitInlineModuleFilter:
                         filter_name=step.name, method_name="predicate", line=0, col=0,
                         node_kind="FunctionDef", suggestion="Valve reached the emitter without a predicate.",
                     )
-                if step.predicate_is_async:
-                    functions.append(_as_function(predicate, f"{prefix}predicate"))
-                    condition = f"await {prefix}predicate(data)"
-                else:
-                    condition = EmitInlineModuleFilter._predicate_condition(predicate, prefix, functions, helpers)
+                condition = EmitInlineModuleFilter._predicate_condition(predicate, prefix, functions, helpers)
                 inner = EmitInlineModuleFilter._filter_lines(step, call_ast, prefix, functions)
                 body.append(f"if {condition}:")
                 body.extend(_indent(inner or ["pass"]))
@@ -98,7 +93,8 @@ class EmitInlineModuleFilter:
 
         files = list(payload.get("files") or [])
         files.append({"path": os.path.join(package_dir, "pipeline.py"), "content": module})
-        files.append({"path": os.path.join(package_dir, "__init__.py"), "content": "from .pipeline import run\n\n__all__ = [\"run\"]\n"})
+        files.append({"path": os.path.join(package_dir, "__init__.py"),
+                      "content": "from .pipeline import run\n\n__all__ = [\"run\"]\n"})
         return payload.insert("files", files)
 
     @staticmethod

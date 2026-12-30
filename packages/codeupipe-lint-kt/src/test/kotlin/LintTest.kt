@@ -4,7 +4,9 @@ import codeupipe.lint.LintConfig
 import codeupipe.lint.LintPipeline
 import codeupipe.lint.LintRun
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -115,6 +117,12 @@ class LintTest {
     }
 
     @Test
+    fun `I004 a write in the branch of an expression`() {
+        val tap = "class ATap : Tap {\n override fun observe(payload: Payload) =\n  if (a)\n   payload.insert(\"a\", 1)\n  else Unit\n}\n"
+        assertEquals(listOf("ATap.kt:4:4 I004"), found("ATap.kt" to tap))
+    }
+
+    @Test
     fun `I005 I006 I007 one primitive in a file with its name`() {
         assertEquals(
             listOf("Steps.kt:1:7 I006", "Steps.kt:2:8 I005", "Steps.kt:2:8 I006", "Steps.kt:2:8 I007"),
@@ -122,6 +130,7 @@ class LintTest {
         )
         assertEquals(emptyList(), found("StepsTest.kt" to "class A : Filter\nclass B : Filter\n", "src/test/kotlin/Steps.kt" to "class A : Filter\nclass B : Filter\n"))
         assertEquals(emptyList(), found("Log.kt" to "import java.util.logging.Filter\nclass Log : Filter\n"))
+        assertEquals(emptyList(), found("Log.kt" to "class Log : java.util.logging.Filter\n"))
         assertEquals(listOf("Log.kt:2:7 I006", "Log.kt:2:7 I007"), found("Log.kt" to "import codeupipe.Filter as Step\nclass Log : Step\n"))
     }
 
@@ -161,6 +170,33 @@ class LintTest {
     }
 
     @Test
+    fun `a file is checked once, and a link to a directory is not followed`() {
+        lint("a/b.kt" to "fun f() { if (a) b }")
+        try {
+            Files.createSymbolicLink(folder.resolve("a/up").toPath(), folder.toPath())
+        } catch (_: IOException) {
+            // Windows can refuse a link. The rest is checked there too.
+        }
+        val twice = LintPipeline().run(LintRun(paths = listOf(folder.path, folder.resolve("a").path)))
+        assertEquals(listOf("a/b.kt:1:5 I008"), places(twice))
+    }
+
+    @Test
+    fun `a directory that cannot be read is an error`() {
+        lint("a/b.kt" to "fun f() { if (a) b }")
+        val closed = folder.resolve("a")
+        closed.setReadable(false)
+        try {
+            assumeTrue(closed.listFiles() == null, "this user can read each directory")
+            val run = LintPipeline().run(LintRun(paths = listOf(folder.path)))
+            assertEquals(2, run.exitCode)
+            assertEquals("error: ${closed.path}: cannot be read\n", run.errorReport)
+        } finally {
+            closed.setReadable(true)
+        }
+    }
+
+    @Test
     fun `a glob follows fnmatch`() {
         fun matches(path: String, glob: String): Boolean {
             val run = LintRun(files = listOf(path), exclude = listOf(glob))
@@ -169,6 +205,8 @@ class LintTest {
         }
         assertTrue(matches("a/b.kt", "*.kt") && matches("abc", "a?c") && matches("a1", "a[0-9]"))
         assertTrue(matches("ab", "a[!0-9]") && matches("a[", "a[") && !matches("abc", "ab"))
+        assertTrue(matches("a]", "a[]b]") && matches("ab", "a[]b]") && matches("ac", "a[!]b]") && !matches("a]", "a[!]b]"))
+        assertTrue(matches("a^", "a[^]") && matches("a-", "a[a-]") && !matches("am", "a[z-a]") && matches("am", "a[!z-a]"))
     }
 
     @Test

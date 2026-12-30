@@ -71,8 +71,12 @@ struct SlowHook: AsyncHook {
 }
 
 struct FailHook: Hook {
-    func after(_ step: String, _ payload: Payload) throws {
-        if step == "AddFilter" { throw Broken("hook") }
+    let event: String
+    func before(_ step: String, _ payload: Payload) throws { try fail("before", step) }
+    func after(_ step: String, _ payload: Payload) throws { try fail("after", step) }
+
+    private func fail(_ now: String, _ step: String) throws {
+        if now == event && step == "AddFilter" { throw Broken("hook") }
     }
 }
 

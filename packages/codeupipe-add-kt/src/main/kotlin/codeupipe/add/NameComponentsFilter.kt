@@ -7,7 +7,7 @@ import java.io.File
 /**
  * Gives each component its class name, its package and the paths of its two files (conformance/ADD.md, "Names").
  *
- * The package is the part of the directory after src/main/kotlin, or after src. The test is in the same package, under
+ * The package is the part of the directory after src/main/kotlin, or after src when there is no such directory. The test is in the same package, under
  * src/test/kotlin.
  *
  * Reads directory and components. Writes typeName, packageName, componentPath and testPath of each component.
@@ -16,14 +16,21 @@ class NameComponentsFilter : FilterOf<AddRun> {
     override fun call(payload: AddRun) {
         val directory = File(payload.directory).normalize().invariantSeparatorsPath
         val parts = directory.split('/').filter { it.isNotEmpty() }
-        val source = parts.lastIndexOf("src")
-        val main = parts.drop(source + 1).take(2) == listOf("main", "kotlin")
-        val inside = if (source < 0) emptyList() else parts.drop(source + if (main) 3 else 1)
-        val module = if (source < 0) "" else directory.split('/').let { it.take(it.lastIndexOf("src")) }.joinToString("") { "$it/" }
+        // "src/main/kotlin", or the same of another set of sources: "src/jvmMain/kotlin".
+        val set = parts.indices.lastOrNull { parts[it] == "src" && parts.getOrNull(it + 2) in LANGUAGES } ?: -1
+        val source = if (set < 0) parts.lastIndexOf("src") else set
+        val inside = if (source < 0) emptyList() else parts.drop(source + if (set < 0) 1 else 3)
+        val start = if (directory.startsWith("/")) "/" else ""
+        val module = if (source < 0) "" else start + parts.take(source).joinToString("") { "$it/" }
         val seen = HashMap<String, String>()
+        val files = HashMap<String, Component>()
         payload.components = payload.components.map { component ->
             val type = typeName(component.kind, component.name)
             seen.put(type, component.name)?.let { throw Refusal("Two components are $type: $it and ${component.name}.") }
+            // HTTPGet and HttpGet are two classes, and one file on Windows and on macOS.
+            files.put(type.lowercase(), component)?.let {
+                throw Refusal("Two components have the file $type.kt on some systems: ${it.name} and ${component.name}.")
+            }
             component.copy(
                 typeName = type,
                 packageName = inside.joinToString(".") { if (NAME.matches(it) && it !in KEYWORDS) it else "`$it`" },
@@ -52,6 +59,7 @@ class NameComponentsFilter : FilterOf<AddRun> {
     }
 
     private companion object {
+        val LANGUAGES = setOf("kotlin", "java")
         val KINDS = listOf("filter", "predicate", "tap", "hook", "pipeline")
         val NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
         val KEYWORDS = setOf(

@@ -17,6 +17,10 @@ final class SyntaxTests: XCTestCase {
         XCTAssertEqual(try words("\"\"\"\n a \"b\"\n \"\"\" c"), ["\"\"\"\n a \"b\"\n \"\"\"", "c"])
         XCTAssertEqual(try words("a / b / c"), ["a", "/", "b", "/", "c"])
         XCTAssertEqual(try words("x = /a\"b/ ; #/c/#"), ["x", "=", "/a\"b/", ";", "#/c/#"])
+        XCTAssertEqual(try words("f(1, /) / g(/, 2)"), ["f", "(", "1", ",", "/", ")", "/", "g", "(", "/", ",", "2", ")"])
+        XCTAssertEqual(try words(##"#"""# + #"a""#; b"##), [##"#"""#"##, "+", ##"#"a""#"##, ";", "b"])
+        XCTAssertEqual(try words("\u{FEFF}import A"), ["import", "A"])
+        XCTAssertEqual(try words("a // b\rc"), ["a", "c"])
         XCTAssertEqual(try words("a /* b /* c */ d */ e // f\n g"), ["a", "e", "g"])
         XCTAssertEqual(try words("#if DEBUG\na\n#else\nb\n#endif\nc\n#selector(d)"), ["a", "c", "#selector", "(", "d", ")"])
     }
@@ -31,6 +35,7 @@ final class SyntaxTests: XCTestCase {
     func testWhatHasNoEndIsAnError() {
         for (text, line, col) in [
             ("a\n (b", 2, 2), ("a \"b\n\"", 1, 3), ("/* a", 1, 1), ("a )", 1, 3), ("(a]", 1, 3), ("\"\\(a\"", 1, 5),
+            (String(repeating: "(", count: 100_000), 1, 501), (String(repeating: "\"\\(", count: 100_000), 1, 1502),
         ] {
             XCTAssertThrowsError(try Tokenizer.read("a.swift", text), text) {
                 let error = $0 as! SyntaxError
@@ -98,6 +103,50 @@ final class SyntaxTests: XCTestCase {
             ])
     }
 
+    func testAnOperatorEndsWithItsLine() throws {
+        let code = try Tokenizer.read("a.swift", "infix operator **\nfunc ** (a: Int, b: Int) -> Int { a }\nlet n = 1\n")
+        let file = Scanner(code).file()
+        XCTAssertEqual(file.functions.count, 1)
+        XCTAssertEqual(file.variables.map(\.name), ["n"])
+    }
+
+    /// This stopped the program.
+    func testAParameterWithNoNameIsNotOne() throws {
+        let code = try Tokenizer.read("a.swift", "func a(b: Int, @) {}\n")
+        XCTAssertEqual(Scanner(code).file().functions.first?.parameters.count, 1)
+    }
+
+    func testAFunctionWithAWhereClauseHasItsBody() throws {
+        let source = try Tokenizer.read(
+            "a.swift",
+            """
+            func a<T, U>(_ t: T) -> U
+            where T: Equatable,
+                U: Equatable
+            {
+                b
+            }
+            protocol C {
+                func d<T>(_ t: T) where T: Equatable
+                func e()
+            }
+            open(f)
+            """)
+        let file = Scanner(source).file()
+        XCTAssertEqual(file.functions.map { source.code($0.body ?? 0..<0) }, ["b"])
+        XCTAssertEqual(file.types[0].functions.map(\.name), ["d", "e"])
+        XCTAssertEqual(file.members.other.map(source.code), ["open(f)"])
+    }
+
+    func testACommaInTypeArgumentsDoesNotSplit() throws {
+        let split = { (text: String) in
+            let source = try Tokenizer.read("a.swift", text)
+            return Scanner(source).split(0..<source.tokens.count - 1).map(source.code)
+        }
+        XCTAssertEqual(try split("A<Int, B??>(), c"), ["A<Int, B??>()", "c"])
+        XCTAssertEqual(try split("a < b, c > d"), ["a < b", "c > d"])
+    }
+
     func testAnExpressionEndsWithItsLineUnlessTheCodeGoesOn() throws {
         func first(_ text: String) throws -> String {
             let source = try Tokenizer.read("a.swift", text)
@@ -112,14 +161,8 @@ final class SyntaxTests: XCTestCase {
         XCTAssertEqual(try first("a\n ? b\n : c\nd"), "a ? b : c")
         XCTAssertEqual(try first("a\n .b { \n c\n }\nd"), "a .b { c }")
         XCTAssertEqual(try first("f(1,\n2), 3"), "f(1, 2)")
-    }
-
-    func testJson() throws {
-        let text = #"{"a": [1, -2.5e2, true, null], "b": "\u00e9\ud83d\ude00\n\"", "c": {}}"#
-        XCTAssertEqual(try JsonReader.read(text), ["a": [1, -250, true, nil], "b": "é😀\n\"", "c": [:]])
-        XCTAssertEqual(try JsonReader.read(try JsonReader.read(text).description), try JsonReader.read(text))
-        for bad in ["", "[1", "{\"a\" 1}", "nope", "\"a", "[1] 2", "[nan]"] {
-            XCTAssertThrowsError(try JsonReader.read(bad), bad)
-        }
+        XCTAssertEqual(try first("if a { 1 }\nelse\n{ 2 }\nb"), "if a { 1 } else { 2 }")
+        XCTAssertEqual(try first("a >\n b\nc"), "a > b")
+        XCTAssertEqual(try first("a as Set<Int>\nb"), "a as Set<Int>")
     }
 }

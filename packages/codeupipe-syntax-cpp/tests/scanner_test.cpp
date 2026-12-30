@@ -76,4 +76,13 @@ int main() { struct Local : Filter {}; }
     CHECK_EQ(local[0].bases, (std::vector<std::string>{"Filter"}));
 }
 
+TEST(code_that_is_not_complete_does_not_stop_the_reader) {
+    // The compiler refuses these. The reader must come to an end.
+    for (const char* text : {"A() : a", "struct A { A() : a; };", "struct A", "template <", "class A : B<",
+                             "void f()", "namespace", "requires", "operator", "x = ", "using", "typedef"}) {
+        const Source source = Tokenizer::read("a.cpp", text);
+        CHECK(Scanner(source).file().namespaces.empty());
+    }
+}
+
 int main() { return check::run(); }

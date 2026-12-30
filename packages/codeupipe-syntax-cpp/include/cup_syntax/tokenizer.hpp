@@ -87,18 +87,39 @@ class Tokenizer {
         code_on_line_ = code_on_line_ || !alone;
     }
 
-    // The end of a line of the preprocessor. A backslash carries it on.
+    // The end of a line. A backslash carries it on.
     std::size_t end_of_line() const {
         std::size_t end = at_;
+        while (end < text_.size() && text_[end] != '\n') end = after_character(end);
+        return std::min(end, text_.size());
+    }
+
+    // The end of the code of a line of the preprocessor: a "//" comment after it can be a marker.
+    std::size_t end_of_directive() const {
+        std::size_t end = at_;
+        char quote = '\0';
         while (end < text_.size() && text_[end] != '\n') {
-            if (text_[end] == '\\') end += text_.substr(end + 1).starts_with("\r\n") ? 2 : 1;
-            ++end;
+            const std::string_view rest = text_.substr(end);
+            if (quote == '\0' && rest.starts_with("//")) break;
+            if (quote == '\0' && rest.starts_with("/*")) {
+                end = std::min(text_.find("*/", end + 2), text_.size() - 2) + 2;
+                continue;
+            }
+            if (text_[end] == '"') quote = quote == '\0' ? '"' : '\0';
+            end = after_character(end);
         }
         return std::min(end, text_.size());
     }
 
+    // With a backslash, the character after it too.
+    std::size_t after_character(std::size_t at) const {
+        if (text_[at] != '\\') return at + 1;
+        return at + (text_.substr(at + 1).starts_with("\r\n") ? 3 : 2);
+    }
+
     void directive() {
-        const std::string_view line = text_.substr(at_, end_of_line() - at_);
+        const std::size_t end_of_code = end_of_directive();
+        const std::string_view line = text_.substr(at_, end_of_code - at_);
         std::string_view rest = line.substr(1);
         const auto trim = [&rest] {
             while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) rest.remove_prefix(1);
@@ -124,10 +145,8 @@ class Tokenizer {
                 source_.includes.push_back({std::string(rest.substr(0, end + 1)), line_});
             }
         }
-        // A comment after a directive can be a marker, so only the code of the line is skipped.
-        const std::size_t note = line.find("//");
-        to(at_ + (note == std::string_view::npos ? line.size() : note));
-        code_on_line_ = note != std::string_view::npos;
+        to(end_of_code);
+        code_on_line_ = peek() == '/';
     }
 
     bool reads() const {
@@ -191,12 +210,8 @@ class Tokenizer {
 
     std::size_t quoted(std::size_t open, int line, int column) const {
         const char quote = text_[open];
-        for (std::size_t at = open + 1; at < text_.size() && text_[at] != '\n'; ++at) {
-            if (text_[at] == '\\') {
-                ++at;
-            } else if (text_[at] == quote) {
-                return at + 1;
-            }
+        for (std::size_t at = open + 1; at < text_.size() && text_[at] != '\n'; at = after_character(at)) {
+            if (text_[at] == quote) return at + 1;
         }
         if (!reads()) return end_of_line();
         throw SyntaxError(quote == '"' ? "a string has no end" : "a character has no end", line, column);

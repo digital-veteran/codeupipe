@@ -8,7 +8,10 @@ struct ModuleParts {
     private let module: String
     private(set) var helpers: [String] = []
     private(set) var extensions: [String] = []
-    private var names: Set<String> = []
+    /// Each name with the declarations that it means.
+    private var names: [String: [String]] = [:]
+    /// The file of each member that an extension adds: "String.shout()".
+    private var members: [String: String] = [:]
     private var written: Set<String> = []
     private var found: Set<String> = []
 
@@ -18,8 +21,11 @@ struct ModuleParts {
     }
 
     /// The names that each module has.
-    private static let taken: Set<String> = [
+    static let taken: Set<String> = [
         "Value", "State", "StepFailure", "Observer", "run", "runAsync", "runObserved",
+        // What the code of each module uses.
+        "Array", "Bool", "CancellationError", "ContinuousClock", "CustomStringConvertible", "Dictionary", "Double",
+        "Duration", "Equatable", "Error", "Int", "Int64", "Optional", "Sendable", "String", "Swift", "abs",
     ]
     private static let library: Set<String> = [
         "Payload", "Pipeline", "PipelineOf", "State", "StepFailure", "KeyPredicate", "KeyType", "Filter", "FilterOf", "Tap",
@@ -39,7 +45,29 @@ struct ModuleParts {
         }.sorted()
     }
 
-    func isHelper(_ name: String) -> Bool { names.contains(name) }
+    func isHelper(_ name: String) -> Bool { names[name] != nil }
+
+    /// An operator of the files is a function outside of a type, which a module does not have.
+    // cup: allow-plain part of LowerStepsFilter
+    func noOperators(_ file: SourceFile, _ range: Range<Int>) throws {
+        let code = file.code
+        var i = range.lowerBound
+        while i < range.upperBound {
+            var end = i + 1
+            if code.at(i).kind == .symbol && !code.at(i).at(ModuleParts.brackets) {
+                while code.at(end).kind == .symbol && !code.hasSpaceBefore(end) && !code.at(end).at(ModuleParts.brackets) {
+                    end += 1
+                }
+                if index.declaresOperator(code.code(i..<end)) {
+                    throw Refusal(
+                        file, i, "an operator of the files is not compiled. Write a function, or declare it in its type")
+                }
+            }
+            i = end
+        }
+    }
+
+    private static let brackets: Set<String> = ["(", ")", "[", "]", "{", "}", ",", ";", ":", "."]
 
     /// Looks at a name in code of the module: a declaration of the files goes into the module too, and "Shop." before a name
     /// goes away. Code outside of the enum gives its name before one of its members.
@@ -54,11 +82,11 @@ struct ModuleParts {
         let isMember = code.at(i - 1).at(".", "?.") && !index.isModule(file, i - 2)
         if isMember {
             // A type of the files can have an extension: "price.cents()".
-            for unit in index.extensions({ $0.members.has(name) && $0.name != "Payload" }) { try extend(unit) }
+            for unit in index.extensions(with: name, from: file) where unit.type!.name != "Payload" { try extend(unit) }
             return
         }
         if isLabel(code, i) { return }
-        let units = index.units(name)
+        let units = index.units(name, from: file)
         if units.isEmpty {
             if ModuleParts.library.contains(name) {
                 throw Refusal(
@@ -86,26 +114,48 @@ struct ModuleParts {
         if ModuleParts.taken.contains(name) || name.hasPrefix("cup") || name == module {
             throw Refusal(file, i, "`\(name)` is a name of the module too. Give it another name")
         }
-        if !names.insert(name).inserted { return }
+        if let before = names[name] {
+            if before == units.map(\.id) { return }
+            throw Refusal(
+                file, i, "`\(name)` is not the same in two files, and the module is one file. Give one another name")
+        }
+        names[name] = units.map(\.id)
         for unit in units {
             if unit.isStep { throw Refusal(file, i, "a step that uses another step is not compiled. Nest a pipeline") }
-            if unit.isVariable { throw Refusal(file, i, "`\(name)` is a variable of the program. Use a constant") }
+            if unit.isVariable || unit.type.flatMap({ index.staticState(unit.file, $0) }) != nil {
+                throw Refusal(file, i, "`\(name)` is a variable of the program. Use a constant")
+            }
             if unit.file.code.path != units[0].file.code.path {
                 throw Refusal(file, i, "`\(name)` is declared in two files")
             }
+            // "let a = 1, b = 2" is one declaration with two names.
+            if !written.insert(unit.id).inserted { continue }
             use(unit.file)
             let isType = unit.type != nil || unit.file.file.members.aliases.contains { $0.name == name }
             helpers.append(try declaration(unit, isStatic: !isType))
-            if unit.type != nil { for one in index.extensions({ $0.name == name }) { try extend(one) } }
+            if unit.type != nil { for one in index.extensions(of: name, from: unit.file) { try extend(one) } }
         }
     }
 
     // cup: allow-plain part of LowerStepsFilter
     private mutating func extend(_ unit: SourceIndex.Unit) throws {
         let type = unit.type!
-        if index.units(type.name).contains(where: \.isStep) || !written.insert(unit.id).inserted { return }
+        if index.units(type.name, from: unit.file).contains(where: \.isStep) || !written.insert(unit.id).inserted { return }
         use(unit.file)
         let code = unit.file.code
+        try unit.file.noConditions(unit.all)
+        try noOperators(unit.file, unit.all)
+        if let one = index.staticState(unit.file, type) {
+            throw Refusal(unit.file, one.nameAt, "`\(one.name)` is a variable of the program. Use a constant")
+        }
+        for (name, at) in type.functions.map({ ($0.name + $0.parameters.map { code.line($0.type) }.description, $0.nameAt) })
+            + type.variables.map({ ($0.name, $0.nameAt) })
+        {
+            let other = members.updateValue(code.path, forKey: "\(type.name).\(name)")
+            if let other, other != code.path {
+                throw Refusal(unit.file, at, "two files add the same member to `\(type.name)`, and the module is one file")
+            }
+        }
         var rewrite = Rewrite(unit.file, unit.all)
         // One that adds a protocol has no "private" of its own.
         let isPlain = type.supertypes.isEmpty
@@ -115,35 +165,32 @@ struct ModuleParts {
         for i in shown where i < type.nameAt || isPlain { rewrite.putUpTo(i..<i + 1, "") }
         if isPlain { rewrite.before(afterAttributes(unit.file, unit.all.lowerBound), "fileprivate ") }
         // A name that the extension gives to a value of its own.
-        let own = Set(
-            unit.all.filter { code.at($0 - 1).at("let", "var", "func", "for") || code.at($0 + 1).at("in") }.map {
-                code.at($0).text
-            }
-                + type.functions.flatMap { $0.parameters.map(\.name) }
-                + type.initializers.flatMap { $0.parameters.map(\.name) })
+        let own = Locals(code).names(unit.all)
         for i in unit.all where code.at(i).isWord && !rewrite.has(i) && !own.contains(code.at(i).text) {
             try look(unit.file, i, &rewrite, outside: true)
         }
-        extensions.append(rewrite.text())
+        extensions.append(try rewrite.text())
     }
 
     // cup: allow-plain part of LowerStepsFilter
     private mutating func declaration(_ unit: SourceIndex.Unit, isStatic: Bool) throws -> String {
         var rewrite = Rewrite(unit.file, unit.all)
         let code = unit.file.code
+        try unit.file.noConditions(unit.all)
+        try noOperators(unit.file, unit.all)
         ModuleParts.makePrivate(&rewrite, unit.file, unit.all, isStatic: isStatic)
         for i in unit.all where code.at(i).isWord && !rewrite.has(i) { try look(unit.file, i, &rewrite) }
-        return rewrite.text()
+        return try rewrite.text()
     }
 
     /// The code of an argument of a step, with the constants that it uses.
     // cup: allow-plain part of LowerStepsFilter
     mutating func argument(_ use: StepUse, _ code: String) throws -> String {
-        let file = SourceFile(try Tokenizer.read("(an argument)", code))
+        let file = SourceFile(try Tokenizer.read("(an argument)", code), home: use.madeIn.code.path)
         let all = 0..<file.code.tokens.count - 1
         var rewrite = Rewrite(file, all)
         for i in all where file.code.at(i).isWord { try look(file, i, &rewrite) }
-        return rewrite.text()
+        return try rewrite.text()
     }
 
     private func afterAttributes(_ file: SourceFile, _ first: Int) -> Int { ModuleParts.afterAttributes(file, first) }

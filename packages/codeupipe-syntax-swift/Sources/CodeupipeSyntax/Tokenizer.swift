@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 /// Reads the text of a Swift file as tokens. Of an `#if` with an `#else`, it reads the first branch.
 public struct Tokenizer {
     private let text: [Unicode.Scalar]
@@ -22,8 +21,10 @@ public struct Tokenizer {
     private init(_ text: String) {
         // The three kinds of line end are one.
         var scalars: [Unicode.Scalar] = []
-        for scalar in text.unicodeScalars where scalar != "\r" { scalars.append(scalar) }
-        self.text = scalars
+        for scalar in text.unicodeScalars where scalar != "\n" || scalars.last != "\r" { scalars.append(scalar) }
+        // A file can start with the mark of its encoding.
+        if scalars.first == "\u{FEFF}" { scalars.removeFirst() }
+        self.text = scalars.map { $0 == "\r" ? "\n" : $0 }
     }
 
     private func char(_ index: Int) -> Unicode.Scalar { index < text.count ? text[index] : "\0" }
@@ -198,14 +199,15 @@ public struct Tokenizer {
             let before = tokens.last
             let isValue =
                 before.map { $0.kind != .symbol && !$0.at(Tokenizer.beforeValue) || $0.at(")", "]", "}", "!", "?") } ?? false
-            if isValue || char(i + 1).properties.isWhitespace || char(i + 1) == "=" { return nil }
+            // "(/)" gives the operator to a function.
+            if isValue || char(i + 1).properties.isWhitespace || char(i + 1) == "=" || char(i + 1) == ")" { return nil }
         }
         i += 1
         while i < text.count && (text[i] != "\n" || !hashes.isEmpty) {
             if text[i] == "\\" {
                 i += 2
             } else if starts("/" + hashes, i) {
-                return i + 1 + hashes.count
+                return hashes.isEmpty && text[i - 1].properties.isWhitespace ? nil : i + 1 + hashes.count
             } else {
                 i += 1
             }
@@ -224,13 +226,14 @@ public struct Tokenizer {
         var end = at
         while char(end) == "#" { end += 1 }
         let hashes = String(repeating: "#", count: end - at)
-        let isLong = starts("\"\"\"", end)
+        let isLong = starts("\"\"\"", end) && !isShort(end, hashes)
         let mark = (isLong ? "\"\"\"" : "\"") + hashes
         end += isLong ? 3 : 1
         while !starts(mark, end) {
             if end >= text.count || (!isLong && text[end] == "\n") { throw started }
             if starts("\\" + hashes + "(", end) {
                 add(.template, end)
+                if open.count >= 500 { throw failHere("too many brackets") }
                 open.append(add(.symbol, end + 2 + hashes.count))
                 let depth = open.count
                 while open.count >= depth {
@@ -252,11 +255,23 @@ public struct Tokenizer {
         }
     }
 
+    /// #"""# has one quote in it. It is not the start of a string of more than one line.
+    private func isShort(_ quotes: Int, _ hashes: String) -> Bool {
+        if hashes.isEmpty { return false }
+        var i = quotes + 2
+        while i < text.count && text[i] != "\n" {
+            if starts("\"" + hashes, i) { return true }
+            i += 1
+        }
+        return false
+    }
+
     private mutating func symbol() throws {
         let name = Tokenizer.symbols.first { starts($0, at) }
         let index = add(.symbol, at + (name?.unicodeScalars.count ?? 1))
         let text = tokens[index].text
         if ["(", "[", "{"].contains(text) {
+            if open.count >= 500 { throw fail("too many brackets", tokens[index]) }
             open.append(index)
         } else if [")", "]", "}"].contains(text) {
             guard let first = open.popLast() else { throw fail("'\(text)' closes nothing", tokens[index]) }

@@ -4,6 +4,7 @@ import Foundation
 import Yams
 
 /// Reads the layout, in YAML or JSON (JSON is YAML). A key that is two times in one mapping is refused.
+/// The types are those of YAML 1.2: "yes" and "2026-01-02" are texts.
 ///
 /// Reads root and layoutPath. Writes layout.
 struct ReadLayoutFilter: FilterOf {
@@ -14,7 +15,12 @@ struct ReadLayoutFilter: FilterOf {
         }
         let layout: Value
         do {
-            layout = value(try Yams.load(yaml: text))
+            let node = try Yams.compose(yaml: text, try ReadLayoutFilter.types())
+            var left = 100_000
+            if let node { try measure(node, 0, &left) }
+            layout = value(node?.any)
+        } catch let refusal as CannotRead {
+            throw Refusal("\(name) cannot be read: \(refusal.message)")
         } catch YamlError.duplicatedKeysInMapping(let keys, let context) {
             // The mark is that of the mapping. The second place of the key is after it.
             let key = keys.first ?? ""
@@ -29,6 +35,32 @@ struct ReadLayoutFilter: FilterOf {
             throw Refusal("\(name) is not a mapping. It starts with keys such as lang: and components:.")
         }
         run.layout = map
+    }
+
+    private struct CannotRead: Error { let message: String }
+
+    /// An alias in an alias in an alias can be very many values.
+    private func measure(_ node: Node, _ depth: Int, _ left: inout Int) throws {
+        left -= 1
+        if depth > 50 || left < 0 { throw CannotRead(message: "it is too large.") }
+        switch node {
+        case .mapping(let map):
+            for (key, value) in map {
+                // The reader stops the program on such a key.
+                guard key.scalar != nil else { throw CannotRead(message: "a key is not a text.") }
+                try measure(key, depth + 1, &left)
+                try measure(value, depth + 1, &left)
+            }
+        case .sequence(let list): for one in list { try measure(one, depth + 1, &left) }
+        default: break
+        }
+    }
+
+    private static func types() throws -> Resolver {
+        try Resolver.default.removing(.timestamp).removing(.value)
+            .replacing(.bool, with: "^(?:true|True|TRUE|false|False|FALSE)$")
+            .replacing(.int, with: "^(?:[-+]?(?:0|[1-9][0-9]*))$")
+            .replacing(.float, with: "^(?:[-+]?(?:\\.[0-9]+|[0-9]+(?:\\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?)$")
     }
 
     private func value(_ given: Any?) -> Value {

@@ -69,8 +69,17 @@ class JsonReader {
         double number = 0;
         const char* start = text_.data() + at_;
         const auto [end, error] = std::from_chars(start, text_.data() + text_.size(), number);
-        const bool digit = *start == '-' || (*start >= '0' && *start <= '9');
-        if (error != std::errc() || !digit) fail("no value");
+        if (error != std::errc()) fail("no value");
+        // from_chars also reads "inf", "01" and "1.", which are not JSON.
+        const std::string_view digits(start + (*start == '-' ? 1 : 0), end);
+        const auto is_digit = [&](std::size_t at) {
+            return at < digits.size() && digits[at] >= '0' && digits[at] <= '9';
+        };
+        const std::size_t dot = digits.find('.');
+        if (!is_digit(0) || (digits[0] == '0' && is_digit(1)) ||
+            (dot != std::string_view::npos && !is_digit(dot + 1))) {
+            fail("no value");
+        }
         at_ += static_cast<std::size_t>(end - start);
         return number;
     }
@@ -118,8 +127,10 @@ class JsonReader {
                 out += to[found];
             } else if (escape == 'u') {
                 std::uint32_t code = hex();
-                if (code >= 0xD800 && code < 0xDC00 && word("\\u")) {
-                    code = 0x10000 + ((code - 0xD800) << 10) + (hex() - 0xDC00);
+                if (code >= 0xD800 && code < 0xE000) {  // the first half of a pair, which needs its second
+                    const std::uint32_t second = code < 0xDC00 && word("\\u") ? hex() : 0;
+                    if (second < 0xDC00 || second >= 0xE000) fail("a half of a \\u pair");
+                    code = 0x10000 + ((code - 0xD800) << 10) + (second - 0xDC00);
                 }
                 utf8(out, code);
             } else {

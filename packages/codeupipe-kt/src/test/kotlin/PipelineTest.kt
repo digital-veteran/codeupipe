@@ -67,7 +67,26 @@ class PipelineTest {
     }
 
     @Test
-    fun `a failure of a Hook or of a Predicate stops the run`() {
+    fun `a Hook that fails before or after a step fails the step, and the Hooks see it`() {
+        for ((event, executed) in mapOf("before" to emptyList(), "after" to listOf("SetFilter"))) {
+            val events = mutableListOf<String>()
+            val pipeline = Pipeline()
+            pipeline.useHook(EventHook(events))
+            pipeline.useHook(FailHook(event, "SetFilter"))
+            pipeline.addFilter(SetFilter("a", 1))
+            pipeline.observe(timing = true)
+            for (run in listOf<() -> Payload>({ pipeline.run(Payload()) }, { await { pipeline.runAsync(Payload()) } })) {
+                events.clear()
+                assertEquals("hook down", assertFailsWith<IllegalStateException> { run() }.message)
+                assertEquals(listOf("error:SetFilter:hook down", "error::hook down"), events.takeLast(2), event)
+                assertEquals(executed, pipeline.state.executed)
+                assertEquals(setOf("SetFilter"), pipeline.state.timings.keys)
+            }
+        }
+    }
+
+    @Test
+    fun `a failure of a Predicate stops the run`() {
         val pipeline = Pipeline()
         pipeline.addValve(
             object : codeupipe.Predicate {

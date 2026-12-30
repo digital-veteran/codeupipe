@@ -2,6 +2,7 @@
 import codeupipe.KeyPredicate
 import codeupipe.KeyType
 import codeupipe.Payload
+import org.junit.jupiter.api.Timeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,6 +44,18 @@ class PayloadTest {
     fun `a value with no number to change is kept as it is`() {
         val list = listOf("a", listOf(1.5), null)
         assertSame(list, Payload("list" to list).get("list"))
+    }
+
+    @Test
+    @Timeout(10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    fun `a deep value takes a short time`() {
+        var given: Any? = 1
+        var wanted: Any? = 1.0
+        repeat(200) {
+            given = if (it % 2 == 0) listOf("a", given) else mapOf("a" to "a", "b" to given)
+            wanted = if (it % 2 == 0) listOf("a", wanted) else mapOf("a" to "a", "b" to wanted)
+        }
+        assertEquals(wanted, Payload("deep" to given).get("deep"))
     }
 
     @Test

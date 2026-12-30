@@ -349,77 +349,83 @@ public enum Everything {
         defer { state = watch.state }
         for observer in watch.observers { try observer.before("", payload) }
 
-        try watch.before("CleanFilter", payload)
-        let ran1: Bool
         do {
-            ran1 = cupStep1When.test(payload)
-            if ran1 { try cupStep1.call(&payload) }
+            try watch.before("CleanFilter", payload)
+            let ran = cupStep1When.test(payload)
+            if ran { try cupStep1.call(&payload) }
+            try watch.after("CleanFilter", ran, payload)
         } catch {
             try watch.failed("CleanFilter", error, payload)
             throw error
         }
-        try watch.after("CleanFilter", ran1, payload)
 
-        try watch.before("GreetFilter", payload)
-        let ran2: Bool
-        ran2 = cupStep2When.test(payload)
-        if ran2 { cupStep2.call(&payload) }
-        try watch.after("GreetFilter", ran2, payload)
-
-        try watch.before("AppendFilter", payload)
         do {
+            try watch.before("GreetFilter", payload)
+            let ran = cupStep2When.test(payload)
+            if ran { cupStep2.call(&payload) }
+            try watch.after("GreetFilter", ran, payload)
+        } catch {
+            try watch.failed("GreetFilter", error, payload)
+            throw error
+        }
+
+        do {
+            try watch.before("AppendFilter", payload)
             try cupStep3.call(&payload)
+            try watch.after("AppendFilter", true, payload)
         } catch {
             try watch.failed("AppendFilter", error, payload)
             throw error
         }
-        try watch.after("AppendFilter", true, payload)
 
-        try watch.before("AppendFilter#2", payload)
         do {
+            try watch.before("AppendFilter#2", payload)
             try cupStep4.call(&payload)
+            try watch.after("AppendFilter#2", true, payload)
         } catch {
             try watch.failed("AppendFilter#2", error, payload)
             throw error
         }
-        try watch.after("AppendFilter#2", true, payload)
 
-        try watch.before("AppendFilter#3", payload)
         do {
+            try watch.before("AppendFilter#3", payload)
             try cupStep5.call(&payload)
+            try watch.after("AppendFilter#3", true, payload)
         } catch {
             try watch.failed("AppendFilter#3", error, payload)
             throw error
         }
-        try watch.after("AppendFilter#3", true, payload)
 
-        try watch.before("CopyFilter", payload)
-        let ran6: Bool
-        ran6 = payload.note != nil
-        if ran6 { cupStep6.call(&payload) }
-        try watch.after("CopyFilter", ran6, payload)
-
-        try watch.before("CleanFilter#2", payload)
-        let ran7: Bool
         do {
-            ran7 = payload.qty?.number != nil
-            if ran7 { try cupStep7.call(&payload) }
+            try watch.before("CopyFilter", payload)
+            let ran = payload.note != nil
+            if ran { cupStep6.call(&payload) }
+            try watch.after("CopyFilter", ran, payload)
+        } catch {
+            try watch.failed("CopyFilter", error, payload)
+            throw error
+        }
+
+        do {
+            try watch.before("CleanFilter#2", payload)
+            let ran = payload.qty?.number != nil
+            if ran { try cupStep7.call(&payload) }
+            try watch.after("CleanFilter#2", ran, payload)
         } catch {
             try watch.failed("CleanFilter#2", error, payload)
             throw error
         }
-        try watch.after("CleanFilter#2", ran7, payload)
 
-        try watch.before("InnerPipeline", payload)
         do {
+            try watch.before("InnerPipeline", payload)
             var inner = payload
             try cupStep8(&inner)
             payload = inner
+            try watch.after("InnerPipeline", true, payload)
         } catch {
             try watch.failed("InnerPipeline", error, payload)
             throw error
         }
-        try watch.after("InnerPipeline", true, payload)
 
         do {
             try cupStep9.observe(payload)

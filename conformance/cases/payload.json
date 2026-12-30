@@ -58,50 +58,6 @@
     }
   },
   {
-    "id": "payload/a-copied-key-keeps-its-type",
-    "steps": [
-      {
-        "kind": "filter",
-        "name": "c",
-        "op": "copy",
-        "from": "text",
-        "to": "n"
-      },
-      {
-        "kind": "valve",
-        "name": "v",
-        "when": {
-          "op": "equals",
-          "key": "n",
-          "value": 5
-        },
-        "filter": {
-          "op": "set",
-          "key": "was_number",
-          "value": true
-        }
-      }
-    ],
-    "input": {
-      "text": "5"
-    },
-    "expect": {
-      "output": {
-        "text": "5",
-        "n": "5"
-      },
-      "state": {
-        "executed": [
-          "c"
-        ],
-        "skipped": [
-          "v"
-        ],
-        "errors": []
-      }
-    }
-  },
-  {
     "id": "payload/nested-input-is-never-mutated",
     "steps": [
       {
@@ -283,6 +239,100 @@
     }
   },
   {
+    "id": "payload/a-copied-key-keeps-its-type",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "c",
+        "op": "copy",
+        "from": "text",
+        "to": "n"
+      },
+      {
+        "kind": "valve",
+        "name": "v",
+        "when": {
+          "op": "equals",
+          "key": "n",
+          "value": 5
+        },
+        "filter": {
+          "op": "set",
+          "key": "was_number",
+          "value": true
+        }
+      }
+    ],
+    "input": {
+      "text": "5"
+    },
+    "expect": {
+      "output": {
+        "text": "5",
+        "n": "5"
+      },
+      "state": {
+        "executed": [
+          "c"
+        ],
+        "skipped": [
+          "v"
+        ],
+        "errors": []
+      }
+    }
+  },
+  {
+    "id": "payload/a-key-can-change-type",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "number",
+        "op": "set",
+        "key": "n",
+        "value": 1
+      },
+      {
+        "kind": "filter",
+        "name": "text",
+        "op": "set",
+        "key": "n",
+        "value": "one"
+      }
+    ],
+    "input": {},
+    "expect": {
+      "output": {
+        "n": "one"
+      }
+    }
+  },
+  {
+    "id": "payload/merge-writes-values-of-several-types",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "m",
+        "op": "merge",
+        "value": {
+          "a": "two",
+          "b": true,
+          "c": null
+        }
+      }
+    ],
+    "input": {
+      "a": "one"
+    },
+    "expect": {
+      "output": {
+        "a": "two",
+        "b": true,
+        "c": null
+      }
+    }
+  },
+  {
     "id": "payload/to-dict-gives-every-key-as-it-is-then",
     "steps": [
       {
@@ -353,56 +403,6 @@
           "a": 9,
           "unread": "x"
         }
-      }
-    }
-  },
-  {
-    "id": "payload/a-key-can-change-type",
-    "steps": [
-      {
-        "kind": "filter",
-        "name": "number",
-        "op": "set",
-        "key": "n",
-        "value": 1
-      },
-      {
-        "kind": "filter",
-        "name": "text",
-        "op": "set",
-        "key": "n",
-        "value": "one"
-      }
-    ],
-    "input": {},
-    "expect": {
-      "output": {
-        "n": "one"
-      }
-    }
-  },
-  {
-    "id": "payload/merge-writes-values-of-several-types",
-    "steps": [
-      {
-        "kind": "filter",
-        "name": "m",
-        "op": "merge",
-        "value": {
-          "a": "two",
-          "b": true,
-          "c": null
-        }
-      }
-    ],
-    "input": {
-      "a": "one"
-    },
-    "expect": {
-      "output": {
-        "a": "two",
-        "b": true,
-        "c": null
       }
     }
   }

@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 package codeupipecompile
 
 import "context"
@@ -13,7 +12,7 @@ type TypeKeysFilter struct{}
 
 func (TypeKeysFilter) Call(ctx context.Context, run *CompileRun) error {
 	run.Keys = &Keys{}
-	writer := &stepWriter{run: run, uses: &ModuleUses{Imports: map[string]string{}}, typing: true}
+	writer := &stepWriter{run: run, uses: newModuleUses(), typing: true}
 	if _, err := writer.pipeline(run.Plan); err != nil {
 		return err
 	}

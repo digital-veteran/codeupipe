@@ -91,7 +91,9 @@ struct AnalyzeStepsFilter: FilterOf {
             }
             if code.at(i).at(wanted) && !code.at(i - 1).at(".", "?.") {
                 // A parameter of a closure, or of a loop.
-                if code.at(i + 1).at("in", ",") { return nil }
+                if code.at(i + 1).at("in", ",") || (code.at(i + 1).at(":") && !code.at(i - 1).at("let", "var")) {
+                    return nil
+                }
                 var equals = i + 1
                 if code.at(equals).at(":") && code.at(i - 1).at("let", "var") {
                     equals = Scanner(code).afterType(equals + 1, from)
@@ -101,6 +103,8 @@ struct AnalyzeStepsFilter: FilterOf {
                     guard let found = classify(body, value, i, depth + 1) else { return nil }
                     return Verdict(rule: found.rule, subject: wanted, problem: found.problem, at: name)
                 }
+                // "if let step {", or one that gets its value later.
+                if code.at(i - 1).at("let", "var") { return nil }
             }
             i -= 1
         }

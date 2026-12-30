@@ -86,19 +86,14 @@ impl ResolvePipelineFilter {
         }
     }
 
-    /// The Predicate of a Valve. `settings` are the settings that a key can name.
-    fn predicate(
-        sources: &[Source],
-        path: &str,
-        expr: &Expr,
-        settings: &[(String, Expr)],
-    ) -> Result<Step, Refusal> {
+    /// The Predicate of a Valve.
+    fn predicate(sources: &[Source], path: &str, expr: &Expr) -> Result<Step, Refusal> {
         if !Self::has_type(sources, "KeyPredicate") {
-            if let Some(test) = key_test(path, expr, settings) {
+            if let Some(test) = key_test(path, expr) {
                 return Ok(test?.step(Place::of(path, expr.span())));
             }
         }
-        Self::step(sources, path, expr, Role::Predicate, settings)
+        Self::step(sources, path, expr, Role::Predicate)
     }
 
     /// The name of the trait of a step: `Filter`, `AsyncFilter`, `Tap`, or `AsyncTap`.
@@ -142,13 +137,7 @@ impl ResolvePipelineFilter {
     }
 
     /// `T`, `T { field: literal }`, or `T::new(literal, ...)` to a step.
-    fn step(
-        sources: &[Source],
-        path: &str,
-        expr: &Expr,
-        role: Role,
-        given: &[(String, Expr)],
-    ) -> Result<Step, Refusal> {
+    fn step(sources: &[Source], path: &str, expr: &Expr, role: Role) -> Result<Step, Refusal> {
         let place = Place::of(path, expr.span());
         let fix = "Make the step as T, as T { field: literal }, or as T::new(literal, ...)";
         let (type_name, settings) = match expr {
@@ -158,7 +147,7 @@ impl ResolvePipelineFilter {
                 let types = Self::fields(sources, &name);
                 let mut settings = Vec::new();
                 for field in &literal.fields {
-                    let value = plain_value(&field.expr, given);
+                    let value = plain_value(&field.expr);
                     if !Self::is_literal(&value) {
                         return Err(Refusal::new(
                             Place::of(path, field.expr.span()),
@@ -194,7 +183,7 @@ impl ResolvePipelineFilter {
                 }
                 let name = func.path.segments[0].ident.to_string();
                 let constructor = func.path.segments[1].ident.to_string();
-                let args: Vec<Expr> = call.args.iter().map(|a| plain_value(a, given)).collect();
+                let args: Vec<Expr> = call.args.iter().map(plain_value).collect();
                 for (arg, value) in call.args.iter().zip(&args) {
                     if !Self::is_literal(value) {
                         return Err(Refusal::new(
@@ -459,14 +448,14 @@ impl ResolvePipelineFilter {
             let args: Vec<&Expr> = call.args.iter().collect();
             let plan = match (call.method.to_string().as_str(), args.as_slice()) {
                 ("add_filter", [step]) => {
-                    StepPlan::Filter(Self::step(sources, &source.path, step, Role::Filter, &[])?)
+                    StepPlan::Filter(Self::step(sources, &source.path, step, Role::Filter)?)
                 }
                 ("add_tap", [step]) => {
-                    StepPlan::Tap(Self::step(sources, &source.path, step, Role::Tap, &[])?)
+                    StepPlan::Tap(Self::step(sources, &source.path, step, Role::Tap)?)
                 }
                 ("add_valve", [predicate, filter]) => StepPlan::Valve(
-                    Self::predicate(sources, &source.path, predicate, &[])?,
-                    Self::step(sources, &source.path, filter, Role::Filter, &[])?,
+                    Self::predicate(sources, &source.path, predicate)?,
+                    Self::step(sources, &source.path, filter, Role::Filter)?,
                 ),
                 ("use_hook", [hook]) => {
                     if within.len() > 1 {

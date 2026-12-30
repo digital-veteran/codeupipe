@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """Static export must refuse, loudly, every shape it cannot reproduce.
 
 Each shape here used to export "successfully" and then behave differently
@@ -15,6 +16,7 @@ import pytest
 from codeupipe import Hook, Payload, Pipeline
 from codeupipe.compile import build_export_pipeline_v2
 from codeupipe.compile.errors import UnsupportedFilterShape
+from codeupipe.core.valve import Valve
 
 LOWERINGS = ["steps", "inline"]
 
@@ -115,6 +117,19 @@ class TestHooksAreRefused:
         outer = Pipeline()
         outer.add_pipeline(inner)
         assert "SubPipeline" in _refused(outer, lowering)
+
+
+@pytest.mark.parametrize("lowering", LOWERINGS)
+class TestAsyncPredicateIsRefused:
+    """A Predicate is sync (conformance/API.md). ``add_valve`` refuses one, and so does the compiler,
+    for a pipeline that got one in another way."""
+
+    def test_valve_with_an_async_predicate(self, lowering):
+        with pytest.raises(TypeError, match="_AsyncPredicate is async"):
+            _valve(_AsyncPredicate(), _Add())
+        p = _valve(_Always(), _Add())
+        p._steps = [("_Add", Valve(_Add(), _AsyncPredicate()), "valve")]
+        assert "predicate" in _refused(p, lowering)
 
 
 @pytest.mark.parametrize("lowering", LOWERINGS)

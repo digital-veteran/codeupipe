@@ -1,6 +1,7 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <set>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "cup_compile/keys.hpp"
+#include "cup_compile/locals.hpp"
 #include "cup_compile/source_file.hpp"
 #include "cup_compile/source_index.hpp"
 #include "cup_syntax/scanner.hpp"
@@ -155,10 +157,10 @@ class InferKind {
             if (first.is("true") || first.is("false")) return KeyKind::boolean;
             return first.is_word() ? named(first.text, depth) : std::nullopt;
         }
-        if (first.is("this") && range.last == range.first + 3) return named(at(range.last - 1).text, depth);
+        if (first.is("this") && range.last == range.first + 3) return member(at(range.last - 1).text);
         // A name with its namespace: shop::kRate.
         if (at(range.last - 1).is_word() && at(range.last - 2).is("::"))
-            return named(at(range.last - 1).text, depth);
+            return constant(at(range.last - 1).text);
         const std::size_t last = range.last - 1;
         if (!at(last).is(")") && !at(last).is("}")) return std::nullopt;
         std::size_t open = pair(last), name = open - 1;
@@ -173,8 +175,7 @@ class InferKind {
         static const std::set<std::string_view> math{
             "round", "floor", "ceil", "trunc", "fabs", "sqrt", "cbrt", "pow",    "exp",    "log",
             "log2",  "log10", "fmod", "hypot", "sin",  "cos",  "tan",  "lround", "llround"};
-        const Kind declared = of_function(called);
-        if (declared) return declared;
+        if (const auto declared = of_function(called)) return *declared;
         if (math.contains(called)) return KeyKind::number;
         if (called == "to_string" || called == "string") return KeyKind::string;
         if (called == "double" || called == "int" || called == "float") return KeyKind::number;
@@ -191,7 +192,22 @@ class InferKind {
     }
 
     // cup: allow-plain part of TypeKeysFilter: the type of an expression
-    static Kind of_method(std::string_view name) {
+    Kind of_method(std::string_view name) const {
+        const Kind found = of_standard_method(name);
+        // A type of the files can have a method with the same name, that gives another type.
+        bool same = true;
+        index_.each_method([&](const SourceFile& file, const cup_syntax::Function& method) {
+            if (method.name == name)
+                same = same && of_type(file, {method.all.first, method.name_at}) == found;
+        });
+        for (std::size_t i = function_.body->first; i < function_.body->last; ++i) {
+            same = same && !at(i).is("struct") && !at(i).is("class");
+        }
+        return same ? found : std::nullopt;
+    }
+
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
+    static Kind of_standard_method(std::string_view name) {
         if (name == "as_number" || name == "number_or" || name == "size" || name == "length")
             return KeyKind::number;
         if (name == "as_string" || name == "string_or" || name == "substr") return KeyKind::string;
@@ -201,18 +217,26 @@ class InferKind {
         return tests.contains(name) ? Kind(KeyKind::boolean) : std::nullopt;
     }
 
-    // The type that a method of the class, or a function of the files, gives.
+    // The type that a method of the class, or a function of the files, gives. No value when there is none
+    // with that name, and nothing when two of them give two types. cup: allow-plain part of TypeKeysFilter:
+    // the type of an expression
     // cup: allow-plain part of TypeKeysFilter: the type of an expression
-    Kind of_function(std::string_view name) const {
+    std::optional<Kind> of_function(std::string_view name) const {
+        std::optional<Kind> found;
+        const auto add = [&](Kind one) { found = !found || *found == one ? one : Kind(); };
         for (const cup_syntax::Function& method : type_.functions) {
-            if (method.name == name) return of_type(file_, {method.all.first, method.name_at});
+            if (method.name == name) add(of_type(file_, {method.all.first, method.name_at}));
         }
+        if (found) return found;
         for (const SourceIndex::Unit& unit : index_.find_units(std::string(name))) {
+            Kind one;
             for (const cup_syntax::Function& function : unit.file->declarations.functions) {
-                if (function.name == name) return of_type(*unit.file, {function.all.first, function.name_at});
+                if (function.all.first == unit.all.first)
+                    one = of_type(*unit.file, {function.all.first, function.name_at});
             }
+            add(one);
         }
-        return std::nullopt;
+        return found;
     }
 
     // The type of a name: a local, a parameter, a member, or a constant of the files. A name that the
@@ -244,15 +268,25 @@ class InferKind {
                 found = of({i + 2, end}, depth + 1);
             }
         }
-        if (count > 0) return count == 1 ? found : std::nullopt;
-        for (const cup_syntax::Parameter& parameter : function_.parameters) {
-            if (parameter.name == name) return of_type(file_, parameter.type);
-        }
-        for (const cup_syntax::Variable& member : type_.variables) {
-            if (member.name == name) return of_type(file_, member.type);
-        }
-        const auto constant = index_.find_variable(std::string(name));
-        return constant ? of_type(*constant->file, constant->variable->type) : std::nullopt;
+        const auto parameter = std::ranges::find(function_.parameters, name, &cup_syntax::Parameter::name);
+        const auto field = std::ranges::find(type_.variables, name, &cup_syntax::Variable::name);
+        const bool outside = parameter != function_.parameters.end() || field != type_.variables.end() ||
+                             index_.find_variable(std::string(name));
+        // A local can be of another block than the use, which then has the one from outside.
+        if (count > 0) return count == 1 && !outside ? found : std::nullopt;
+        if (declares(file_, *function_.body, name)) return std::nullopt;
+        if (parameter != function_.parameters.end()) return of_type(file_, parameter->type);
+        return field != type_.variables.end() ? member(name) : constant(name);
+    }
+
+    Kind member(std::string_view name) const {
+        const auto found = std::ranges::find(type_.variables, name, &cup_syntax::Variable::name);
+        return found != type_.variables.end() ? of_type(file_, found->type) : std::nullopt;
+    }
+
+    Kind constant(std::string_view name) const {
+        const auto found = index_.find_variable(std::string(name));
+        return found ? of_type(*found->file, found->variable->type) : std::nullopt;
     }
 
     bool starts_after(std::size_t i) const {

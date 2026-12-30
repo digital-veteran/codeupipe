@@ -18,11 +18,12 @@ cup-add --layout cup.layout.yaml
 
 It runs in the root of the project. Exit code: **0** the files are made, **1**
 a file exists, **2** the arguments cannot be used. With 1 or 2 nothing is
-written. With `--layout`, a file that exists is kept.
+written. With `--layout`, a file that exists is kept, and two components whose
+files have names that differ only in the case of their letters are refused.
 
 - **The component** is a file with one class that does nothing. With no
   directory it is in `src/main/kotlin`. The package is the path after
-  `src/main/kotlin/`, or after `src/`.
+  `src/main/kotlin/` (or another `src/<set>/kotlin/`), or after `src/`.
 - **The test** is in `src/test/kotlin` of the same module. It uses
   `kotlin.test`, and fails with `Write the acceptance case for
   DiscountFilter.`

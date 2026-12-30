@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 package codeupipecompile
 
 import "context"
@@ -12,7 +11,7 @@ import "context"
 type LowerStepsFilter struct{}
 
 func (LowerStepsFilter) Call(ctx context.Context, run *CompileRun) error {
-	writer := &stepWriter{run: run, uses: &ModuleUses{Imports: map[string]string{}}}
+	writer := &stepWriter{run: run, uses: newModuleUses()}
 	funcs, err := writer.pipeline(run.Plan)
 	if err != nil {
 		return err

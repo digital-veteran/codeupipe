@@ -69,7 +69,10 @@ public struct JsonReader {
         case "false": return false
         case "null": return .null
         default:
-            guard let c = word.utf8.first, c == 45 || (48...57).contains(c), let number = Double(word), number.isFinite
+            // Double reads more than JSON has, such as "0x10".
+            let isNumber = word.utf8.allSatisfy { (48...57).contains($0) || "+-.eE".utf8.contains($0) }
+            guard let c = word.utf8.first, c == 45 || (48...57).contains(c), isNumber, let number = Double(word),
+                number.isFinite
             else {
                 throw fail(word.isEmpty ? "a value is missing" : "'\(word)' is not a value")
             }
@@ -106,7 +109,9 @@ public struct JsonReader {
     }
 
     private mutating func unit() throws -> UInt32 {
-        guard at + 4 <= text.count, let found = UInt32(String(decoding: text[at..<at + 4], as: UTF8.self), radix: 16) else {
+        guard at + 4 <= text.count, text[at] != UInt8(ascii: "+"),
+            let found = UInt32(String(decoding: text[at..<at + 4], as: UTF8.self), radix: 16)
+        else {
             throw fail("four digits are missing after \\u")
         }
         at += 4
@@ -119,9 +124,15 @@ public struct JsonReader {
         if (0xD800..<0xDC00).contains(code), at + 1 < text.count, text[at] == UInt8(ascii: "\\"),
             text[at + 1] == UInt8(ascii: "u")
         {
+            let start = at
             at += 2
             let low = try unit()
-            code = 0x10000 + ((code - 0xD800) << 10) + (low &- 0xDC00)
+            // The second unit can be a character of its own. The first is then half of nothing.
+            if (0xDC00..<0xE000).contains(low) {
+                code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+            } else {
+                at = start
+            }
         }
         return Character(Unicode.Scalar(code) ?? "\u{FFFD}")
     }

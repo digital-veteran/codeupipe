@@ -30,11 +30,14 @@ private fun compile(given: Array<String>) {
     }
     require(rest.size >= 2) { "usage: codeupipe-compile PATH... PIPELINE [--out FILE] [--package NAME]" }
     // "pricing" for "out/Pricing.kt"
-    val name = out?.let { File(it).nameWithoutExtension.lowercase().replace(Regex("[^a-z0-9]"), "") }?.ifEmpty { null }
+    val name = out?.let { File(it).nameWithoutExtension.lowercase().replace(Regex("[^a-z0-9]"), "") }?.takeIf(::isPackage)
+    require(packageName == null || isPackage(packageName)) { "$packageName is not the name of a package" }
     val run = CompileRun(rest.dropLast(1), rest.last(), packageName ?: name ?: "compiled")
     val module = CompilePipeline().run(run).module
     if (out == null) print(module) else File(out).writeText(module)
 }
+
+private fun isPackage(name: String): Boolean = name.split('.').all { Regex("[A-Za-z_][A-Za-z0-9_]*").matches(it) && it !in Keys.WORDS }
 
 fun main(args: Array<String>) {
     val code = try {

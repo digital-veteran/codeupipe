@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 /// The type of a key of the data: that of each value that the steps write or read, when it is one type.
 enum KeyKind: String, Sendable, CaseIterable {
     case number = "Double"
@@ -57,7 +56,7 @@ struct Keys: Sendable {
         return used.contains(out) ? (2...).lazy.map { "\(out)_\($0)" }.first { !used.contains($0) }! : out
     }
 
-    private static let words: Set<String> = [
+    static let words: Set<String> = [
         "Any", "Protocol", "Self", "Type", "as", "associatedtype", "await", "break", "case", "catch", "class", "continue",
         "default", "defer",
         "deinit", "do", "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if",

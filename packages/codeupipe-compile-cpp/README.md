@@ -78,7 +78,9 @@ because a Payload can lack a key.
 | A Hook on a nested pipeline | Add it to the outer pipeline |
 | A plain `Pipeline`, or a pipeline with settings or members | Write a class that adds its steps |
 | A setting that is not a literal or a constant | Write it as one |
-| A step with a `mutable` member or a `static` variable | Keep what a run changes in the Payload |
+| A step with a `mutable` member, a `static` variable or a pointer to a value, or that uses code with one | Keep what a run changes in the Payload |
+| `shop::rate` where `rate` is also a local, a parameter or a member, or a function of two namespaces | Give one of them another name |
+| A key in a name that a local hides | Write the key, or give the local another name |
 | A step with another base class, a template, or a method whose body is not in the class | Write the step as one class |
 | A variable of the program | Use a constant |
 | A key that is not a literal, a constant or a setting | Write the key, or give it as a setting |
@@ -112,7 +114,9 @@ The tests for the refusals are in
 The compiler reads C++ with
 [codeupipe-syntax-cpp](../codeupipe-syntax-cpp/README.md), not with a C++
 compiler: it expands no macros, and a type that its text does not show is a
-`Value`. An error in the C++ of a step is found when the module is built.
+`Value`. A step whose code has an `#if` with an `#else`, or a macro of its own
+file, gives a module that does not build. An error in the C++ of a step is
+found when the module is built.
 
 ## How fast
 

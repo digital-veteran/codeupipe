@@ -17,6 +17,9 @@ struct StepRewriter {
     private let type: TypeDeclaration
     private var rewrite: Rewrite
     private var method: Function?
+    /// The tokens of the method that declare a name, and those names.
+    private var locals: Set<Int> = []
+    private var localNames: Set<String> = []
     private var settings: [String: String] = [:]
     private var payloads: Set<String> = []
 
@@ -55,6 +58,7 @@ struct StepRewriter {
         if !["struct", "class"].contains(type.keyword) {
             throw Refusal(file, type.nameAt, "a step is a struct or a final class")
         }
+        try file.noConditions(type.all)
         try noState(type)
         settings = try readSettings()
         ModuleParts.makePrivate(&rewrite, file, type.all)
@@ -67,7 +71,7 @@ struct StepRewriter {
                     separator: ", "))
         for function in type.functions { try rewriteMethod(function) }
         try names(name)
-        return rewrite.text()
+        return try rewrite.text()
     }
 
     /// A step keeps nothing between runs.
@@ -76,9 +80,11 @@ struct StepRewriter {
         for one in of.variables where one.accessors.isEmpty {
             // A call does not change a struct, so its "var" is only a setting with a default.
             let canChange = !one.isConstant && !(of.keyword == "struct" && one.isStored && !one.modifiers.contains("lazy"))
-            if canChange || index.keepsState(file, one) { throw Refusal(file, one.nameAt, StepRewriter.noState) }
+            if canChange || index.keepsState(file, one, in: of) { throw Refusal(file, one.nameAt, StepRewriter.noState) }
         }
-        for inner in of.types where inner.keyword == "enum" { try noState(inner) }
+        for inner in of.types {
+            if let one = index.staticState(file, inner) { throw Refusal(file, one.nameAt, StepRewriter.noState) }
+        }
     }
 
     /// The members of a step that are text: those that a key can be.
@@ -108,23 +114,34 @@ struct StepRewriter {
         for one in type.variables where one.isConstant && !one.value.isEmpty {
             found[one.name] = try index.text(in: file, one.value) ?? found[at(one.value.lowerBound).text]
         }
-        guard let body = initializer?.body else { return found }
-        // "self.key = key"
-        for i in body where at(i).at("=") {
-            let end = file.scanner.afterExpression(i + 1, body.upperBound)
-            guard at(i - 1).isWord else { continue }
-            let isName = end == i + 2 && at(i + 1).isWord
-            let value = isName ? given[at(i + 1).text] : try index.text(in: file, i + 1..<end)
-            // A second value of one member is not followed.
-            found[at(i - 1).text] = found[at(i - 1).text] == nil ? value : nil
+        guard let initializer, let body = initializer.body else { return found }
+        let hidden = Locals(code).names(body)
+        for one in stored where !(one.isConstant && !one.value.isEmpty) {
+            // "self.key = key". What is said of the member two times is not followed: "self.key += other".
+            let uses = body.filter { at($0).at(one.name) && (!at($0 - 1).at(".") || at($0 - 2).at("self")) }
+            let written = uses.filter { at($0 + 1).at("=") }
+            guard written.count == 1, let i = written.first, one.value.isEmpty else { continue }
+            if !hidden.isDisjoint(with: [one.name]) || (!one.isConstant && isChanged(one.name, body, i)) { continue }
+            let value = i + 2..<file.scanner.afterExpression(i + 2, body.upperBound)
+            if value.contains(where: { hidden.contains(at($0).text) }) { continue }
+            let isParameter = value.contains { one in initializer.parameters.contains { at(one).at($0.name) } }
+            found[one.name] =
+                isParameter ? (value.count == 1 ? given[at(value.lowerBound).text] : nil) : try index.text(in: file, value)
         }
         return found
+    }
+
+    /// The name has another use in the init than "self.key = key", as the member or as the parameter.
+    private func isChanged(_ name: String, _ body: Range<Int>, _ written: Int) -> Bool {
+        body.contains { i in
+            at(i).at(name) && i != written && i != written + 2
+        }
     }
 
     /// The text that the code of an argument is.
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     private func text(_ argument: String) throws -> String? {
-        let file = SourceFile(try Tokenizer.read("(an argument)", argument))
+        let file = SourceFile(try Tokenizer.read("(an argument)", argument), home: use.madeIn.code.path)
         var all = 0..<file.code.tokens.count - 1
         while let first = all.first, file.code.at(first).at("("), file.code.after(first) == all.upperBound {
             all = first + 1..<all.upperBound - 1
@@ -147,6 +164,8 @@ struct StepRewriter {
             payloads.insert(parameter.name)
         }
         guard let body = function.body else { return }
+        locals = Locals(code).tokens(body)
+        localNames = Locals(code).names(body).union(function.parameters.map(\.name))
         var i = body.lowerBound
         while i < body.upperBound { i = try rewrite(at: i, body) }
     }
@@ -279,15 +298,13 @@ struct StepRewriter {
     }
 
     /// A parameter, or a local value, hides a member and a constant with its name.
-    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     private func isLocal(_ name: String) -> Bool {
-        guard let method, let body = method.body else { return false }
-        return method.parameters.contains { $0.name == name }
-            || body.contains { at($0).at(name) && (at($0 - 1).at("let", "var", "for") || at($0 + 1).at("in")) }
+        method != nil && localNames.contains(name)
     }
 
     private func shown(_ range: Range<Int>) -> Shown? {
-        InferKind(file: file, type: type, method: method, index: index, payloads: payloads).of(range)
+        InferKind(file: file, type: type, method: method, index: index, payloads: payloads, locals: locals)
+            .of(range)
     }
 
     /// The kind of ".number" at a token.
@@ -427,6 +444,7 @@ struct StepRewriter {
     /// The other names of the type: its own, and those of the files.
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     private mutating func names(_ name: String) throws {
+        try parts.noOperators(file, type.all)
         let own = Set(type.variables.map(\.name) + type.functions.map(\.name) + type.types.map(\.name))
         for i in type.all where at(i).isWord && !rewrite.has(i) {
             let isMember = at(i - 1).at(".", "?.")

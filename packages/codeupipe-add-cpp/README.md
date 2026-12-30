@@ -16,7 +16,8 @@ cmake -B build && cmake --build build
 
 It runs in the root of the project. Exit code: **0** the files are made, **1**
 a file exists, **2** the arguments cannot be used. With 1 or 2 nothing is
-written. With `--layout`, a file that exists is kept.
+written. With `--layout`, a file that exists is kept, and two components that
+would have the same file are refused.
 
 - **The component** is a header with one class that does nothing. With no
   directory it is in the root of the project.

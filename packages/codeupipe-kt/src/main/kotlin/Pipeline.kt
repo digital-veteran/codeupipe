@@ -178,15 +178,18 @@ open class PipelineOf<P : PipelineData<P>> {
                 continue
             }
             val started = if (timing) TimeSource.Monotonic.markNow() else null
-            before(step.label, payload)
-            var ran = true
+            // A Hook that throws in before or after fails the step, as in the other runtimes.
             try {
+                before(step.label, payload)
+                var ran = true
                 if (work is Work.Valve) {
                     ran = work.predicate.test(payload)
                     work = work.filter
                 }
                 // A nested pipeline gives new data: a failure inside leaves this data as it was.
                 if (ran) payload = perform(work, payload)
+                (if (ran) state.executedLabels else state.skippedLabels).add(step.label)
+                after(step.label, payload)
             } catch (error: Exception) {
                 if (started != null) state.times[step.label] = started.elapsedNow()
                 if (cancels && error is CancellationException) throw error
@@ -195,8 +198,6 @@ open class PipelineOf<P : PipelineData<P>> {
                 onError("", error, payload)
                 throw error
             }
-            (if (ran) state.executedLabels else state.skippedLabels).add(step.label)
-            after(step.label, payload)
             if (started != null) state.times[step.label] = started.elapsedNow()
             if (lineage) (payload as? Stamped)?.stamp(step.label)
         }

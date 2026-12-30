@@ -1,5 +1,4 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
-
 package codeupipe
 
 import (
@@ -247,7 +246,10 @@ func (p *PipelineOf[P]) runSteps(ctx context.Context, payload P, state *State) (
 			for _, hook := range p.hooks {
 				hook.OnError(ctx, s.label, err, payload)
 			}
-			return payload, p.failed(ctx, err, payload)
+			for _, hook := range p.hooks {
+				hook.OnError(ctx, "", err, payload)
+			}
+			return payload, err
 		}
 		if ran {
 			state.markExecuted(s.label)
@@ -272,15 +274,6 @@ func (p *PipelineOf[P]) runSteps(ctx context.Context, payload P, state *State) (
 		hook.After(ctx, "", payload)
 	}
 	return payload, nil
-}
-
-// failed tells the Hooks that the pipeline failed with err, and gives err.
-// cup: allow-plain a primitive itself: the framework makes the primitives, so it is not written with them
-func (p *PipelineOf[P]) failed(ctx context.Context, err error, payload P) error {
-	for _, hook := range p.hooks {
-		hook.OnError(ctx, "", err, payload)
-	}
-	return err
 }
 
 // run runs a step that Hooks see. It is false for a Valve that skipped its

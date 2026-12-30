@@ -19,7 +19,14 @@ pub trait Target: 'static {
     where
         Q: Predicate + Send + Sync + 'static,
         F: Filter + Send + Sync + 'static;
+    /// A Valve whose Filter is an async step.
+    fn waiting_valve<Q, F>(&mut self, predicate: Q, filter: F)
+    where
+        Q: Predicate + Send + Sync + 'static,
+        F: Filter + Send + Sync + 'static;
     fn tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T);
+    /// `tap` as an async step.
+    fn waiting_tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T);
     fn pipeline(&mut self, inner: Self);
     fn hook<H: Hook + Send + Sync + 'static>(&mut self, hook: H);
     /// `hook` as an async Hook (`"hooks": "async"` in a case).
@@ -46,6 +53,16 @@ impl Target for Pipeline {
         F: Filter + Send + Sync + 'static,
     {
         self.add_valve(predicate, filter);
+    }
+    fn waiting_valve<Q, F>(&mut self, predicate: Q, filter: F)
+    where
+        Q: Predicate + Send + Sync + 'static,
+        F: Filter + Send + Sync + 'static,
+    {
+        self.add_valve(predicate, AwaitedFilter(filter));
+    }
+    fn waiting_tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T) {
+        self.add_tap(AwaitedTap(tap));
     }
     fn tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T) {
         self.add_tap(tap);
@@ -115,6 +132,16 @@ impl Target for Mixed {
         } else {
             self.pipeline.add_valve(predicate, filter);
         }
+    }
+    fn waiting_valve<Q, F>(&mut self, predicate: Q, filter: F)
+    where
+        Q: Predicate + Send + Sync + 'static,
+        F: Filter + Send + Sync + 'static,
+    {
+        self.pipeline.add_valve(predicate, AwaitedFilter(filter));
+    }
+    fn waiting_tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T) {
+        self.pipeline.add_tap(AwaitedTap(tap));
     }
     fn tap<T: Tap + Send + Sync + 'static>(&mut self, tap: T) {
         if self.next_waits() {

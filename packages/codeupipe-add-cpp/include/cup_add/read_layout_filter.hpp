@@ -16,7 +16,7 @@
 namespace cup_add {
 
 /// Reads the layout, in YAML or JSON (JSON is YAML), as a Value. A key that is two times in one mapping is
-/// refused: yaml-cpp gives the two, with no message.
+/// refused: yaml-cpp gives the two, with no message. So is a layout that has itself in it, by an alias.
 ///
 /// Reads root and layout_path. Writes layout.
 struct ReadLayoutFilter : codeupipe::FilterOf<AddRun> {
@@ -39,11 +39,12 @@ struct ReadLayoutFilter : codeupipe::FilterOf<AddRun> {
     }
 
  private:
-    static codeupipe::Value value_of(const YAML::Node& node, const std::string& name) {
+    static codeupipe::Value value_of(const YAML::Node& node, const std::string& name, int depth = 0) {
         using codeupipe::Value;
+        if (depth > 50) throw Refusal(name + " cannot be read: its lists and mappings are too deep.");
         if (node.IsSequence()) {
             Value::List list;
-            for (const YAML::Node& item : node) list.push_back(value_of(item, name));
+            for (const YAML::Node& item : node) list.push_back(value_of(item, name, depth + 1));
             return list;
         }
         if (node.IsMap()) {
@@ -51,7 +52,7 @@ struct ReadLayoutFilter : codeupipe::FilterOf<AddRun> {
             for (const auto& entry : node) {
                 const YAML::Node& key = entry.first;
                 const std::string text = key.IsScalar() ? key.Scalar() : "(not a text)";
-                if (!map.emplace(text, value_of(entry.second, name)).second) {
+                if (!map.emplace(text, value_of(entry.second, name, depth + 1)).second) {
                     throw Refusal(name + ", line " + std::to_string(key.Mark().line + 1) + " has the key " +
                                   text + " two times in one mapping. Keep one.");
                 }
@@ -61,11 +62,14 @@ struct ReadLayoutFilter : codeupipe::FilterOf<AddRun> {
         return node.IsScalar() ? scalar(node) : Value();
     }
 
-    // yaml-cpp gives each scalar as a text, and "!" as the tag of one in quotes.
+    // yaml-cpp gives each scalar as a text, and "!" as the tag of one in quotes. The types are those of YAML
+    // 1.2: "yes" and "inf" are texts.
     static codeupipe::Value scalar(const YAML::Node& node) {
         const std::string& text = node.Scalar();
-        if (node.Tag() == "!") return text;
-        if (text == "true" || text == "false") return text == "true";
+        if (node.Tag() == "!" || node.Tag() == "tag:yaml.org,2002:str") return text;
+        if (text == "true" || text == "True" || text == "TRUE") return true;
+        if (text == "false" || text == "False" || text == "FALSE") return false;
+        if (text.find_first_of("0123456789") == std::string::npos) return text;
         double number = 0;
         const char* end = text.data() + text.size();
         if (std::from_chars(text.data(), end, number).ptr == end && !text.empty()) return number;

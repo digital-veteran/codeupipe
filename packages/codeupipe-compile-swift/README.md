@@ -66,7 +66,7 @@ It, `runObserved` and the methods of `Observer` are `async`.
 | `payload.get(K)?.number`, `.bool`, `.string`; `payload.get(K)`, `get(K, fallback)` | The property |
 | `payload.has(K)`, `insert`, `remove` | The property |
 | `useHook(H())` on the outer pipeline | A type that is an `Observer`. `run` and `runObserved` both tell it |
-| Constants, functions, types and extensions of the files that a step uses | Copied into the module, private to the file |
+| Constants, functions, types and extensions of the files that a step uses | Copied into the module, private to the file. A private name means what it means in its own file |
 | The imports of the files that have a step | The same |
 
 **The type of a key.** A key is a `Double`, a `Bool` or a `String` when each
@@ -85,7 +85,10 @@ property is nil when the key is absent, and `.null` when its value is null.
 | A setting that is not a literal or a constant | Write it as one |
 | A step that keeps something between runs: a class with a `var`, a static `var`, a lock | Keep what a run changes in the Payload |
 | A step with another supertype, type parameters, an extension or two inits | Write the step as one type |
-| A variable of the program | Use a constant |
+| A variable of the program, also a static one, or a value that has an object of a class in it | Use a constant |
+| A name that is not the same in two files | Give one another name |
+| An operator that is declared outside of a type of the files | Write a function |
+| An `#else`, or a declaration inside of an `#if` | Write it with no `#if` |
 | A key that is not a literal, a constant or a setting | Write the key, or give it as a setting |
 | `payload.copy()` that no name keeps | Write `var draft = payload` |
 | A merge of a Payload from elsewhere | Merge a copy, or `["key": value]` |
@@ -118,6 +121,9 @@ The compiler reads Swift with
 [codeupipe-syntax-swift](../codeupipe-syntax-swift/README.md), not with the
 Swift compiler: a type that its text does not show is a `Value`. An error in
 the Swift of a step is found when the module is built.
+
+In a directory, it reads what the linter reads: not `.build`, `vendor` and
+their like, and it does not follow a link to a directory.
 
 The import of a module whose source is given is left out: the compiler knows it
 by a directory with the name of the module, as in `Sources/Shop`.

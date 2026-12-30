@@ -42,11 +42,28 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(pipeline.state.executed, ["AddFilter"])
     }
 
-    func testAFailureOfAHookStopsTheRun() {
-        let pipeline = Pipeline()
-        pipeline.useHook(FailHook())
-        pipeline.addFilter(AddFilter())
-        XCTAssertThrowsError(try pipeline.run([:])) { XCTAssertEqual($0 as? Broken, Broken("hook")) }
+    func testAFailureOfAHookFailsTheStep() async {
+        for (event, lines, executed) in [
+            ("before", ["before:"], []), ("after", ["before:", "before:AddFilter"], ["AddFilter"]),
+        ] {
+            for waits in [false, true] {
+                let log = Log()
+                let pipeline = Pipeline()
+                pipeline.observe()
+                pipeline.useHook(FailHook(event: event))
+                pipeline.useHook(LogHook(log: log))
+                pipeline.addFilter(AddFilter())
+                do {
+                    _ = waits ? try await pipeline.runAsync([:]) : try pipeline.run([:])
+                    XCTFail("the run goes on")
+                } catch {
+                    XCTAssertEqual(error as? Broken, Broken("hook"))
+                }
+                XCTAssertEqual(log.lines, lines + ["error:AddFilter:hook", "error::hook"])
+                XCTAssertEqual(pipeline.state.executed, executed)
+                XCTAssertEqual(Array(pipeline.state.timings.keys), ["AddFilter"])
+            }
+        }
     }
 
     func testANestedPipelineThatFailsLeavesTheDataAsItWas() {

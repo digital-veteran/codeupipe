@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 /// What a type is to codeupipe, from its supertypes.
 public struct Role: Sendable, Equatable {
     /// "Filter", "Tap", "Predicate", "Hook" or "Pipeline".
@@ -23,8 +22,9 @@ extension Source {
     public func role(of type: TypeDeclaration) -> Role? {
         if type.keyword == "protocol" { return nil }
         for supertype in type.supertypes {
-            let hasModule = at(supertype.all.lowerBound + 1).at(".")
-            if hasModule && !at(supertype.all.lowerBound).at("Codeupipe") { continue }
+            // "@unchecked Codeupipe.Filter" is one too.
+            let words = supertype.all.filter { at($0).isWord && !at($0 - 1).at("@") }
+            if let first = words.first, at(first + 1).at("."), !at(first).at("Codeupipe") { continue }
             let waits = supertype.name.hasPrefix("Async")
             let ofOwnData = supertype.name.hasSuffix("Of")
             let name = String(supertype.name.dropFirst(waits ? 5 : 0).dropLast(ofOwnData ? 2 : 0))

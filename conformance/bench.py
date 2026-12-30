@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """Benchmark every target on the same scenarios, the same way.
 
     python conformance/bench.py                  # every target
@@ -25,8 +26,8 @@ its baseline, in either direction: slower is a regression, and faster means
 the baseline is out of date and must be recorded again, or the next
 regression would hide inside the gain. A baseline is kept for each Python
 version (bench/baseline.json), because interpreters differ in what they make
-fast. The Rust and Go runs do not depend on Python, so each has one
-baseline, under "rust" and "go". --record replaces only the targets that it
+fast. The runs of the other languages do not depend on Python, so each
+language has one baseline, such as "rust". --record replaces only the targets that it
 measured.
 """
 

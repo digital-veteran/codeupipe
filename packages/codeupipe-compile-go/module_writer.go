@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 package codeupipecompile
 
 import (
@@ -90,24 +89,16 @@ func (m *moduleWriter) payloadMethods(data string) string {
 
 // cup: allow-plain part of EmitModuleFilter
 func (m *moduleWriter) imports() string {
-	all := map[string]string{"context": "context", "time": "time"}
-	for path, name := range m.run.Uses.Imports {
-		all[path] = name
-	}
-	paths := make([]string, 0, len(all))
-	for path := range all {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	out := "import (\n"
-	for _, path := range paths {
-		name := all[path] + " "
-		if all[path] == path[strings.LastIndex(path, "/")+1:] {
-			name = ""
+	var lines []string
+	for name, path := range m.run.Uses.Imports {
+		line := strconv.Quote(path)
+		if name != path[strings.LastIndex(path, "/")+1:] {
+			line = name + " " + line
 		}
-		out += name + strconv.Quote(path) + "\n"
+		lines = append(lines, line+"\n")
 	}
-	return out + ")\n\n"
+	sort.Strings(lines)
+	return "import (\n" + strings.Join(lines, "") + ")\n\n"
 }
 
 // normal keeps each number of an any field as a float64, as Insert does.
@@ -150,6 +141,10 @@ func (m *moduleWriter) observedRun(data string) string {
 			continue
 		}
 		body := "return true, " + step.Func + "(ctx, payload)"
+		if step.Kind == nestedStep {
+			// A failure inside leaves the data as it was, and the observers see that.
+			body = "before := data\nerr := " + step.Func + "(ctx, payload)\nif err != nil {\ndata = before\n}\nreturn true, err"
+		}
 		if step.Kind == valveStep {
 			body = "if !" + step.When.Ask + " {\nreturn false, nil\n}\n" + body
 		}

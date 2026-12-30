@@ -199,22 +199,32 @@ public enum Ledger {
         defer { state = watch.state }
         for observer in watch.observers { try observer.before("", payload) }
 
-        try watch.before("DraftFilter", payload)
         do {
+            try watch.before("DraftFilter", payload)
             try cupStep1.call(&payload)
+            try watch.after("DraftFilter", true, payload)
         } catch {
             try watch.failed("DraftFilter", error, payload)
             throw error
         }
-        try watch.after("DraftFilter", true, payload)
 
-        try watch.before("StampFilter", payload)
-        cupStep2.call(&payload)
-        try watch.after("StampFilter", true, payload)
+        do {
+            try watch.before("StampFilter", payload)
+            cupStep2.call(&payload)
+            try watch.after("StampFilter", true, payload)
+        } catch {
+            try watch.failed("StampFilter", error, payload)
+            throw error
+        }
 
-        try watch.before("LabelFilter", payload)
-        cupStep3.call(&payload)
-        try watch.after("LabelFilter", true, payload)
+        do {
+            try watch.before("LabelFilter", payload)
+            cupStep3.call(&payload)
+            try watch.after("LabelFilter", true, payload)
+        } catch {
+            try watch.failed("LabelFilter", error, payload)
+            throw error
+        }
 
         do {
             try cupStep4.observe(payload)

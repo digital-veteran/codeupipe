@@ -1,9 +1,9 @@
 <!-- Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe. -->
 # The syntax reader for Swift
 
-The linter, the compiler and `codeupipe add` for Swift read source with this
-package. It is not for use outside of this repository, and it can change at
-any time. It has no dependency.
+The linter, the compiler and `codeupipe add` for Swift read source with this package, and the
+conformance runner reads its cases with it. It is not for use outside of this repository, and it can change at
+any time. It depends on the Swift runtime only.
 
 | File | What it does |
 |---|---|

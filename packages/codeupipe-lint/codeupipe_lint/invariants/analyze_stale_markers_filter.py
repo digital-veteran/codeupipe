@@ -7,8 +7,8 @@ It then says that the code has an exception that it does not have.
 
 Only a comment that starts with the marker counts, so text that names a
 marker in a string or in the middle of a sentence is not reported. A
-``cup: allow-anonymous`` comment is for another linter
-and is not looked at here.
+``cup: allow-anonymous`` comment is for the other linter
+(``codeupipe_lint.anonymous_steps``) and is not looked at here.
 """
 
 import io

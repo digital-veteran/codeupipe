@@ -1,5 +1,12 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
 // The compiled pipelines of tests/expected give what the pipelines of tests/fixtures give.
+// The pipeline "names" has names that hide others, and a number that a float rounds, for the test.
+#ifdef _MSC_VER
+#pragma warning(disable : 4305 4456 4457 4458 4459)
+#else
+#pragma GCC diagnostic ignored "-Wshadow"
+#endif
+
 #include <map>
 #include <optional>
 #include <sstream>
@@ -10,9 +17,11 @@
 #include "codeupipe/codeupipe.hpp"
 #include "expected/everything.hpp"
 #include "expected/ledger.hpp"
+#include "expected/names.hpp"
 #include "expected/pricing.hpp"
 #include "fixtures/everything/everything_pipeline.hpp"
 #include "fixtures/ledger/ledger_pipeline.hpp"
+#include "fixtures/names/names_pipeline.hpp"
 #include "fixtures/pricing/pricing_pipeline.hpp"
 
 using codeupipe::Payload;
@@ -167,6 +176,64 @@ TEST(ledger) {
                 show(out, "empty", all.empty);
             });
         CHECK_EQ(got, live<LedgerPipeline>(payload, {"total", "owner", "draft", "stamp", "count", "empty"}));
+    }
+}
+
+TEST(names) {
+    const std::string got = compiled<compiled_names::Observer, compiled_names::State>(
+        compiled_names::NamesData(), compiled_names::run_observed, compiled_names::run,
+        [](auto& out, const auto& all) {
+            show(out, "member", all.member);
+            show(out, "inner", all.inner);
+            show(out, "outer", all.outer);
+            show(out, "list", all.list);
+            show(out, "second", all.second);
+            show(out, "empty", all.empty);
+            show(out, "size", all.size);
+            show(out, "half", all.half);
+            show(out, "text size", all.text_size);
+            show(out, "count", all.count);
+            show(out, "decltype", all.decltype_);
+            show(out, "Value", all.Value_);
+            show(out, "EOF", all.EOF_);
+            show(out, "a b", all.a_b);
+            show(out, "a_b", all.a_b_2);
+        });
+    CHECK_EQ(got, live<NamesPipeline>(Payload(),
+                                      {"member", "inner", "outer", "list", "second", "empty", "size", "half",
+                                       "text size", "count", "decltype", "Value", "EOF", "a b", "a_b"}));
+}
+
+// Throws at one step, before or after it, and keeps the errors that it is told.
+template <class Base, class Data>
+struct Stop : Base {
+    bool early;
+    Lines& lines;
+    Stop(bool early_, Lines& lines_) : early(early_), lines(lines_) {}
+    void before(std::string_view step, const Data&) const override {
+        if (early && step == "DiscountFilter") throw std::runtime_error("stopped");
+    }
+    void after(std::string_view step, const Data&) const override {
+        if (!early && step == "DiscountFilter") throw std::runtime_error("stopped");
+    }
+    void on_error(std::string_view step, std::exception_ptr error, const Data&) const override {
+        lines.push_back(std::string(step) + ": " + message_of(error));
+    }
+};
+
+TEST(an_observer_that_throws_fails_the_step_as_a_hook_does) {
+    for (const bool early : {true, false}) {
+        Lines want, got;
+        PricingPipeline pipeline;
+        pipeline.use_hook(Stop<codeupipe::Hook, Payload>(early, want));
+        codeupipe::State state;
+        CHECK_THROWS(std::runtime_error, "stopped", pipeline.run(Payload({{"price", 1}}), state));
+        const Stop<compiled_pricing::Observer, compiled_pricing::PricingData> stop(early, got);
+        compiled_pricing::State seen;
+        CHECK_THROWS(std::runtime_error, "stopped", compiled_pricing::run_observed({}, seen, {&stop}));
+        CHECK_EQ(got, want);
+        CHECK_EQ(got.size(), 2u);
+        CHECK_EQ(seen.executed, state.executed());
     }
 }
 

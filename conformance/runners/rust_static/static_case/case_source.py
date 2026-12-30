@@ -5,8 +5,6 @@ from .rust_literal import RustLiteral
 from .unsupported import Unsupported
 
 _AS = {"bool": "as_bool", "number": "as_f64", "text": "as_str"}
-_KEY_VARIANTS = {"null": "Value::Null", "bool": "Value::Bool(_)", "number": "Value::Number(_)",
-                 "string": "Value::String(_)", "list": "Value::List(_)", "map": "Value::Map(_)"}
 _TRUTHY = {"bool": "{read}.unwrap_or(false)", "number": "{read}.unwrap_or(0.0) != 0.0",
            "text": '!{read}.unwrap_or("").is_empty()',
            "any": ("match {read} {{ None | Some(Value::Null) => false, Some(Value::Bool(b)) => b, "
@@ -148,6 +146,10 @@ class CaseSource:
                 f"        payload.insert({self.literal.text(target)}, copied);")
 
     def predicate(self, when, name) -> str:
+        """The Predicate of a Valve, as ``add_valve`` gets it."""
+        if when["op"] == "key":  # the Predicate of the library itself, which the compiler reads too
+            asked = f"KeyType::{when['type'].capitalize()}" if "type" in when else "None"
+            return f"KeyPredicate::new({self.literal.text(when['key'])}, {asked})"
         made = f"When{len(self.names)}"
         key = when["key"]
         if when["op"] == "truthy":
@@ -156,14 +158,6 @@ class CaseSource:
             kind = self.types.get(key, "any")
             value = self.literal.any(when["value"]) if kind == "any" else self.literal.of(when["value"])
             test = f"{self.read(key)} == Some({value})"
-        elif when["op"] == "key":
-            # written out with has and get(..).cloned(), the uses of a Payload that the compiler allows
-            name = self.literal.text(key)
-            if "type" not in when:
-                test = f"payload.has({name})"
-            else:
-                variant = _KEY_VARIANTS[when["type"]]
-                test = f"payload.has({name}) && matches!(payload.get({name}).cloned(), Some({variant}))"
         else:
             raise Unsupported(f"unknown valve op {when['op']!r}")
         self.items.append(f"pub struct {made};\nimpl Predicate for {made} {{\n    fn test(&self, payload: &Payload) "

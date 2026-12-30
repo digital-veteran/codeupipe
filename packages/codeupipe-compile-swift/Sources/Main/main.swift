@@ -36,7 +36,9 @@ func compile(_ given: [String]) throws {
     let run = CompileRun(paths: rest.dropLast(), pipeline: rest.last!, name: options["--name"])
     let module = try CompilePipeline().run(run).module
     if let out = options["--out"] {
-        try module.write(toFile: out, atomically: true, encoding: .utf8)
+        do { try module.write(toFile: out, atomically: true, encoding: .utf8) } catch {
+            throw UsageError(description: "\(out): cannot be written")
+        }
     } else {
         print(module, terminator: "")
     }

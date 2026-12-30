@@ -1,5 +1,5 @@
 # Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
-"""Every rule id of the linters, and the check of a --disable list."""
+"""Every rule id of the two linters, and the check of a --disable list."""
 
 from typing import Iterable, List
 
@@ -14,6 +14,6 @@ def known_rules() -> List[str]:
 
 
 def unknown_rules(rule_ids: Iterable[str]) -> List[str]:
-    """The ids in ``rule_ids`` that no linter has."""
+    """The ids in ``rule_ids`` that neither linter has."""
     known = set(known_rules())
     return sorted(set(rule_ids) - known)

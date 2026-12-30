@@ -301,3 +301,25 @@ fn the_compiler_refuses_a_pipeline_that_is_not_there() {
     assert!(message.contains("NoSuchPipeline"), "{message}");
     assert!(Path::new("tests/fixtures/pricing").exists());
 }
+
+#[test]
+fn a_key_predicate_that_the_compiler_cannot_read_is_refused() {
+    let step = format!("{HEAD}pub struct AnyFilter;\nimpl Filter for AnyFilter {{\n    fn call(&self, payload: &mut Payload) -> Result<(), StepError> {{ payload.insert(\"m\", true); Ok(()) }}\n}}\n");
+    for (question, what) in [
+        ("KeyPredicate::new(name(), None)", "whose key is not text"),
+        (
+            "KeyPredicate::new(\"a\", kind())",
+            "whose type is not written",
+        ),
+        ("KeyPredicate::new(\"a\")", "takes a key and a type"),
+    ] {
+        assert_refused(
+            &refused(
+                &step,
+                &format!("pipeline.add_valve({question}, AnyFilter);"),
+            ),
+            what,
+            "the_pipeline.rs:",
+        );
+    }
+}

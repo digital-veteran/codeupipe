@@ -15,7 +15,8 @@ private val ROLES = setOf("Filter", "Tap", "Predicate", "Hook", "Pipeline")
 
 /** The role of a class of the file. It is null for a plain class, and for a Filter that is imported from another library. */
 fun Declarations.roleOf(type: Type): Role? = type.supertypes.firstNotNullOfOrNull { supertype ->
-    val path = imports.firstOrNull { it.name == supertype.name }?.path ?: supertype.name
+    val imported = imports.firstOrNull { it.name == supertype.path }?.path
+    val path = imported ?: supertype.path
     val other = '.' in path && !path.startsWith("codeupipe.")
     val name = path.substringAfterLast('.')
     val role = name.removePrefix("Async").removeSuffix("Of")

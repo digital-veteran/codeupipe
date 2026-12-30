@@ -3,17 +3,15 @@ package compiled.everything
 
 import java.util.Locale as Region
 import kotlin.math.round
-import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /** The data of EverythingPipeline: one property for each key that its steps use. */
 data class EverythingData(
     /** The key "email". */
     var email: String? = null,
     /** The key "greeting". */
-    var greeting: String? = null,
+    var greeting: Any? = Absent,
     /** The key "length". */
-    var length: Double? = null,
+    var length: Any? = Absent,
     /** The key "tags". */
     var tags: Any? = Absent,
     /** The key "other tags". */
@@ -38,6 +36,8 @@ data class EverythingData(
     var sizes: Any? = Absent,
     /** The key "stop". */
     var stop: Any? = Absent,
+    /** The key "halt". */
+    var halt: Any? = Absent,
 )
 
 /** The value of a key that is absent. A key can have the value null, too. */
@@ -52,14 +52,30 @@ private fun cupGet(field: Any?, default: Any? = null): Any? = if (field === Abse
 private fun cupValue(value: Any?): Any? = when (value) {
     is Double, is String, is Boolean, null -> value
     is Number -> value.toDouble()
-    is List<*> -> if (value.all { it === cupValue(it) }) value else value.map(::cupValue)
-    is Map<*, *> -> if (value.values.all { it === cupValue(it) }) value else value.mapValues { cupValue(it.value) }
+    is List<*> -> {
+        var out: ArrayList<Any?>? = null
+        for ((at, item) in value.withIndex()) {
+            val shaped = cupValue(item)
+            if (shaped !== item) (out ?: ArrayList<Any?>(value).also { out = it })[at] = shaped
+        }
+        out ?: value
+    }
+    is Map<*, *> -> {
+        var out: LinkedHashMap<Any?, Any?>? = null
+        for ((key, item) in value) {
+            val shaped = cupValue(item)
+            if (shaped !== item) (out ?: LinkedHashMap<Any?, Any?>(value).also { out = it })[key] = shaped
+        }
+        out ?: value
+    }
     else -> value
 }
 
 /** The data that a run changes: a copy, with each number as a Double. */
 private fun cupStart(data: EverythingData): EverythingData {
     val payload = data.copy()
+    payload.greeting = cupValue(payload.greeting)
+    payload.length = cupValue(payload.length)
     payload.tags = cupValue(payload.tags)
     payload.other_tags = cupValue(payload.other_tags)
     payload.kept = cupValue(payload.kept)
@@ -68,6 +84,7 @@ private fun cupStart(data: EverythingData): EverythingData {
     payload.qty = cupValue(payload.qty)
     payload.sizes = cupValue(payload.sizes)
     payload.stop = cupValue(payload.stop)
+    payload.halt = cupValue(payload.halt)
     return payload
 }
 
@@ -82,7 +99,7 @@ class State(
     val executed = ArrayList<String>()
     val skipped = ArrayList<String>()
     val errors = ArrayList<StepFailure>()
-    val timings = LinkedHashMap<String, Duration>()
+    val timings = LinkedHashMap<String, kotlin.time.Duration>()
 }
 
 /** Sees the lifecycle of a run, as a Hook does. step is "" for the pipeline itself. */
@@ -115,22 +132,24 @@ private class CupWatch(private val state: State, private val observers: List<Obs
         state.executed.add(label)
     }
 
-    /** work gives the data after the step, or null for a step that is skipped. */
+    /** work gives the data after the step, or null for a step that is skipped. An observer that throws fails the step. */
     inline fun step(label: String, payload: EverythingData, work: (EverythingData) -> EverythingData?): EverythingData {
-        val started = TimeSource.Monotonic.markNow()
-        for (one in observers) one.before(label, payload)
-        val out = try {
-            work(payload)
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        var now = payload
+        try {
+            for (one in observers) one.before(label, now)
+            val out = work(now)
+            now = out ?: now
+            (if (out == null) state.skipped else state.executed).add(label)
+            for (one in observers) one.after(label, now)
         } catch (error: Exception) {
             if (state.timing) state.timings[label] = started.elapsedNow()
-            for (one in observers) one.onError(label, error, payload)
-            for (one in observers) one.onError("", error, payload)
+            for (one in observers) one.onError(label, error, now)
+            for (one in observers) one.onError("", error, now)
             throw error
         }
-        (if (out == null) state.skipped else state.executed).add(label)
-        for (one in observers) one.after(label, out ?: payload)
         if (state.timing) state.timings[label] = started.elapsedNow()
-        return out ?: payload
+        return now
     }
 }
 
@@ -161,9 +180,9 @@ private class CleanFilter {
 private class GreetFilter {
     fun call(payload: EverythingData) {
         val email = payload.email ?: "nobody"
-        payload.greeting = (GREETING + ", $email" +
+        payload.greeting = cupValue(GREETING + ", $email" +
                 " (${Tier("gold").upper()})")
-        payload.length = (GREETING.length).toDouble()
+        payload.length = cupValue(GREETING.length)
     }
 }
 
@@ -235,6 +254,10 @@ private object RatioFilter {
 private class TraceHook(private val name: String) : Observer {
     override fun before(step: String, payload: EverythingData) {
         if (step == name && (payload.stop !== Absent)) throw IllegalStateException("stopped at $name")
+    }
+
+    override fun after(step: String, payload: EverythingData) {
+        if (step == name && (payload.halt !== Absent)) throw IllegalStateException("halted after $name")
     }
 }
 

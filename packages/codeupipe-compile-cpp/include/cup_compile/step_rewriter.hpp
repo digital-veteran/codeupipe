@@ -14,6 +14,7 @@
 #include "cup_compile/infer_kind.hpp"
 #include "cup_compile/keys.hpp"
 #include "cup_compile/literals.hpp"
+#include "cup_compile/locals.hpp"
 #include "cup_compile/plan.hpp"
 #include "cup_compile/refusal.hpp"
 #include "cup_compile/source_index.hpp"
@@ -59,6 +60,15 @@ class StepRewriter {
                 refuse(member.name_at,
                        "a step does not change its settings. Keep what a run changes in the Payload");
             }
+            if (shares(member.type)) {
+                refuse(member.name_at,
+                       "a step with a pointer can change what it points to. Keep the value itself, or keep "
+                       "what a "
+                       "run changes in the Payload");
+            }
+        }
+        if (const std::size_t kept = SourceIndex::static_in(*file_, *type_)) {
+            refuse(kept, "a step that keeps a value between runs is not compiled. Keep it in the Payload");
         }
         for (const cup_syntax::Function& method : type_->functions) rewrite_method(method, hook);
         names(name);
@@ -100,6 +110,15 @@ class StepRewriter {
         return false;
     }
 
+    // A const step can still write through such a member. "const char*" is a text.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
+    bool shares(Range type) const {
+        for (const char* word : {"shared_ptr", "unique_ptr", "weak_ptr", "reference_wrapper", "&"}) {
+            if (has_word(type, word)) return true;
+        }
+        return has_word(type, "*") && !has_word(type, "const") && !has_word(type, "constexpr");
+    }
+
     // The tokens of range become text.
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     void replace(Range range, std::string text) {
@@ -136,9 +155,13 @@ class StepRewriter {
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     std::map<std::string, std::string> settings_of(const StepUse& use) const {
         std::map<std::string, std::string> found;
+        // A name of the class hides a constant with that name.
+        const auto own = [&](const std::string& code) {
+            return std::ranges::any_of(type_->variables, [&](const auto& one) { return one.name == code; });
+        };
         for (const cup_syntax::Variable& member : type_->variables) {
-            if (const auto text = text_in(cup_syntax::code_of(file_->code, member.value)))
-                found[member.name] = *text;
+            const std::string code = cup_syntax::code_of(file_->code, member.value);
+            if (const auto text = own(code) ? std::nullopt : text_in(code)) found[member.name] = *text;
         }
         const cup_syntax::Function* made = nullptr;
         for (const cup_syntax::Function& one : type_->functions) {
@@ -168,13 +191,18 @@ class StepRewriter {
         for (const auto& one : made->initializers) {
             Range value = one.value;
             if (at(value.first).is("std") && at(value.first + 1).is("::")) value.first += 2;
-            if (at(value.first).is("move") && at(value.first + 1).is("("))
+            if (at(value.first).is("move") && at(value.first + 1).is("(") &&
+                pair(value.first + 1) + 1 == value.last)
                 value = {value.first + 2, value.last - 1};
             found.erase(one.name);
-            const auto parameter = given.find(cup_syntax::code_of(file_->code, value));
+            const std::string code = cup_syntax::code_of(file_->code, value);
+            const auto parameter = given.find(code);
+            const bool hidden = own(code) || std::ranges::any_of(made->parameters, [&](const auto& p) {
+                                    return p.name == code;
+                                });
             if (parameter != given.end()) {
                 found[one.name] = parameter->second;
-            } else if (const auto text = text_in(cup_syntax::code_of(file_->code, value))) {
+            } else if (const auto text = hidden ? std::nullopt : text_in(code)) {
                 found[one.name] = *text;
             }
         }
@@ -245,12 +273,6 @@ class StepRewriter {
             if (!parameter.name.empty()) payloads.insert(parameter.name);
         }
         if (!method.body) return;
-        for (std::size_t i = method.body->first; i < method.body->last; ++i) {
-            const bool constant = at(i + 1).is("const") || at(i + 1).is("constexpr");
-            if ((at(i).is("static") && !constant) || at(i).is("thread_local")) {
-                refuse(i, "a step that keeps a value between runs is not compiled. Keep it in the Payload");
-            }
-        }
         if (made && !payloads.empty())
             refuse(method.name_at, "a step that is made from a Payload is not compiled");
         method_ = &method;
@@ -337,13 +359,16 @@ class StepRewriter {
         if (text) {
             name = *text;
         } else {
-            std::size_t last = range.last - 1;
-            if (last == range.first + 2 && at(range.first).is("this")) range.first = last;
-            const auto setting = settings_.find(std::string(at(range.first).text));
+            const std::size_t last = range.last - 1;
+            const bool member = last == range.first + 2 && at(range.first).is("this");
+            if (member) range.first = last;
+            const std::string_view word = at(range.first).text;
+            const bool local = !member && is_local(word);
+            const auto setting = local ? settings_.end() : settings_.find(std::string(word));
             const auto constant = text_in(cup_syntax::code_of(file_->code, range));
             if (range.last == range.first + 1 && setting != settings_.end()) {
                 name = setting->second;
-            } else if (constant && !is_local(at(range.first).text)) {
+            } else if (constant && !local && !is_member(word)) {
                 name = *constant;
             } else {
                 refuse(range.first,
@@ -353,11 +378,13 @@ class StepRewriter {
         return keys_.at(name);
     }
 
-    // A parameter or a member hides a constant with its name.
+    // A name of the method hides a member, and each of them hides a constant.
     bool is_local(std::string_view name) const {
-        const auto named = [&](const auto& one) { return one.name == name; };
-        return std::ranges::any_of(method_->parameters, named) ||
-               std::ranges::any_of(type_->variables, named);
+        return declares(*file_, *method_->body, name) ||
+               std::ranges::any_of(method_->parameters, [&](const auto& one) { return one.name == name; });
+    }
+    bool is_member(std::string_view name) const {
+        return std::ranges::any_of(type_->variables, [&](const auto& one) { return one.name == name; });
     }
 
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
@@ -510,15 +537,15 @@ class StepRewriter {
                 std::ranges::any_of(type_->variables, [&](const auto& one) { return at(i).is(one.name); }) ||
                 std::ranges::any_of(type_->functions, [&](const auto& one) { return at(i).is(one.name); }) ||
                 std::ranges::any_of(type_->classes, [&](const auto& one) { return at(i).is(one.name); });
-            if (!own) i = other_name(*file_, i, [&](Range range) { replace(range, ""); });
+            if (!own) i = other_name(*file_, type_->all, i, [&](Range range) { replace(range, ""); });
         }
     }
 
-    // A name that is not of the class. drop takes tokens away. It gives the index of the last token that it
-    // read.
+    // A name that is not of the class. all is the class or the function around it. drop takes tokens away. It
+    // gives the index of the last token that it read.
     template <class Drop>
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
-    std::size_t other_name(const SourceFile& file, std::size_t i, const Drop& drop) {
+    std::size_t other_name(const SourceFile& file, Range all, std::size_t i, const Drop& drop) {
         const cup_syntax::Source& code = file.code;
         const Token& before = code.at(i == 0 ? code.tokens.size() : i - 1);
         if (before.is(".") || before.is("->")) return i;
@@ -536,7 +563,16 @@ class StepRewriter {
             uses_.value = uses_.value || used == "Value";
             return i + 2;
         }
-        if (scope && index_.is_namespace(word) && !before.is("::")) {
+        const bool nested = before.is("::") && i >= 2 && index_.is_namespace(code.at(i - 2).text);
+        if (scope && index_.is_namespace(word) && (nested || !before.is("::"))) {
+            // Without its namespace the name must still be the same one.
+            std::size_t name = i;
+            while (code.at(name + 1).is("::")) name += 2;
+            if (declares(file, all, code.at(name).text)) {
+                throw Refusal(file, name,
+                              "`" + std::string(code.at(name).text) +
+                                  "` is also a name in this code. Give one of them another name");
+            }
             drop(Range{i, i + 2});
             return i + 1;
         }
@@ -571,6 +607,13 @@ class StepRewriter {
             if (unit.file != units[0].file) {
                 throw Refusal(file, i, "`" + word + "` is declared in two files");
             }
+            if (unit.scope != units[0].scope) {
+                throw Refusal(file, i, "`" + word + "` is declared in two namespaces");
+            }
+            if (unit.keeps != 0) {
+                throw Refusal(*unit.file, unit.keeps,
+                              "`" + word + "` keeps a value between runs. Keep it in the Payload");
+            }
             std::string text = unit_text(*unit.file, unit.all);
             uses_.includes.insert(unit.file->code.path);
             uses_.helpers.push_back(std::move(text));
@@ -587,7 +630,7 @@ class StepRewriter {
                 out += file.code.slice(offset, file.code.at(range.first).offset);
                 offset = file.code.at(range.last).offset;
             };
-            i = other_name(file, i, drop);
+            i = other_name(file, all, i, drop);
         }
         return out + std::string(file.code.slice(offset, file.code.at(all.last - 1).end()));
     }

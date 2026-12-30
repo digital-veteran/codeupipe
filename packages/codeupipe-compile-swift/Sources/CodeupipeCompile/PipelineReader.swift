@@ -22,14 +22,15 @@ struct PipelineReader {
     func pipeline(_ name: String, _ usedAt: (SourceFile, Int)?, _ path: [String]) throws -> PipelinePlan {
         let refusal = { (message: String) in usedAt.map { Refusal($0.0, $0.1, message) } ?? Refusal(message) }
         if path.contains(name) { throw refusal("`\(name)` is nested in itself") }
-        guard let (file, type) = try index.type(name) else {
+        guard let (file, type) = try index.type(name, from: usedAt?.0) else {
             throw refusal("`\(name)` has no source in the paths. Give the file of the pipeline and of each step")
         }
         guard let role = file.code.role(of: type), role.name == "Pipeline" else {
             throw Refusal(file, type.nameAt, "`\(name)` is not a codeupipe Pipeline")
         }
+        try file.noConditions(type.all, strict: true)
         if role.ofOwnData { throw Refusal(file, type.nameAt, "only a pipeline that carries a Payload is compiled") }
-        if let one = index.extensions({ $0.name == name }).first {
+        if let one = index.extensions(of: name, from: file).first {
             throw Refusal(one.file, one.type!.nameAt, "an extension of a pipeline is not compiled")
         }
         if let one = type.variables.first {
@@ -92,7 +93,7 @@ struct PipelineReader {
         case "addValve":
             let predicate = try made(file, given[0])
             let filter = try step(file, made(file, given[1]), "Filter", &plan)
-            if predicate.type == "KeyPredicate", index.units("KeyPredicate").isEmpty {
+            if predicate.type == "KeyPredicate", index.units("KeyPredicate", from: file).isEmpty {
                 add(&plan, filter.type.name, .keyValve(try ask(file, predicate), filter))
             } else {
                 add(&plan, filter.type.name, .valve(try step(file, predicate, "Predicate", &plan), filter))
@@ -141,14 +142,14 @@ struct PipelineReader {
 
     // cup: allow-plain part of ResolvePipelineFilter
     private func step(_ file: SourceFile, _ made: Made, _ role: String, _ plan: inout PipelinePlan) throws -> StepUse {
-        guard let (there, type) = try index.type(made.type) else {
+        guard let (there, type) = try index.type(made.type, from: file) else {
             // T() of a function is a step that only a run of the code can know.
-            if !index.units(made.type).isEmpty {
+            if !index.units(made.type, from: file).isEmpty {
                 throw Refusal(file, made.at, "make each step as T(..), with its settings as literals")
             }
             throw Refusal(file, made.at, "`\(made.type)` has no source in the paths. Give the file of each step")
         }
-        if let one = index.extensions({ $0.name == type.name }).first {
+        if let one = index.extensions(of: type.name, from: there).first {
             throw Refusal(one.file, one.type!.nameAt, "a step with an extension is not compiled. Write it in the type")
         }
         guard let given = there.code.role(of: type), given.name == role else {
@@ -183,7 +184,7 @@ struct PipelineReader {
             let isValueEnd = i > range.lowerBound && (code.at(i - 1).kind != .symbol || code.at(i - 1).at(")", "]", "!"))
             let isWrongSymbol =
                 token.at("{", "\\(", "?.", "&", "\\")
-                || (token.at("[", "(") && isValueEnd && !(token.at("(") && isMade(code, i - 1)))
+                || (token.at("[", "(") && isValueEnd && !(token.at("(") && isMade(file, i - 1)))
             if isWrongSymbol || (token.isWord && !isKnown(file, i)) {
                 throw Refusal(file, i, "write each setting of a step as a literal, or as a constant of the files")
             }
@@ -193,10 +194,10 @@ struct PipelineReader {
     }
 
     /// The word can come before "(": a type of the files, or ".number".
-    private func isMade(_ code: Source, _ i: Int) -> Bool {
-        let name = code.at(i).text
-        return PipelineReader.literals.contains(name) || (index.units(name).contains { $0.type != nil })
-            || code.at(i - 1).at(".")
+    private func isMade(_ file: SourceFile, _ i: Int) -> Bool {
+        let name = file.code.at(i).text
+        return PipelineReader.literals.contains(name) || (index.units(name, from: file).contains { $0.type != nil })
+            || file.code.at(i - 1).at(".")
     }
 
     // cup: allow-plain part of ResolvePipelineFilter
@@ -206,7 +207,7 @@ struct PipelineReader {
         if code.at(i - 1).at(".") {
             // ".gold", "Tier.gold", "Keys.total", "Shop.TOTAL", ".number(1)"
             let isOfType = code.at(i - 2).isWord && !code.hasSpaceBefore(i - 1)
-            if isOfType && index.isModule(file, i - 2) { return !index.units(name).isEmpty || name == "Value" }
+            if isOfType && index.isModule(file, i - 2) { return !index.units(name, from: file).isEmpty || name == "Value" }
             return PipelineReader.literals.contains(name) || isCase(name)
                 || index.files.contains {
                     $0.file.types.contains {
@@ -216,15 +217,17 @@ struct PipelineReader {
         }
         if code.at(i + 1).at(":") { return true }  // A label, or a key of a literal.
         return PipelineReader.literals.contains(name) || index.isModule(file, i)
-            || index.units(name).contains { $0.type != nil || $0.file.file.variables.contains { $0.name == name } }
+            || index.units(name, from: file).contains {
+                $0.type != nil || $0.file.file.variables.contains { $0.name == name }
+            }
     }
 
     private func isCase(_ name: String) -> Bool {
         index.files.contains { file in
             file.file.types.contains { type in
                 type.keyword == "enum"
-                    && type.members.other.contains {
-                        file.code.at($0.lowerBound).at("case") && $0.contains { file.code.at($0).at(name) }
+                    && file.code.outside(type.body).contains {
+                        file.code.at($0).at(name) && file.code.at($0 - 1).at("case", ",")
                     }
             }
         }

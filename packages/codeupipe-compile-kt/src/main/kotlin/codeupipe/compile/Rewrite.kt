@@ -28,6 +28,11 @@ class Rewrite(private val file: SourceFile, private val all: Range) {
         edits.add(Edit(file.code.at(first).offset, file.code.at(next).offset, text, Range(first, next)))
     }
 
+    /** The code after the token last goes away, to the end of range, and text comes in its place. A comment there goes too. */
+    fun putAfter(last: Int, range: Range, text: String) {
+        edits.add(Edit(file.code.at(last).end, file.code.at(range.last - 1).end, text, range))
+    }
+
     fun before(token: Int, text: String) {
         val at = file.code.at(token).offset
         edits.add(Edit(at, at, text, Range(token, token)))

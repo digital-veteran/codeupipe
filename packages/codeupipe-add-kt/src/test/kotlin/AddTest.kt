@@ -5,8 +5,11 @@ import codeupipe.add.LayoutPipeline
 import codeupipe.add.Refusal
 import codeupipe.add.StalePipelinesFilter
 import codeupipe.add.StepCall
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
+import org.junit.jupiter.api.function.ThrowingSupplier
 import java.io.File
 import java.nio.file.Files
+import java.time.Duration
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +43,8 @@ class AddTest {
         )
         assertTrue("\npackage shop.`in`\n\nimport codeupipe.Filter\n" in read("app/src/main/kotlin/shop/in/AFilter.kt"))
         assertTrue("\npackage shop.`in`\n\nimport kotlin.test.Test\n" in read("app/src/test/kotlin/shop/in/AFilterTest.kt"))
+        assertEquals("src/test/kotlin/shop/BFilterTest.kt", add("filter", "B", "src/jvmMain/kotlin/shop")[1])
+        assertTrue("\npackage shop\n" in read("src/jvmMain/kotlin/shop/BFilter.kt"))
         assertEquals(listOf("src/pricing/ATap.kt", "src/test/kotlin/pricing/ATapTest.kt"), add("tap", "A", "src/pricing"))
         assertEquals(listOf("steps/ATap.kt", "src/test/kotlin/ATapTest.kt"), add("tap", "A", "steps"))
         assertFalse("package" in read("steps/ATap.kt"))
@@ -51,6 +56,45 @@ class AddTest {
     fun `a description stays in the comment`() {
         add("filter", "A", "--description=one\r\ntwo */")
         assertTrue(read("src/main/kotlin/AFilter.kt").startsWith("// AFilter: one\n// two */\nimport codeupipe.Filter\n"))
+        add("filter", "B", "--description=one\n\ntwo\n")
+        assertTrue(read("src/main/kotlin/BFilter.kt").startsWith("// BFilter: one\n//\n// two\nimport codeupipe.Filter\n"))
+        add("filter", "C", "--description= ")
+        assertTrue(read("src/main/kotlin/CFilter.kt").startsWith("// CFilter: TODO: say what CFilter does.\n"))
+    }
+
+    @Test
+    fun `when a file cannot be written, none is`() {
+        folder.resolve("src").mkdirs()
+        folder.resolve("src/test").writeText("a file, not a directory")
+        assertTrue("src/test/kotlin/AFilterTest.kt" in assertFailsWith<Refusal> { add("filter", "A") }.message!!)
+        assertFalse(folder.resolve("src/main/kotlin/AFilter.kt").exists())
+        folder.resolve("steps/BTap.kt").mkdirs()
+        val text = "lang: kotlin\nroot: steps\ncomponents: [{kind: tap, name: A}, {kind: tap, name: B}]\n"
+        folder.resolve("src/test").delete()
+        assertTrue("it is a directory" in assertFailsWith<Refusal> { layout(text) }.message!!)
+        assertFalse(folder.resolve("steps/ATap.kt").exists())
+    }
+
+    @Test
+    fun `two components with one file on some systems are refused`() {
+        val text = "lang: kotlin\ncomponents: [{kind: filter, name: HTTPGet}, {kind: filter, name: HttpGet}]\n"
+        assertTrue("have the file HttpGetFilter.kt" in assertFailsWith<Refusal> { layout(text) }.message!!)
+    }
+
+    @Test
+    fun `a layout that has itself in it is refused`() {
+        val refused = { text: String -> assertFailsWith<Refusal> { layout("lang: kotlin\ncomponents:\n - $text\n") }.message!! }
+        assertTrue("has itself in it" in refused("&a {kind: pipeline, name: P, steps: [[*a]]}"))
+        val nine = { name: String -> List(9) { name }.joinToString() }
+        assertTrue("too large" in refused("[&a [${nine("x")}], &b [${nine("*a")}], &c [${nine("*b")}], &d [${nine("*c")}], &e [${nine("*d")}], [${nine("*e")}]]"))
+    }
+
+    // Each of these uses the one before it two times: 2^40 ways from the last to the first.
+    @Test
+    fun `a pipeline that many others use is checked once`() {
+        val rest = (1..40).joinToString("") { " - {kind: pipeline, name: P$it, steps: [P${it - 1}, P${it - 1}]}\n" }
+        val made = assertTimeoutPreemptively(Duration.ofSeconds(20), ThrowingSupplier { layout("lang: kotlin\ncomponents:\n - {kind: pipeline, name: P0}\n$rest") })
+        assertEquals(82, made.size)
     }
 
     @Test
@@ -73,6 +117,9 @@ class AddTest {
         assertTrue("cannot be read" in message("lang: [kotlin"))
         assertEquals("The layout l.yaml, line 2 has the key lang two times in one mapping. Keep one.", message("lang: kotlin\nlang: go\n"))
         assertTrue("cannot be read" in message("lang: !!java.io.File [a]\n"))
+        assertTrue("is not a text" in message("lang: kotlin\ncomponents: [{kind: filter, name: A, description: 089}]\n"))
+        val texts = "lang: kotlin\ncomponents: [{kind: tap, name: On, description: 2026-01-02}, {kind: tap, name: No, description: !!str 12}]\n"
+        assertEquals(listOf("src/main/kotlin/OnTap.kt", "src/main/kotlin/NoTap.kt"), layout(texts).filter { "main" in it })
         assertEquals("src/main/kotlin/TrueTap.kt", layout("lang: \"kotlin\"\ncomponents: [{kind: tap, name: 'true'}]\n")[0])
     }
 

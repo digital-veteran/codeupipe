@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 /// The text of a module.
 struct ModuleWriter {
     let run: CompileRun
@@ -154,7 +153,7 @@ struct ModuleWriter {
                 var watch = CupWatch(state, \(hooks.isEmpty ? "observers" : "[\(hooks)] + observers"))
                 defer { state = watch.state }
                 for observer in watch.observers { \(mark)observer.before("", payload) }
-            \(run.plan.steps.enumerated().map { observed($1, "cupStep\($0 + 1)", $0 + 1) }.joined())    \(mark)watch.end(payload)
+            \(run.plan.steps.enumerated().map { observed($1, "cupStep\($0 + 1)") }.joined())    \(mark)watch.end(payload)
                 return payload
             }
             """
@@ -163,17 +162,15 @@ struct ModuleWriter {
 
     /// The question of a Valve about payload.
     // cup: allow-plain part of EmitModuleFilter: the text of the module
-    private func question(_ step: PlannedStep, _ name: String) -> (code: String, throwing: Bool)? {
+    private func question(_ step: PlannedStep, _ name: String) -> String? {
         switch step.work {
-        case .valve(let predicate, _):
-            let effects = marks(predicate, "test")
-            return ("\(effects)\(name)When.test(payload)", !effects.isEmpty)
+        case .valve(let predicate, _): return "\(marks(predicate, "test"))\(name)When.test(payload)"
         case .keyValve(let ask, _):
             var keys = run.keys
             let key = keys.at(ask.key)
             let field = "payload.\(key.field)"
-            if ask.type == "any" || key.isTyped { return ("\(field) != nil", false) }
-            return (ask.type == "null" ? "\(field)?.isNull == true" : "\(field)?.\(ask.type) != nil", false)
+            if ask.type == "any" || key.isTyped { return "\(field) != nil" }
+            return ask.type == "null" ? "\(field)?.isNull == true" : "\(field)?.\(ask.type) != nil"
         default: return nil
         }
     }
@@ -204,7 +201,7 @@ struct ModuleWriter {
                 return "    do { // \(step.label)\n        \(call)\n    } \(cancelled)catch {}\n"
             }
             guard let question = question(step, name) else { return "    \(call) // \(step.label)\n" }
-            return "    if \(question.code) { \(call) } // \(step.label)\n"
+            return "    if \(question) { \(call) } // \(step.label)\n"
         }.joined()
     }
 
@@ -212,7 +209,7 @@ struct ModuleWriter {
     private var cancelled: String { waits ? "catch let error as CancellationError { throw error } " : "" }
 
     // cup: allow-plain part of EmitModuleFilter: the text of the module
-    private func observed(_ step: PlannedStep, _ name: String, _ number: Int) -> String {
+    private func observed(_ step: PlannedStep, _ name: String) -> String {
         let label = literal(of: step.label)
         let call = call(step, name)
         var lines = [""]
@@ -228,23 +225,18 @@ struct ModuleWriter {
             }
             lines.append("watch.state.executed.append(\(label))")
         } else {
-            let question = question(step, name)
             var work = [call]
             if case .nested(let inner) = step.work {
                 // A failure inside leaves the data as it was.
                 work = ["var inner = payload", "\(inner.waits ? "try await " : "try ")\(name)(&inner)", "payload = inner"]
             }
-            if let question { work = ["ran\(number) = \(question.code)", "if ran\(number) { \(call) }"] }
-            let canFail = call.contains("try ") || question?.throwing == true
-            lines.append("\(mark)watch.before(\(label), payload)")
-            if question != nil { lines.append("let ran\(number): Bool") }
-            if canFail {
-                lines += ["do {"] + work.map { "    " + $0 }
-                lines += ["} catch {", "    \(mark)watch.failed(\(label), error, payload)", "    throw error", "}"]
-            } else {
-                lines += work
-            }
-            lines.append("\(mark)watch.after(\(label), \(question == nil ? "true" : "ran\(number)"), payload)")
+            let question = question(step, name)
+            if let question { work = ["let ran = \(question)", "if ran { \(call) }"] }
+            work = ["\(mark)watch.before(\(label), payload)"] + work
+            work.append("\(mark)watch.after(\(label), \(question == nil ? "true" : "ran"), payload)")
+            // An observer that throws in before or after fails the step, as a Hook does.
+            lines += ["do {"] + work.map { "    " + $0 }
+            lines += ["} catch {", "    \(mark)watch.failed(\(label), error, payload)", "    throw error", "}"]
         }
         return lines.map { $0.isEmpty ? "\n" : "    \($0)\n" }.joined()
     }

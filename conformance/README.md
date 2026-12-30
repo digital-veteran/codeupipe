@@ -115,11 +115,16 @@ Three more keys are for the cases about State and runs that overlap:
   compiled form is a function and has no Pipeline object, so it cannot
   show this.
 
-An async step is a filter step with `"async": true`, and an async Hook is
-`"hooks": "async"`. A case with
-`"needs": "sync_refusal"` is about what `run` refuses, so the judge plays it
-only on the targets that have a sync `run` beside `run_async`: `python:run`
-and `rust:run`. The others show ➖.
+An async step is a filter or a tap with `"async": true`, also the filter of a
+valve, and an async Hook is `"hooks": "async"`. The runner makes a step that
+waits before it does the same. A case can say what it `needs`, and the judge
+plays it only on the targets that have it. The others show ➖:
+
+- `"needs": "async_steps"`: a run that waits. `python:run_async`, the
+  compiled targets of Python, `typescript:run`, `typescript:static`,
+  `rust:run_async` and `rust:static` have it.
+- `"needs": "sync_refusal"`: a sync `run` beside `run_async`, for what `run`
+  refuses. `python:run` and `rust:run` have it.
 
 Every case also checks, implicitly, that **the caller's input was not mutated**.
 Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
@@ -144,6 +149,7 @@ Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
 | tap | `fail` message | raise |
 | valve `when` | `equals` key, value | `get(key) == value` |
 | valve `when` | `truthy` key | `get(key)` is truthy (missing ⇒ false) |
+| valve `when` | `key` key, type | the `KeyPredicate` of the runtime: the key is there, with that type. Without `type`, the key is there |
 | hooks | `"hooks": true` | record `before:<step>`, `after:<step>`, `error:<step>`; pipeline-level events use an empty step name. On a filter failure: `error:<step>` then `error:`. The runner maps each reported step label (API.md) back to the case's step name |
 
 ## Runner protocol

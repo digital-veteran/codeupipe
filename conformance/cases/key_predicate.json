@@ -298,5 +298,71 @@
         ]
       }
     }
+  },
+  {
+    "id": "key-predicate/with-no-type-the-key-is-only-there",
+    "steps": [
+      {
+        "kind": "valve",
+        "name": "gate_0",
+        "when": {
+          "op": "key",
+          "key": "null"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_0",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_1",
+        "when": {
+          "op": "key",
+          "key": "text"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_1",
+          "value": 1
+        }
+      },
+      {
+        "kind": "valve",
+        "name": "gate_2",
+        "when": {
+          "op": "key",
+          "key": "absent"
+        },
+        "filter": {
+          "op": "set",
+          "key": "ran_2",
+          "value": 1
+        }
+      }
+    ],
+    "input": {
+      "null": null,
+      "text": "a"
+    },
+    "expect": {
+      "output": {
+        "null": null,
+        "text": "a",
+        "ran_0": 1,
+        "ran_1": 1
+      },
+      "state": {
+        "executed": [
+          "gate_0",
+          "gate_1"
+        ],
+        "skipped": [
+          "gate_2"
+        ],
+        "errors": []
+      }
+    }
   }
 ]

@@ -16,12 +16,17 @@ struct RenderFilesFilter: FilterOf {
 
     private func header(_ name: String, _ says: String) -> String {
         let lines = "\(name): \(says)".split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        return lines.map { ($0.isEmpty ? "//" : "// \($0)") + "\n" }.joined()
+        return lines.map { line in
+            let end = line.lastIndex { !$0.isWhitespace }.map { line.index(after: $0) } ?? line.startIndex
+            return (end == line.startIndex ? "//" : "// \(line[..<end])") + "\n"
+        }.joined()
     }
 
     private func top(_ component: Component) -> String {
-        let says = component.description.isEmpty ? "TODO: say what \(component.typeName) does." : component.description
-        return header(component.typeName, says) + "import Codeupipe\n\n"
+        var says = component.description[...]
+        while says.last?.isWhitespace == true { says.removeLast() }
+        if says.isEmpty { says = "TODO: say what \(component.typeName) does." }
+        return header(component.typeName, String(says)) + "import Codeupipe\n\n"
     }
 
     private func step(_ component: Component) -> String {

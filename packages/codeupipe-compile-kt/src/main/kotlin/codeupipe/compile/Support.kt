@@ -20,8 +20,22 @@ object Support {
         |private fun cupValue(value: Any?): Any? = when (value) {
         |    is Double, is String, is Boolean, null -> value
         |    is Number -> value.toDouble()
-        |    is List<*> -> if (value.all { it === cupValue(it) }) value else value.map(::cupValue)
-        |    is Map<*, *> -> if (value.values.all { it === cupValue(it) }) value else value.mapValues { cupValue(it.value) }
+        |    is List<*> -> {
+        |        var out: ArrayList<Any?>? = null
+        |        for ((at, item) in value.withIndex()) {
+        |            val shaped = cupValue(item)
+        |            if (shaped !== item) (out ?: ArrayList<Any?>(value).also { out = it })[at] = shaped
+        |        }
+        |        out ?: value
+        |    }
+        |    is Map<*, *> -> {
+        |        var out: LinkedHashMap<Any?, Any?>? = null
+        |        for ((key, item) in value) {
+        |            val shaped = cupValue(item)
+        |            if (shaped !== item) (out ?: LinkedHashMap<Any?, Any?>(value).also { out = it })[key] = shaped
+        |        }
+        |        out ?: value
+        |    }
         |    else -> value
         |}
         |""".trimMargin()
@@ -38,7 +52,7 @@ object Support {
         |    val executed = ArrayList<String>()
         |    val skipped = ArrayList<String>()
         |    val errors = ArrayList<StepFailure>()
-        |    val timings = LinkedHashMap<String, Duration>()
+        |    val timings = LinkedHashMap<String, kotlin.time.Duration>()
         |}
         |
         |/** Sees the lifecycle of a run, as a Hook does. step is "" for the pipeline itself. */
@@ -71,28 +85,30 @@ object Support {
         |        state.executed.add(label)
         |    }
         |
-        |    /** work gives the data after the step, or null for a step that is skipped. */
+        |    /** work gives the data after the step, or null for a step that is skipped. An observer that throws fails the step. */
         |    suspend inline fun step(label: String, payload: {Data}, work: ({Data}) -> {Data}?): {Data} {
-        |        val started = TimeSource.Monotonic.markNow()
-        |        for (one in observers) one.before(label, payload)
-        |        val out = try {
-        |            work(payload)
+        |        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        |        var now = payload
+        |        try {
+        |            for (one in observers) one.before(label, now)
+        |            val out = work(now)
+        |            now = out ?: now
+        |            (if (out == null) state.skipped else state.executed).add(label)
+        |            for (one in observers) one.after(label, now)
         |{cancelled}        } catch (error: Exception) {
         |            if (state.timing) state.timings[label] = started.elapsedNow()
-        |            for (one in observers) one.onError(label, error, payload)
-        |            for (one in observers) one.onError("", error, payload)
+        |            for (one in observers) one.onError(label, error, now)
+        |            for (one in observers) one.onError("", error, now)
         |            throw error
         |        }
-        |        (if (out == null) state.skipped else state.executed).add(label)
-        |        for (one in observers) one.after(label, out ?: payload)
         |        if (state.timing) state.timings[label] = started.elapsedNow()
-        |        return out ?: payload
+        |        return now
         |    }
         |}
         |""".trimMargin()
 
     // The run ends when its coroutine is cancelled: that is not a failure of a step.
-    private const val CANCELLED = "        } catch (error: CancellationException) {\n            throw error\n"
+    private const val CANCELLED = "        } catch (error: kotlin.coroutines.cancellation.CancellationException) {\n            throw error\n"
 
     // cup: allow-plain part of EmitModuleFilter: the text of the module
     fun state(data: String, waits: Boolean): String {

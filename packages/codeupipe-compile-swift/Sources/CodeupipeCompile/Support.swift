@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 /// The parts of a module that are the same for each pipeline. They are the types of codeupipe, in plain code.
 enum Support {
     /// Value, for the keys that have more than one type.
@@ -178,7 +177,7 @@ enum Support {
                 }
 
                 mutating func failed(_ step: String, _ error: any Error, _ data: \(data)) \(marks) {
-                    if let started { state.timings[step] = .now - started }\(cancel.replacing("\n", with: "\n        "))
+                    if let started { state.timings[step] = .now - started }\(cancel)
                     for observer in observers { \(mark) observer.onError(step, error, data) }
                     for observer in observers { \(mark) observer.onError("", error, data) }
                 }

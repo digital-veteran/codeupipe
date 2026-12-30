@@ -30,10 +30,12 @@ class Keys {
         var out = name.map { if (it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9') it else '_' }.joinToString("")
         if (out.isEmpty() || out[0].isDigit() || out[0] == '_' || out.startsWith("cup")) out = "key_$out"
         if (out in WORDS) out += "_"
-        // "price" and "Price" have one getter in the JVM.
-        val used = keys.values.map { it.field.lowercase() }
-        return if (out.lowercase() !in used) out else generateSequence(2) { it + 1 }.map { "${out}_$it" }.first { it.lowercase() !in used }
+        val used = keys.values.map { accessorOf(it.field) }
+        return if (accessorOf(out) !in used) out else generateSequence(2) { it + 1 }.map { "${out}_$it" }.first { accessorOf(it) !in used }
     }
+
+    // "price" and "Price" have one getter in the JVM, and "isOpen" and "open" have one setter.
+    private fun accessorOf(field: String): String = field.replace(Regex("^is(?![a-z])"), "").lowercase()
 
     companion object {
         val WORDS = setOf(

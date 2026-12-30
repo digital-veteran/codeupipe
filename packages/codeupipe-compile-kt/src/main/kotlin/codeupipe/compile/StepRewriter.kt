@@ -29,6 +29,10 @@ class StepRewriter(
     private var settings: Map<String, String> = emptyMap()
     private val payloads = HashSet<String>()
 
+    // The names that the method declares.
+    private var locals: Set<String> = emptySet()
+    private val companion get() = type.types.filter { "companion" in it.modifiers }
+
     private fun at(i: Int): Token = file.code.at(i)
 
     private fun refuse(token: Int, message: String): Nothing = throw Refusal(file, token, message)
@@ -70,30 +74,35 @@ class StepRewriter(
     private fun settingsOf(use: StepUse): Map<String, String> {
         val given = HashMap<String, String>()
         val names = type.parameters.map { it.name }
+        val set = HashSet<String>()
         for ((i, code) in use.arguments.withIndex()) {
-            val argument = SourceFile(Tokenizer.read("(an argument)", code))
+            val argument = SourceFile(Tokenizer.read("(an argument)", code), use.madeIn)
             val named = argument.code.at(1).at("=")
-            val name = if (named) argument.code.at(0).text else names.getOrNull(i)
+            val many = type.parameters.lastOrNull()?.takeIf { "vararg" in it.modifiers }?.name
+            val name = if (named) argument.code.at(0).text else names.getOrNull(i) ?: many
             if (name !in names) throw Refusal(use.madeIn, use.madeAt, "`${type.name}` does not take these settings")
+            set.add(name!!)
             val value = Range(if (named) 2 else 0, argument.code.tokens.size - 1)
-            index.textIn(argument, inside(argument, value))?.let { given[name!!] = it }
+            if (name != many) index.textIn(argument, inside(argument, value))?.let { given[name] = it }
         }
-        val missing = type.parameters.drop(use.arguments.size).filter { it.value.isEmpty && "vararg" !in it.modifiers }
-        if (missing.isNotEmpty() && use.arguments.none { " = " in it }) {
-            throw Refusal(use.madeIn, use.madeAt, "`${type.name}` does not take these settings")
-        }
-        for (parameter in type.parameters.drop(use.arguments.size)) {
-            if (parameter.name !in given && use.arguments.none { it.startsWith("${parameter.name} =") }) {
-                index.textIn(file, parameter.value)?.let { given[parameter.name] = it }
-            }
-        }
+        val left = type.parameters.filter { it.name !in set && "vararg" !in it.modifiers }
+        if (left.any { it.value.isEmpty }) throw Refusal(use.madeIn, use.madeAt, "`${type.name}` does not take these settings")
+        for (parameter in left) textOf(parameter.value, given, names)?.let { given[parameter.name] = it }
         val found = type.parameters.filter { it.property && it.name in given }.associateTo(HashMap()) { it.name to given.getValue(it.name) }
-        val companion = type.types.filter { it.name == "Companion" }.flatMap { it.variables }
-        for (variable in (type.variables + companion).filter { it.isConstant }) {
-            val name = if (variable.value.size == 1) at(variable.value.first).text else ""
-            (given[name] ?: found[name] ?: index.textIn(file, variable.value))?.let { found[variable.name] = it }
+        val own = names + (type.variables + companion.flatMap { it.variables }).map { it.name }
+        // A member hides one of the companion with its name.
+        for (variable in (companion.flatMap { it.variables } + type.variables)) {
+            val text = if (variable.isConstant) textOf(variable.value, found + given, own) else null
+            if (text == null) found.remove(variable.name) else found[variable.name] = text
         }
         return found
+    }
+
+    // The text of a value in the class: own are the names that hide those of the files.
+    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
+    private fun textOf(value: Range, known: Map<String, String>, own: List<String>): String? {
+        val name = if (value.isEmpty) "" else at(value.first).text
+        return if (name in own) known[name].takeIf { value.size == 1 } else index.textIn(file, value)
     }
 
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
@@ -110,6 +119,7 @@ class StepRewriter(
     private fun method(function: Function, hook: Boolean) {
         method = function
         payloads.clear()
+        locals = file.localNames(function.all) - function.name
         if (function.receiver.indices.any { at(it).at("Payload") }) {
             refuse(function.nameAt, "an extension of the Payload is not compiled. Give the Payload as a parameter")
         }
@@ -176,7 +186,7 @@ class StepRewriter(
 
     private fun isStatement(i: Int, close: Int): Boolean {
         val before = at(i - 1)
-        val starts = before.at("{", "}", ";", ")", "else", "->") || (file.code.startsLine(i) && !before.at("(", ",", "=", "?:", "return"))
+        val starts = before.at("{", "}", ";", ")", "else", "->") || (file.code.startsLine(i) && !before.at("(", ",", "=", "?:"))
         val after = at(close + 1)
         val ends = after.at("}", ";", "else") || (file.code.startsLine(close + 1) && !after.at(".", "?.", "?:", "as", "as?"))
         return starts && ends
@@ -202,20 +212,17 @@ class StepRewriter(
         return type.functions.any { at(open - 1).at(it.name) && it.parameters.any { one -> isPayload(one.type) } }
     }
 
-    // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     private fun key(range: Range): Key {
-        val first = if (range.size == 3 && at(range.first).at("this")) range.last - 1 else range.first
         val name = textOf(at(range.first))?.takeIf { range.size == 1 }
-            ?: settings[at(first).text]?.takeIf { range.size == 1 || first != range.first }
+            ?: settings[at(range.last - 1).text]?.takeIf { (range.size == 1 && at(range.first).text !in locals) || (range.size == 3 && at(range.first).at("this")) }
             ?: index.textIn(file, range)?.takeIf { !isLocal(at(range.first).text) }
             ?: refuse(range.first, "the key is not text in the code. Write the key, or give it to the step as a setting")
         return keys.at(name)
     }
 
     // A parameter, a member or a local value hides a constant with its name.
-    private fun isLocal(name: String): Boolean =
-        method.parameters.any { it.name == name } || type.parameters.any { it.name == name } || type.variables.any { it.name == name } ||
-            method.body!!.indices.any { at(it).at(name) && (at(it - 1).at("val", "var") || at(it + 1).at("->") || (at(it - 1).at("(") && at(it + 1).at("in"))) }
+    private fun isLocal(name: String): Boolean = name in locals || type.parameters.any { it.name == name } ||
+        (listOf(type) + companion).any { one -> one.variables.any { it.name == name } }
 
     private fun shown(range: Range): Shown? = InferKind(file, type, method, index).of(range)
 
@@ -276,7 +283,7 @@ class StepRewriter(
             else -> "" to ""
         }
         rewrite.putUpTo(before.first, before.last, "$target${key.field} = $open")
-        rewrite.put(after, close + end)
+        rewrite.putAfter(value.last - 1, after, close + end)
     }
 
     // val draft = payload.copy()
@@ -340,12 +347,13 @@ class StepRewriter(
     // cup: allow-plain part of LowerStepsFilter and TypeKeysFilter
     private fun names(name: String) {
         val own = (type.parameters.map { it.name } + type.variables.map { it.name } + type.functions.map { it.name } + type.types.map { it.name }).toSet()
+        val inside = file.localNames(type.all)
         for (i in type.all.indices) {
             if (!at(i).isWord || rewrite.has(i)) continue
             when {
                 at(i).at(type.name) && !at(i - 1).at(".", "?.") -> if (name != type.name) rewrite.put(Range(i, i + 1), name)
                 at(i).text in own || (at(i).text in payloads) -> Unit
-                else -> parts.look(file, i)?.let { rewrite.drop(it) }
+                else -> parts.look(file, i, inside)?.let { rewrite.drop(it) }
             }
         }
     }

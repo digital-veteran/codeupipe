@@ -13,7 +13,7 @@ class LowerStepsFilter : FilterOf<CompileRun> {
         val index = SourceIndex(payload.sources)
         val parts = ModuleParts(index)
         val rewriter = StepRewriter(index, payload.keys, parts, payload.dataName, payload.plan.waits)
-        val names = (ModuleParts.TAKEN + payload.dataName).toHashSet()
+        val names = (ModuleParts.TAKEN + ModuleParts.STANDARD + payload.dataName).toHashSet()
         val written = LinkedHashMap<String, Pair<String, String>>()
         for (use in payload.plan.uses) {
             val type = use.type.name
@@ -27,6 +27,7 @@ class LowerStepsFilter : FilterOf<CompileRun> {
         }
         for (ask in payload.plan.asks) ask.lowered = lowered(ask, payload.keys.at(ask.key))
         names.firstOrNull(parts::isHelper)?.let { throw Refusal("`$it` is a name of the module too. Give it another name") }
+        parts.checkMeanings(written.values.mapTo(HashSet()) { it.first })
         payload.declarations = parts.helpers + written.values.map { it.second }
         payload.imports = parts.imports(names)
     }

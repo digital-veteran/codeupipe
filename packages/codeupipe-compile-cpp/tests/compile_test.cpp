@@ -40,6 +40,7 @@ TEST(the_compiler_writes_the_expected_modules) {
     expect_module("pricing", "PricingPipeline");
     expect_module("ledger", "LedgerPipeline");
     expect_module("everything", "EverythingPipeline");
+    expect_module("names", "NamesPipeline");
 }
 
 // The message of the refusal of P, or "".
@@ -107,10 +108,60 @@ TEST(a_use_of_the_payload_that_plain_data_does_not_have_is_refused) {
     });
 }
 
+TEST(a_name_that_can_be_two_things_is_refused) {
+    const std::string shop = "namespace shop { constexpr double rate = 2; }";
+    const std::string two =
+        "namespace a { constexpr const char* k = \"x\"; } namespace b { constexpr const char* k = \"y\"; }";
+    refused({
+        {"a local that hides the key", filter("const std::string key = \"b\"; payload.remove(key);"),
+         "not text"},
+        {"a loop that hides the key",
+         filter("for (const auto& key : std::vector<std::string>{\"b\"}) payload.remove(key);"), "not text"},
+        {"a binding that hides the key", filter("const auto [key, n] = pair(); payload.remove(key);"),
+         "not text"},
+        {"a local that hides a constant",
+         filter("const std::string k = \"b\"; payload.remove(k);", "constexpr const char* k = \"a\";"),
+         "not text"},
+        {"a key that the constructor computes",
+         "struct S : codeupipe::Filter { std::string k; S(std::string a) : k(std::move(a) + \"!\") {} "
+         "void call(codeupipe::Payload& p) const override { p.remove(k); } };\n"
+         "struct P : codeupipe::Pipeline { P() { add_filter(S(\"a\")); } };",
+         "not text"},
+        {"a key of two namespaces", filter("payload.remove(b::k);", two), "not text"},
+        {"a local with the name of a constant",
+         filter("double rate = shop::rate; payload.insert(\"a\", rate);", shop), "also a name in this code"},
+        {"a function of two namespaces",
+         filter("payload.insert(\"a\", b::f(1));",
+                "namespace a { double f(int) { return 1; } } namespace b { double f(double) { return 2; } }"),
+         "declared in two namespaces"},
+        {"the key of a KeyPredicate in two texts",
+         "constexpr const char* k = \"a\" \"b\";\n" + steps("add_valve(codeupipe::KeyPredicate(k), S());"),
+         "is not text in the code"},
+    });
+}
+
 TEST(a_step_that_is_not_plain_code_is_refused) {
     refused({
         {"a variable", filter("payload.insert(\"a\", count);", "int count = 1;"), "variable of the program"},
         {"a static", filter("static int n = 0; payload.insert(\"a\", ++n);"), "keeps a value between runs"},
+        {"a static in a function",
+         filter("payload.insert(\"a\", next());", "int next() { static int n = 0; return ++n; }"),
+         "keeps a value between runs"},
+        {"a mutable member of a helper",
+         filter("payload.insert(\"a\", Count().n);", "struct Count { mutable int n = 0; };"),
+         "keeps a value between runs"},
+        {"a static member",
+         "struct S : codeupipe::Filter { static inline int n = 0; void call(codeupipe::Payload&) const "
+         "override {} "
+         "};\n"
+         "struct P : codeupipe::Pipeline { P() { add_filter(S()); } };",
+         "keeps a value between runs"},
+        {"a pointer",
+         "struct S : codeupipe::Filter { std::shared_ptr<int> n; void call(codeupipe::Payload&) const "
+         "override {} "
+         "};\n"
+         "struct P : codeupipe::Pipeline { P() { add_filter(S()); } };",
+         "a step with a pointer"},
         {"a mutable member",
          "struct S : codeupipe::Filter { mutable int n = 0; void call(codeupipe::Payload&) const override {} "
          "};\n"

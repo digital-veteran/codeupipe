@@ -24,6 +24,5 @@ def test_compiled_go_fails_no_case():
     verdicts = {case["id"]: conformance_run.judge(case, results.get(case["id"])) for case in cases}
     failed = {case_id: verdict for case_id, verdict in verdicts.items() if verdict[0] == "FAIL"}
     assert failed == {}, json.dumps(failed, indent=2)
-    # The number that the compiler can express. It goes up as the compiler grows, and must not go down.
-    expressed = [verdict for verdict in verdicts.values() if verdict[0] in ("pass", "partial")]
-    assert len(expressed) >= 33, json.dumps(verdicts, indent=2)
+    passed = [verdict for verdict in verdicts.values() if verdict[0] == "pass"]
+    assert len(passed) == len(cases) - 1, json.dumps(verdicts, indent=2)  # one asks for the State on the Pipeline object

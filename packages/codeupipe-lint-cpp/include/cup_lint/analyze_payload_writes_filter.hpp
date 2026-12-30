@@ -34,7 +34,8 @@ struct AnalyzePayloadWritesFilter : codeupipe::FilterOf<LintRun> {
         for (std::size_t i = step.method->body->first; i < step.method->body->last; ++i) {
             if (!code.at(i).is("const_cast")) continue;
             std::size_t open = i;
-            while (!code.at(open).is("(") && open < step.method->body->last) ++open;
+            while (open < step.method->body->last && !code.at(open).is("(")) ++open;
+            if (open == step.method->body->last) break;
             const std::size_t given = code.at(open + 1).is("&") ? open + 2 : open + 1;
             if (!code.at(given).is(payload)) continue;
             const std::string text = cup_syntax::line_of(code, {i, code.pairs.at(open) + 1});

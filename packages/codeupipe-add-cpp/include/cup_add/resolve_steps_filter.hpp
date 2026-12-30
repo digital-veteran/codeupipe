@@ -2,8 +2,9 @@
 #pragma once
 
 #include <algorithm>
-#include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "codeupipe/codeupipe.hpp"
@@ -19,7 +20,8 @@ namespace cup_add {
 struct ResolveStepsFilter : codeupipe::FilterOf<AddRun> {
     void call(AddRun& run) const override {
         for (Component& component : run.components) component.calls = calls_of(component, run.components);
-        for (const Component& component : run.components) refuse_a_loop(component, run.components, {});
+        std::set<std::string> done;
+        for (const Component& component : run.components) refuse_a_loop(component, run.components, {}, done);
     }
 
  private:
@@ -71,7 +73,9 @@ struct ResolveStepsFilter : codeupipe::FilterOf<AddRun> {
     }
 
     static void refuse_a_loop(const Component& component, const Components& all,
-                              std::vector<std::string> path) {
+                              std::vector<std::string> path, std::set<std::string>& done) {
+        // A pipeline can be a step of many others. One look at it is enough.
+        if (done.contains(component.type_name)) return;
         const auto before = std::ranges::find(path, component.type_name);
         const bool loop = before != path.end();
         path.push_back(component.type_name);
@@ -83,8 +87,10 @@ struct ResolveStepsFilter : codeupipe::FilterOf<AddRun> {
             throw Refusal("A pipeline has itself as a step: " + shown + ".");
         }
         for (const StepCall& call : component.calls) {
-            if (call.method == "add_pipeline") refuse_a_loop(find(call.types[0], all, component), all, path);
+            if (call.method == "add_pipeline")
+                refuse_a_loop(find(call.types[0], all, component), all, path, done);
         }
+        done.insert(component.type_name);
     }
 };
 

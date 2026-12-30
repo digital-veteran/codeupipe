@@ -27,7 +27,7 @@ class RenderFilesFilter : FilterOf<AddRun> {
     }
 
     private fun says(component: Component): String =
-        component.description.ifEmpty { "TODO: say what ${component.typeName} does." }
+        component.description.trimEnd().ifEmpty { "TODO: say what ${component.typeName} does." }
 
     private fun step(component: Component): String {
         val template = TEMPLATES.getValue(component.kind)

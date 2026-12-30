@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 /// PipelineOf runs steps in order, on data of the type P. P is a struct: Swift copies it.
 ///
 /// A named pipeline is a class of your own that adds its steps when it is made. Its label is its name:
@@ -90,10 +89,12 @@ open class PipelineOf<P: Sendable>: @unchecked Sendable {
                 continue
             }
             let started = timing ? ContinuousClock.now : nil
-            try tell { try $0.before(step.label, payload) }
-            let ran: Bool
+            // A Hook that throws in before or after fails the step, as in the other runtimes.
             do {
-                ran = try perform(step.work, &payload)
+                try tell { try $0.before(step.label, payload) }
+                let ran = try perform(step.work, &payload)
+                record(step.label, ran, &state)
+                try tell { try $0.after(step.label, payload) }
             } catch {
                 if let started { state.timings[step.label] = .now - started }
                 // The failing step first, then the pipeline: onError fires at both levels, as before and after do.
@@ -101,8 +102,6 @@ open class PipelineOf<P: Sendable>: @unchecked Sendable {
                 try tell { try $0.onError("", error, payload) }
                 throw error
             }
-            record(step.label, ran, &state)
-            try tell { try $0.after(step.label, payload) }
             finish(step.label, started, &payload, &state)
         }
         try tell { try $0.after("", payload) }
@@ -133,10 +132,11 @@ open class PipelineOf<P: Sendable>: @unchecked Sendable {
                 continue
             }
             let started = timing ? ContinuousClock.now : nil
-            for hook in hooks { try await hook.before(step.label, payload) }
-            let ran: Bool
             do {
-                ran = try await performAsync(step.work, &payload)
+                for hook in hooks { try await hook.before(step.label, payload) }
+                let ran = try await performAsync(step.work, &payload)
+                record(step.label, ran, &state)
+                for hook in hooks { try await hook.after(step.label, payload) }
             } catch {
                 if let started { state.timings[step.label] = .now - started }
                 if error is CancellationError { throw error }
@@ -144,8 +144,6 @@ open class PipelineOf<P: Sendable>: @unchecked Sendable {
                 for hook in hooks { try await hook.onError("", error, payload) }
                 throw error
             }
-            record(step.label, ran, &state)
-            for hook in hooks { try await hook.after(step.label, payload) }
             finish(step.label, started, &payload, &state)
         }
         for hook in hooks { try await hook.after("", payload) }

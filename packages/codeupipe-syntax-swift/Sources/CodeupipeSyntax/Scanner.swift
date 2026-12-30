@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 /// Finds the declarations of a file in its tokens.
 ///
 /// It is not the parser of Swift: it knows the shape of a declaration and where an expression ends, and leaves the code
@@ -43,11 +42,18 @@ public struct Scanner {
                 i += 1
                 start = i
             } else {
-                i = max(afterAngles(i), source.after(i))
+                i = max(afterArguments(i), source.after(i))
             }
         }
         if start < range.upperBound { parts.append(start..<range.upperBound) }
         return parts
+    }
+
+    /// The same as afterAngles, in an expression: "a < b, c > d" compares two times.
+    private func afterArguments(_ from: Int) -> Int {
+        let end = afterAngles(from)
+        let isTypes = at(end).at("(", ")", "[", "]", "{", "}", ":", ";", ",", ".", "?.", "?", "!") || at(end).kind == .end
+        return isTypes || source.startsLine(end) ? end : from
     }
 
     /// The index after the type arguments that start at "<", or the same index when they are not type arguments.
@@ -63,7 +69,9 @@ public struct Scanner {
                 if depth == 0 { return i + 1 }
             } else if token.at("(", "[") {
                 i = source.pair(i)
-            } else if !(token.isWord || token.at(".", ",", "?", "&", ":", "->", "@", "==", "?.")) {
+            } else if !(token.isWord || token.kind == .number
+                || token.at(".", ",", "?", "??", "!", "&", ":", "->", "@", "==", "?.", "..."))
+            {
                 return from
             }
             i += 1
@@ -84,16 +92,17 @@ public struct Scanner {
     /// The line before does not end here, or the line that starts here is a part of it.
     private func goesOn(_ i: Int) -> Bool {
         let (before, next) = (at(i - 1), at(i))
-        if next.at(".", "?.", "as", "as?", "as!", "is", "?", ":", "=", "->") { return true }
+        if next.at(".", "?.", "as", "as?", "as!", "is", "?", ":", "=", "->", "else", "catch") { return true }
         // "+ b" goes on, and "-b" is a line of its own.
         if next.kind == .symbol && !next.at("(", "[", "{", "@", "&", "\\", "!") && source.hasSpaceBefore(i + 1) {
             return true
         }
         if before.kind == .symbol {
             // "a!" ends, and "a +" does not.
-            return !before.at(")", "]", "}", ">") && !(before.at("!", "?", "...") && !source.hasSpaceBefore(i - 1))
+            if before.at(">") { return source.hasSpaceBefore(i - 1) }  // "a >", and not "Set<Int>"
+            return !before.at(")", "]", "}") && !(before.at("!", "?", "...") && !source.hasSpaceBefore(i - 1))
         }
-        return before.at(["in", "is", "as", "as?", "as!", "try", "try?", "try!", "await", "throw"])
+        return before.at(["in", "is", "as", "as?", "as!", "try", "try?", "try!", "await", "throw", "return", "else"])
     }
 
     /// The index after "@Name(..)".
@@ -161,7 +170,8 @@ public struct Scanner {
 
     private func isModifier(_ i: Int) -> Bool {
         if at(i).at("class") { return at(i + 1).at("func", "var", "let", "subscript") || at(i + 1).at(Scanner.modifiers) }
-        return at(i).at(Scanner.modifiers) && (at(i + 1).isWord || at(i + 1).at("@", "("))
+        if at(i + 1).at("(") { return at(i).at(Scanner.modifiers) && at(i + 2).at("set", "safe", "unsafe", "nonsending") }
+        return at(i).at(Scanner.modifiers) && (at(i + 1).isWord || at(i + 1).at("@"))
     }
 
     private func declaration(
@@ -194,6 +204,13 @@ public struct Scanner {
             return end
         }
         if token.at(";") { return i + 1 }
+        if token.at("operator") {
+            // "infix operator **" ends with its line, and not with the "**".
+            var end = i + 1
+            while end < limit && !source.startsLine(end) { end += 1 }
+            members.other.append(start..<end)
+            return end
+        }
         var end = afterExpression(i, limit)
         // "deinit {", "subscript(..) -> T {", "if a {" and "} else {" are one statement.
         while at(end).at("else", "catch") { end = afterExpression(end, limit) }
@@ -206,7 +223,7 @@ public struct Scanner {
         split(open + 1..<source.pair(open)).compactMap { part in
             var i = part.lowerBound
             while at(i).at("@") { i = afterAnnotation(i) }
-            guard let colon = (i..<part.upperBound).first(where: { at($0).at(":") }), colon > i else { return nil }
+            guard let colon = part.first(where: { $0 > i && at($0).at(":") }) else { return nil }
             let equals = source.outside(colon..<part.upperBound).first { at($0).at("=") } ?? part.upperBound
             return Parameter(
                 label: at(i).text, name: at(colon - 1).text, nameAt: colon - 1, type: colon + 1..<equals,
@@ -239,7 +256,13 @@ public struct Scanner {
             result = i + 1..<afterType(i + 1, limit)
             i = result.upperBound
         }
-        if at(i).at("where") { while i < limit && !at(i).at("{") && !source.startsLine(i + 1) { i += 1 } }
+        if at(i).at("where") {
+            // One of a protocol has no body: it ends with its line, unless its list goes on.
+            i += 1
+            while i < limit && !at(i).at("{") && (!source.startsLine(i) || at(i - 1).at(",", "&", ":", "==", "where")) {
+                i += 1
+            }
+        }
         var body: Range<Int>?
         if at(i).at("{") {
             body = i + 1..<source.pair(i)

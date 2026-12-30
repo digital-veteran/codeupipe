@@ -4,6 +4,7 @@ import Codeupipe
 import Expected
 import Foundation
 import Ledger
+import Names
 import Pricing
 import Shop
 import Signup
@@ -112,6 +113,12 @@ final class SameOutputTests: XCTestCase {
             let live = await live(PricingPipeline(), input)
             XCTAssertEqual(compiled, live)
         }
+    }
+
+    func testNames() async throws {
+        let compiled = text(try Expected.Names.run(NamesData()), ["case_": "case"])
+        let live = await live(NamesPipeline(), [:]).last
+        XCTAssertEqual(compiled, live)
     }
 
     func testLedger() async {

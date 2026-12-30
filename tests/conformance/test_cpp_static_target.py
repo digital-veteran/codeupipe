@@ -26,4 +26,4 @@ def test_compiled_cpp_fails_no_case():
     assert failed == {}, json.dumps(failed, indent=2)
     # The number that the compiler can express. It goes up as the compiler grows, and must not go down.
     expressed = [verdict for verdict in verdicts.values() if verdict[0] in ("pass", "partial")]
-    assert len(expressed) >= 40, json.dumps(verdicts, indent=2)
+    assert len(expressed) >= 41, json.dumps(verdicts, indent=2)

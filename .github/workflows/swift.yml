@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: swift --version
-      - name: Build and test the runtime, the linter and the compiler
+      - name: Build and test
         run: swift test
       - name: Build and test codeupipe add
         run: swift test
@@ -58,7 +58,7 @@ jobs:
         run: |
           swift build --product codeupipe-lint
           lint=.build/debug/codeupipe-lint
-          $lint --strict packages/codeupipe-swift/Examples packages/codeupipe-lint-swift packages/codeupipe-add-swift conformance/runners/swift
+          $lint --strict packages/codeupipe-swift/Examples packages/codeupipe-lint-swift packages/codeupipe-add-swift/Sources packages/codeupipe-add-swift/Tests conformance/runners/swift
           $lint --strict packages/codeupipe-compile-swift/Sources packages/codeupipe-compile-swift/Tests/CodeupipeCompileTests
           $lint packages/codeupipe-swift/Sources packages/codeupipe-syntax-swift/Sources
       - name: Conformance

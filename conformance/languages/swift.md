@@ -5,8 +5,9 @@ The packages are [codeupipe-swift](../../packages/codeupipe-swift/README.md),
 [codeupipe-lint-swift](../../packages/codeupipe-lint-swift/README.md),
 [codeupipe-compile-swift](../../packages/codeupipe-compile-swift/README.md) and
 [codeupipe-add-swift](../../packages/codeupipe-add-swift/README.md). They need
-Swift 6. The first three are one SwiftPM package at the root of the repository,
-with no dependencies. The last is a package of its own, because it needs Yams.
+Swift 6. The Swift code of this repository is one SwiftPM package, at the
+root, with no dependencies. Only `codeupipe add` is a package of its own: it
+needs a YAML reader.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
 
@@ -17,8 +18,8 @@ with no dependencies. The last is a package of its own, because it needs Yams.
 | Run | `run(p)` is sync, `runAsync(p)` is `async`. Each takes the caller's State too, as `state: &state` |
 | Absent | `get` gives nil for an absent key, and `Value.null` for a null value |
 | Label of a step | The name of the step's type, without its module |
-| Compile | `packages/codeupipe-compile-swift`: a struct with one property for each key |
 | Linter | `packages/codeupipe-lint-swift` |
+| Compile | `packages/codeupipe-compile-swift`: a struct with one property for each key |
 | A type of your own | A `Sendable` struct, then `PipelineOf<Order>`, and steps that are a `FilterOf` |
 
 - **Sync and async in one Pipeline.** `AsyncFilter`, `AsyncTap` and
@@ -43,18 +44,17 @@ with no dependencies. The last is a package of its own, because it needs Yams.
 
 With no arguments, `run.py` leaves them out when the machine has no `swift`.
 
-- **swift:run**: 44 pass, 0 fail, 20 unsupported
-- **swift:run_async**: 49 pass, 0 fail, 15 unsupported
-- **swift:static**: 48 pass, 0 fail, 16 unsupported
+- **swift:run**: 45 pass, 0 fail, 9 unsupported
+- **swift:run_async**: 51 pass, 0 fail, 3 unsupported
+- **swift:static**: 50 pass, 0 fail, 4 unsupported
 
-These are the numbers of Rust. The cases that they do not play are those that
-need the other kind of run, those with an async Predicate or an awaited
-function as a step, and, for compiled code, the one that asks a Pipeline
-object for its last State.
+These are the numbers of Rust. `run` and `runAsync` each do not play the cases
+that need the other kind of run. Compiled code does not play the one that asks a
+Pipeline object for its last State.
 
 ## `codeupipe add` ([ADD.md](../ADD.md))
 
-`swift:add` passes the 47 cases.
+`swift:add` passes the 47 cases of [add/cases.json](../add/cases.json).
 
 | | Swift |
 |---|---|

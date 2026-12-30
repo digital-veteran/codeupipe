@@ -68,7 +68,7 @@ It and `runObserved` are `suspend` functions, and so are the methods of
 | `payload.get(K)`, `get(K, default)`, with or without `as Double`, `as? String` and the others | The property |
 | `payload.has(K)`, `insert`, `remove` | The property |
 | `useHook(H())` on the outer pipeline | A class that is an `Observer`. `run` and `runObserved` both tell it |
-| Constants, functions and types of the files that a step uses | Copied into the module, private |
+| Constants, functions and types of the files that a step uses | Copied into the module, private. A name means what it means in its own file: the compiler follows the imports and the packages |
 | The imports of the files that have a step | The same |
 
 **The type of a key.** A key is a `Double`, a `Boolean` or a `String` when
@@ -86,10 +86,14 @@ its value. A run makes each number in it a `Double`, as a Payload does.
 | A Hook on a nested pipeline | Add it to the outer pipeline |
 | A plain `Pipeline`, or a pipeline with settings or members | Write a class that adds its steps |
 | A setting that is not a literal or a constant | Write it as one |
-| A step with a `var`, or with a list or a map that can change | Keep what a run changes in the Payload |
+| A step with a `var`, or with a list, a map or an array that can change | Keep what a run changes in the Payload |
 | A step with another supertype, type parameters or two constructors | Write the step as one class |
-| A variable of the program | Use a constant |
-| A key that is not a literal, a constant or a setting | Write the key, or give it as a setting |
+| A variable of the program, or an object with one | Use a constant |
+| A key that is not a literal, a constant (`TOTAL`, `Keys.TOTAL`) or a setting | Write the key, or give it as a setting |
+| A key that is a constant whose name the method also gives to a local value | Give one another name |
+| A name that means two things in two files that the module uses | Give one another name |
+| A constant, function or type with a name that the module uses (`State`, `run`, `Exception`...) | Give it another name |
+| A pipeline with more than 244 keys | Nest the data of some keys in a map |
 | `payload.copy()` that no name keeps | Write `val draft = payload.copy()` |
 | A merge of a Payload from elsewhere | Merge a copy, or `Payload("key" to value)` |
 | Another method of the Payload (`traceId`, `lineage`...), or the Payload given to other code (`with(payload)`, `payload.apply`) | Use only get, has, insert, remove, merge, copy and toDict. A method of the step itself can take the Payload |
@@ -116,6 +120,9 @@ The tests for the refusals are in
 - **A State object on the pipeline.** You give the `State` to `runObserved`.
 
 ## Limits
+
+The paths can be directories. A directory whose name starts with `.`, the
+`build` directory of a Gradle project and a link to a directory are not read.
 
 The compiler reads Kotlin with
 [codeupipe-syntax-kt](../codeupipe-syntax-kt/README.md), not with the Kotlin

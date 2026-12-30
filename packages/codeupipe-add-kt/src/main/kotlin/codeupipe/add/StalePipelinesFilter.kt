@@ -7,6 +7,7 @@ import codeupipe.syntax.Scanner
 import codeupipe.syntax.SyntaxError
 import codeupipe.syntax.Tokenizer
 import java.io.File
+import java.io.IOException
 
 /**
  * Finds the pipeline files that were kept, and whose steps are not those of the layout. A step is its call and the class
@@ -18,8 +19,15 @@ class StalePipelinesFilter : FilterOf<AddRun> {
     override fun call(payload: AddRun) {
         payload.stale = payload.components
             .filter { it.kind == "pipeline" && it.componentPath in payload.kept }
-            .filter { !hasSteps(File(payload.root).resolve(it.componentPath).readText(), it.calls) }
+            .filter { !hasSteps(textOf(File(payload.root).resolve(it.componentPath)), it.calls) }
             .map { it.componentPath }
+    }
+
+    // A file that cannot be read has no steps to see.
+    private fun textOf(file: File): String = try {
+        file.readText()
+    } catch (_: IOException) {
+        ""
     }
 
     internal fun hasSteps(text: String, calls: List<StepCall>): Boolean = try {

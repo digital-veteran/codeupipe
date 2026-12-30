@@ -122,6 +122,7 @@ class SameOutputTest {
             mapOf("tags" to "one"),
             mapOf("tags" to listOf("one", 2), "stop" to 1),
             mapOf("qty" to 2),
+            mapOf("halt" to 1),
         )
         for (input in inputs) {
             val data = compiled.everything.EverythingData()
@@ -131,6 +132,7 @@ class SameOutputTest {
             if ("qty" in input) data.qty = input["qty"]
             if ("tags" in input) data.tags = input["tags"]
             if ("stop" in input) data.stop = input["stop"]
+            if ("halt" in input) data.halt = input["halt"]
             val events = object : compiled.everything.Observer {
                 override fun before(step: String, payload: compiled.everything.EverythingData) = add("before $step")
                 override fun after(step: String, payload: compiled.everything.EverythingData) = add("after $step")
@@ -143,6 +145,21 @@ class SameOutputTest {
             lines.add(out)
             assertEquals(out, result { fields(compiled.everything.run(data), everything) })
             assertEquals(taken().joinToString("\n"), live(shop.EverythingPipeline(), input).joinToString("\n"))
+        }
+    }
+
+    @Test
+    fun names() {
+        val keys = mapOf("a_b" to "a\$b", "open_2" to "open", "lib_rate" to "lib rate", "other_mark" to "other mark")
+        for (input in listOf(emptyMap(), mapOf("rate" to "low"))) {
+            val data = compiled.names.NamesData()
+            if ("rate" in input) data.rate = input["rate"] as String
+            val state = compiled.names.State(timing = true)
+            val out = result { fields(compiled.names.runObserved(data, state), keys) }
+            state(state.executed, state.skipped, state.errors.map { it.label to it.error }, state.timings.keys)
+            lines.add(out)
+            assertEquals(out, result { fields(compiled.names.run(data), keys) })
+            assertEquals(taken().joinToString("\n"), live(names.NamesPipeline(), input).filter(::isResult).joinToString("\n"))
         }
     }
 

@@ -46,6 +46,8 @@ class Variable(
 class Supertype(
     /** The name with no arguments and with no package. */
     val name: String,
+    /** The name as it is written, with its package when it has one: "codeupipe.Filter". */
+    val path: String,
     val all: Range,
 )
 

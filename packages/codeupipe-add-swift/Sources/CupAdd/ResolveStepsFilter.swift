@@ -9,7 +9,8 @@ struct ResolveStepsFilter: FilterOf {
     func call(_ run: inout AddRun) throws {
         let given = run.components
         for i in given.indices { run.components[i].calls = try calls(given[i], given) }
-        for component in run.components { try refuseALoop(component, run.components, []) }
+        var done: Set<String> = []
+        for component in run.components { try refuseALoop(component, run.components, [], &done) }
     }
 
     private func find(_ name: String, _ all: [Component], _ of: Component) throws -> Component {
@@ -59,13 +60,18 @@ struct ResolveStepsFilter: FilterOf {
         return StepCall(method: "addValve", types: used.map(\.typeName))
     }
 
-    private func refuseALoop(_ component: Component, _ all: [Component], _ path: [String]) throws {
+    private func refuseALoop(_ component: Component, _ all: [Component], _ path: [String], _ done: inout Set<String>)
+        throws
+    {
+        // A pipeline can be a step of many others. One look at it is enough.
+        if done.contains(component.typeName) { return }
         let now = path + [component.typeName]
         if let first = path.firstIndex(of: component.typeName) {
             throw Refusal("A pipeline has itself as a step: \(now[first...].joined(separator: " -> ")).")
         }
         for call in component.calls where call.method == "addPipeline" {
-            try refuseALoop(try find(call.types[0], all, component), all, now)
+            try refuseALoop(try find(call.types[0], all, component), all, now, &done)
         }
+        done.insert(component.typeName)
     }
 }

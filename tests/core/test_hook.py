@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """
 Tests for Hook ABC
 
@@ -140,7 +141,8 @@ class TestTimingHook:
             payload = Payload({"step": "test"})
 
             await hook.before(None, payload)
-            await asyncio.sleep(0.01)
+            # More than some steps of the clock: a timer of Windows can end a step (15.6 ms) too soon.
+            await asyncio.sleep(0.05)
             await hook.after(None, payload)
 
             pipeline_id = "pipeline"

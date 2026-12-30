@@ -221,7 +221,12 @@ func RunObserved(ctx context.Context, input EverythingData, state *State, observ
 		return EverythingData{}, err
 	}
 	if err := watch.step("Inner", func() (bool, error) {
-		return true, cupNested12Inner(ctx, payload)
+		before := data
+		err := cupNested12Inner(ctx, payload)
+		if err != nil {
+			data = before
+		}
+		return true, err
 	}); err != nil {
 		return EverythingData{}, err
 	}

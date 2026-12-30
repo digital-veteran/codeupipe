@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 package codeupipecompile
 
 import (
@@ -26,6 +25,7 @@ type rewriter struct {
 	writes   bool         // false for a Predicate and a Tap
 	copies   map[types.Object]bool
 	copying  map[*ast.CallExpr]bool // the Copy() calls that a name keeps
+	selected map[*ast.Ident]bool    // the names after `package.`
 	failed   error
 }
 
@@ -308,6 +308,9 @@ func (r *rewriter) assign(name string, key *Key, given ast.Expr, value string) s
 	basic, isBasic := found.(*types.Basic)
 	switch {
 	case key.Type == "float64" && (!isBasic || basic.Kind() != types.Float64):
+		if isBasic && r.shifts(given) {
+			value = basic.Name() + "(" + value + ")" // `1 << n` is an int in Insert, and not in float64()
+		}
 		value = "float64(" + value + ")"
 	case key.Type == "any" && (!isBasic || basic.Kind() != types.Float64 && basic.Kind() != types.String && basic.Kind() != types.Bool):
 		value = "cupNumber(" + value + ")"
@@ -315,12 +318,23 @@ func (r *rewriter) assign(name string, key *Key, given ast.Expr, value string) s
 	return name + "." + key.Field + " = Some[" + key.Type + "](" + value + ")"
 }
 
+// shifts tells whether expr is computed at run time with a shift.
+// cup: allow-plain part of LowerStepsFilter
+func (r *rewriter) shifts(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(child ast.Node) bool {
+		if binary, ok := child.(*ast.BinaryExpr); ok && (binary.Op == token.SHL || binary.Op == token.SHR) {
+			found = r.writer.run.Info.Types[expr].Value == nil
+		}
+		return !found
+	})
+	return found
+}
+
 // show records the type that the code shows for key.
 // cup: allow-plain part of LowerStepsFilter
 func (r *rewriter) show(key *Key, found types.Type) {
-	switch {
-	case key == nil:
-	default:
+	if key != nil {
 		key.see(found)
 	}
 }
@@ -422,7 +436,13 @@ func (r *rewriter) selector(node *ast.SelectorExpr) (string, bool) {
 			if path == runtimePath {
 				return r.refuse(node, "`%s.%s` is part of codeupipe, which the plain code does not have", name.Name, node.Sel.Name)
 			}
-			r.writer.uses.Imports[path] = name.Name
+			if !r.writer.uses.imported(name.Name, path) {
+				return r.refuse(node, "`%s` is the name of two packages in the module. Import `%s` with another name", name.Name, path)
+			}
+			if r.selected == nil {
+				r.selected = map[*ast.Ident]bool{}
+			}
+			r.selected[node.Sel] = true
 			return "", false
 		}
 	}
@@ -444,6 +464,9 @@ func (r *rewriter) identifier(node *ast.Ident) (string, bool) {
 		return r.refuse(node, "the step uses itself in a way other than its settings. Put the code of the step in its method")
 	}
 	if !r.writer.ofPackage(found) {
+		if from := found.Pkg(); from != nil && from != r.writer.run.Scope && found.Parent() == from.Scope() && !r.selected[node] {
+			return r.refuse(node, "`%s` comes from `import . %q`. Import the package with a name", node.Name, from.Path())
+		}
 		return "", false
 	}
 	if _, variable := found.(*types.Var); variable {

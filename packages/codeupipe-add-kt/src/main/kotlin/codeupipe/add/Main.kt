@@ -13,8 +13,11 @@ import kotlin.system.exitProcess
 // cup: allow-plain the entry of the program: it runs the pipeline and prints what it did
 fun main(args: Array<String>) {
     val given = AddRun(args = args.toList())
+    // "--description --layout" is a description.
+    val options = args.filterIndexed { i, _ -> i == 0 || args[i - 1] != "--description" }
+    val isLayout = options.any { it == "--layout" || it.startsWith("--layout=") }
     val done = try {
-        if (args.any { it.startsWith("--layout") }) LayoutPipeline().run(given) else AddPipeline().run(given)
+        if (isLayout) LayoutPipeline().run(given) else AddPipeline().run(given)
     } catch (refusal: Refusal) {
         System.err.println(refusal.message)
         exitProcess(refusal.exitCode)

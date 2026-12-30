@@ -18,7 +18,7 @@ namespace cup_add {
 /// component.
 struct NameComponentsFilter : codeupipe::FilterOf<AddRun> {
     void call(AddRun& run) const override {
-        std::map<std::string, std::string> seen;
+        std::map<std::string, std::string> seen, files;
         for (Component& component : run.components) {
             component.type_name = type_name(component.kind, component.name);
             component.file_name = snake_case(component.type_name);
@@ -30,6 +30,12 @@ struct NameComponentsFilter : codeupipe::FilterOf<AddRun> {
             if (!fresh) {
                 throw Refusal("Two components are " + component.type_name + ": " + first->second + " and " +
                               component.name + ".");
+            }
+            // HTTPGet and HttpGet are two classes, and http_get_filter.hpp is one file.
+            const auto [other, free] = files.emplace(component.file_name, component.name);
+            if (!free) {
+                throw Refusal("Two components have the file " + component.file_name +
+                              ".hpp: " + other->second + " and " + component.name + ".");
             }
         }
     }

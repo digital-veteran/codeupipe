@@ -24,7 +24,7 @@ class ResolvePipelineFilter : FilterOf<CompileRun> {
         fun pipeline(name: String, usedAt: Pair<SourceFile, Int>?, path: List<String>): PipelinePlan {
             val refuse = { message: String -> if (usedAt == null) Refusal(message) else Refusal(usedAt.first, usedAt.second, message) }
             if (name in path) throw refuse("`$name` is nested in itself")
-            val found = index.type(name)
+            val found = (if (usedAt == null) index.type(name) else index.type(name, usedAt.first, index.packageBefore(usedAt.first, usedAt.second)))
                 ?: throw refuse("`$name` has no source in the paths. Give the file of the pipeline and of each step")
             val file = found.file
             val type = found.declared
@@ -88,7 +88,7 @@ class ResolvePipelineFilter : FilterOf<CompileRun> {
                 }
                 "addValve" -> {
                     val predicate = made(file, given[0])
-                    val ask = predicate.type == "KeyPredicate" && index.type("KeyPredicate") == null
+                    val ask = predicate.type == "KeyPredicate" && index.type("KeyPredicate", file) == null
                     val filter = step(file, made(file, given[1]), "Filter")
                     steps.add(
                         PlannedStep(
@@ -132,16 +132,17 @@ class ResolvePipelineFilter : FilterOf<CompileRun> {
             while (code.at(i).isWord && code.at(i + 1).at(".")) i += 2
             if (!code.at(i).isWord) throw wrong()
             val name = code.at(i).text
-            if (i + 1 == value.last && index.type(name)?.declared?.keyword == "object") return Made(name, emptyList(), i, false)
+            if (i + 1 == value.last && index.type(name, file, index.packageBefore(file, i))?.declared?.keyword == "object") return Made(name, emptyList(), i, false)
             if (!code.at(i + 1).at("(") || code.after(i + 1) != value.last) throw wrong()
             return Made(name, file.scanner.split(Range(i + 2, code.pair(i + 1))), i, true)
         }
 
         private fun step(file: SourceFile, made: Made, role: String): StepUse {
-            val found = index.type(made.type)
+            val packageName = index.packageBefore(file, made.at)
+            val found = index.type(made.type, file, packageName)
             if (found == null) {
                 // T() of a function is a step that only a run of the code can know.
-                if (index.units(made.type).isNotEmpty()) {
+                if (index.units(made.type, file, packageName).isNotEmpty()) {
                     throw Refusal(file, made.at, "make each step as T(..), with its settings as literals")
                 }
                 throw Refusal(file, made.at, "`${made.type}` has no source in the paths. Give the file of each step")
@@ -169,8 +170,8 @@ class ResolvePipelineFilter : FilterOf<CompileRun> {
                     continue
                 }
                 val known = !token.isWord || token.text in LITERAL || index.packages.any { token.text in it } || code.at(i - 1).at(".") ||
-                    (index.units(token.text).isNotEmpty() && !(code.at(i + 1).at("(") && index.type(token.text) == null))
-                val member = token.at(".") && index.type(code.at(i - 1).text) == null && index.packages.none { code.at(i - 1).text in it }
+                    (index.units(token.text, file).isNotEmpty() && !(code.at(i + 1).at("(") && index.type(token.text, file) == null))
+                val member = token.at(".") && index.type(code.at(i - 1).text, file) == null && index.packages.none { code.at(i - 1).text in it }
                 if (!known || member || token.at("[", "::", "?.", "{", "\${", "->")) {
                     throw Refusal(file, i, "write each setting of a step as a literal, or as a constant of the files")
                 }

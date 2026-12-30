@@ -71,3 +71,14 @@ class WaitHook(private val events: MutableList<String>) : AsyncHook {
         events.add("error:$step")
     }
 }
+
+/** Fails at one event of one step. */
+class FailHook(private val event: String, private val at: String) : Hook {
+    override fun before(step: String, payload: Payload) {
+        if (event == "before" && step == at) error("hook down")
+    }
+
+    override fun after(step: String, payload: Payload) {
+        if (event == "after" && step == at) error("hook down")
+    }
+}

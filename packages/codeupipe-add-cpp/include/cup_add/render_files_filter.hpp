@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 
 #include "codeupipe/codeupipe.hpp"
@@ -28,14 +29,16 @@ struct RenderFilesFilter : codeupipe::FilterOf<AddRun> {
  private:
     static std::string header(const Component& component) {
         std::string text = component.description;
-        if (text.empty()) text = "TODO: say what " + component.type_name + " does.";
-        std::string out = "// " + component.type_name + ": ";
-        for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+            text = "TODO: say what " + component.type_name + " does.";
+        text.erase(text.find_last_not_of(" \t\r\n") + 1);
+        std::string out = "// " + component.type_name + ": ", line;
+        std::istringstream lines(text);
+        for (bool first = true; std::getline(lines, line); first = false) {
+            line.erase(line.find_last_not_of(" \t\r") + 1);
+            out += first ? line : line.empty() ? "\n//" : "\n// " + line;
             // A backslash at the end of a line carries the comment on, over the code below it.
-            const bool last = i + 1 == text.size() || text[i + 1] == '\n' || text[i + 1] == '\r';
-            out += text[i];
-            if (text[i] == '\n') out += "// ";
-            if (text[i] == '\\' && last) out += ".";
+            if (line.ends_with('\\')) out += ".";
         }
         return out + "\n#pragma once\n\n";
     }

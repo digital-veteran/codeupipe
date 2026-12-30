@@ -13,7 +13,8 @@ namespace codeupipe {
 ///
 /// step is the label of the step, or "" for the pipeline itself. On success: before(""), then before and
 /// after for each Filter or Valve, then after(""). On a Filter failure: on_error for the step, then
-/// on_error(""), and no after. Taps get no events.
+/// on_error(""), and no after. Taps get no events. A Hook that throws in before or after of a step fails that
+/// step.
 template <class P>
 class HookOf {
  public:

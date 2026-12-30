@@ -14,7 +14,7 @@ struct ReadError: Error, CustomStringConvertible {
 struct ReadSourcesFilter: FilterOf {
     func call(_ run: inout CompileRun) throws {
         var seen: Set<String> = []
-        for path in try run.paths.flatMap(files) where seen.insert(path).inserted {
+        for path in try run.paths.flatMap(files) where seen.insert(URL(fileURLWithPath: path).standardized.path).inserted {
             guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
                 throw ReadError(description: "\(path): cannot be read")
             }
@@ -32,9 +32,29 @@ struct ReadSourcesFilter: FilterOf {
             throw ReadError(description: "\(path): no such file or directory")
         }
         if !isDirectory.boolValue { return [path] }
-        let root = path.hasSuffix("/") ? path : path + "/"
-        return try FileManager.default.subpathsOfDirectory(atPath: path).filter { $0.hasSuffix(".swift") }.sorted().map {
-            root + $0
+        return try below(path.hasSuffix("/") ? path : path + "/")
+    }
+
+    private static let skipped: Set<String> = [
+        "testdata", "vendor", "third_party", "node_modules", "Pods", "Carthage", "DerivedData",
+    ]
+
+    /// The files below a directory. A link to a directory is not followed, and the directories that the linter skips are not
+    /// read: ".build" can have a copy of a file.
+    private func below(_ root: String) throws -> [String] {
+        let manager = FileManager.default
+        guard let names = try? manager.contentsOfDirectory(atPath: root) else {
+            throw ReadError(description: "\(root): cannot be read")
+        }
+        return try names.sorted().flatMap { name -> [String] in
+            let path = root + name
+            if (try? manager.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeDirectory {
+                let isSkipped = ReadSourcesFilter.skipped.contains(name) || name.hasPrefix(".") || name.hasPrefix("_")
+                return isSkipped ? [] : try below(path + "/")
+            }
+            var isDirectory: ObjCBool = false
+            let isThere = manager.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
+            return name.hasSuffix(".swift") && (isThere || !isDirectory.boolValue) ? [path] : []
         }
     }
 }

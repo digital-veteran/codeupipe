@@ -1,5 +1,4 @@
 // Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
-
 // The Go conformance runner: it runs the cases and reports what happened.
 //
 //	go run . <target> < cases.json > results.json
@@ -143,11 +142,9 @@ func filterOf(spec map[string]any) (codeupipe.Filter, error) {
 		}
 		return cup_ops.RunAgainFilter{Input: input}, nil
 	case "to_dict":
-		other = read("to")
-		return cup_ops.ToDictFilter{To: other}, problem
+		return cup_ops.ToDictFilter{To: read("to")}, problem
 	case "fork":
-		key, other = read("key"), read("to")
-		return cup_ops.ForkFilter{Key: key, Value: spec["value"], To: other}, problem
+		return cup_ops.ForkFilter{Key: read("key"), Value: spec["value"], To: read("to")}, problem
 	}
 	return nil, unsupported(fmt.Sprintf("unknown filter op '%s'", op))
 }
@@ -172,11 +169,11 @@ func tapOf(spec map[string]any) (codeupipe.Tap, error) {
 	return nil, unsupported(fmt.Sprintf("unknown tap op '%s'", op))
 }
 
-// predicateOf gives the Predicate of the "when" of a valve.
 // keyTypes are the types of a key predicate, by the name a case gives them.
 var keyTypes = map[string]codeupipe.KeyType{"null": codeupipe.KeyNull, "bool": codeupipe.KeyBool,
 	"number": codeupipe.KeyNumber, "string": codeupipe.KeyString, "list": codeupipe.KeyList, "map": codeupipe.KeyMap}
 
+// predicateOf gives the Predicate of the "when" of a valve.
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 func predicateOf(when map[string]any) (codeupipe.Predicate, error) {
 	op, err := text(when, "op")
@@ -332,7 +329,7 @@ func runCase(spec map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pipeline := codeupipe.NewNamedPipeline(cup_ops.NestedPipeline{})
+	pipeline := codeupipe.NewPipeline()
 	if err := build(steps, pipeline); err != nil {
 		return nil, err
 	}

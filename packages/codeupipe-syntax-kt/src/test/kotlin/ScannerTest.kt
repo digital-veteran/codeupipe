@@ -35,6 +35,29 @@ class ScannerTest {
     }
 
     @Test
+    fun `a string with dollars before it needs as many for a value`() {
+        assertEquals(listOf("$$\"costs $5 \$a $$", "b", " $", "\${", "c", "}", "\""), tokens("$$\"costs $5 \$a $\$b $\${c}\""))
+        val raw = "$$\"\"\"{\"\${\": 1}\"\"\""
+        assertEquals(listOf(raw, "x"), tokens("$raw x"))
+    }
+
+    @Test
+    fun `a mark of the encoding is not code`() {
+        assertEquals("shop", scan("\uFEFFpackage shop\nclass A").second.packageName)
+    }
+
+    @Test
+    fun `code that is not complete is read to its end`() {
+        for (text in listOf("fun a<", "fun a<b", "fun `a`<b\nval c = 1", "class A { constructor }", "class", "val", "@", "import", "fun f(")) {
+            try {
+                scan(text)
+            } catch (_: SyntaxError) {
+                // A bracket that has no end.
+            }
+        }
+    }
+
+    @Test
     fun `an end that is missing has a place`() {
         for ((text, place) in mapOf("a\n (b" to "2:2", "\"a\n\"" to "1:1", " /* a" to "1:2", "(a]" to "1:3", "a}" to "1:2", "\"\${a\"" to "1:5")) {
             val error = assertFailsWith<SyntaxError>(text) { Tokenizer.read("a.kt", text) }
@@ -96,6 +119,7 @@ class ScannerTest {
         assertEquals("shop.Filter", source.code(file.types[1].supertypes[0].all))
         assertEquals(listOf("name"), file.types[2].functions.map { it.name })
         assertEquals("Prices", file.aliases.single().name)
+        assertEquals("typealias Prices = Map<String, Double>", source.code(file.aliases.single().all))
     }
 
     @Test
@@ -110,5 +134,12 @@ class ScannerTest {
         assertEquals("a .b { c }", first("a\n .b { \n c\n }\nd"))
         assertEquals("a!!", first("a!!\nb"))
         assertEquals("f(1, 2)", first("f(1,\n2), 3"))
+        assertEquals("mapOf<String, Any?>(a)", first("mapOf<String, Any?>(a), 3"))
+        assertEquals("a < b", first("a < b, c > d"))
+        assertEquals("if (a) b else c", first("if (a)\n b\nelse\n c\nd"))
+        assertEquals("when (a) { b }", first("when (a)\n{ b }\nc"))
+        assertEquals("try { a } catch (e: E) { b } finally { c }", first("try { a }\ncatch (e: E) { b }\nfinally { c }\nd"))
+        assertEquals("a * b", first("a *\n b\nc"))
+        assertEquals("f(a)", first("f(a)\nb"))
     }
 }

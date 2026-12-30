@@ -266,10 +266,12 @@ class cup_watch {
         const auto time = [&] {
             if (state_.timing) state_.timings[label] = std::chrono::steady_clock::now() - started;
         };
-        for (const Observer* one : observers_) one->before(label, data_);
-        bool ran = true;
+        // An observer that throws in before or after fails the step, as a Hook does.
         try {
-            ran = work();
+            for (const Observer* one : observers_) one->before(label, data_);
+            const bool ran = work();
+            (ran ? state_.executed : state_.skipped).emplace_back(label);
+            for (const Observer* one : observers_) one->after(label, data_);
         } catch (...) {
             const std::exception_ptr error = std::current_exception();
             time();
@@ -277,8 +279,6 @@ class cup_watch {
             for (const Observer* one : observers_) one->on_error("", error, data_);
             throw;
         }
-        (ran ? state_.executed : state_.skipped).emplace_back(label);
-        for (const Observer* one : observers_) one->after(label, data_);
         time();
     }
 

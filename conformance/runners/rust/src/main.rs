@@ -21,7 +21,9 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use codeupipe::{Filter, KeyPredicate, KeyType, Map, Payload, Pipeline, Predicate, State, Value};
+use codeupipe::{
+    Filter, KeyPredicate, KeyType, Map, Payload, Pipeline, Predicate, State, Tap, Value,
+};
 use cup_ops::{
     sink, AddFilter, AppendFilter, CopyFilter, EqualsPredicate, FailFilter, FailTap, ForkFilter,
     HasFilter, MergeFilter, MutateFilter, NoopHook, NoopTap, RecordHook, RecordTap, RemoveFilter,
@@ -83,11 +85,20 @@ impl<T: Target> UseFilter for AsWaiting<'_, T> {
     }
 }
 
-struct AsValve<'a, T, P>(&'a mut T, P);
+struct AsValve<'a, T, P> {
+    pipeline: &'a mut T,
+    predicate: P,
+    waits: bool,
+}
 
+// cup: allow-plain a part of the runner: how a Valve gets its Filter
 impl<T: Target, P: Predicate + Send + Sync + 'static> UseFilter for AsValve<'_, T, P> {
     fn add<F: Filter + Send + Sync + 'static>(self, filter: F) {
-        self.0.valve(self.1, filter);
+        if self.waits {
+            self.pipeline.waiting_valve(self.predicate, filter);
+        } else {
+            self.pipeline.valve(self.predicate, filter);
+        }
     }
 }
 
@@ -143,16 +154,31 @@ fn add_filter(spec: &Map, to: impl UseFilter) -> Result<(), Unsupported> {
     Ok(())
 }
 
+fn waits(spec: &Map) -> bool {
+    spec.get("async") == Some(&Value::Bool(true))
+}
+
+// cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
+fn hand_over<T: Tap + Send + Sync + 'static>(waits: bool, tap: T, pipeline: &mut impl Target) {
+    if waits {
+        pipeline.waiting_tap(tap);
+    } else {
+        pipeline.tap(tap);
+    }
+}
+
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 fn add_tap(spec: &Map, pipeline: &mut impl Target) -> Result<(), Unsupported> {
     match text(spec, "op")?.as_str() {
-        "record" => pipeline.tap(RecordTap {
-            key: text(spec, "key")?,
-        }),
-        "fail" => pipeline.tap(FailTap {
-            message: text(spec, "message")?,
-        }),
-        "noop" => pipeline.tap(NoopTap),
+        "record" => {
+            let key = text(spec, "key")?;
+            hand_over(waits(spec), RecordTap { key }, pipeline)
+        }
+        "fail" => {
+            let message = text(spec, "message")?;
+            hand_over(waits(spec), FailTap { message }, pipeline)
+        }
+        "noop" => hand_over(waits(spec), NoopTap, pipeline),
         op => return Err(Unsupported(format!("unknown tap op '{op}'"))),
     }
     Ok(())
@@ -166,13 +192,27 @@ fn add_valve(when: &Map, filter: &Map, pipeline: &mut impl Target) -> Result<(),
                 key: text(when, "key")?,
                 value: value(when, "value")?,
             };
-            add_filter(filter, AsValve(pipeline, predicate))
+            add_filter(
+                filter,
+                AsValve {
+                    pipeline,
+                    predicate,
+                    waits: waits(filter),
+                },
+            )
         }
         "truthy" => {
             let predicate = TruthyPredicate {
                 key: text(when, "key")?,
             };
-            add_filter(filter, AsValve(pipeline, predicate))
+            add_filter(
+                filter,
+                AsValve {
+                    pipeline,
+                    predicate,
+                    waits: waits(filter),
+                },
+            )
         }
         "key" => {
             let key_type = match when.get("type").and_then(Value::as_str) {
@@ -186,7 +226,14 @@ fn add_valve(when: &Map, filter: &Map, pipeline: &mut impl Target) -> Result<(),
                 Some(other) => return Err(Unsupported(format!("unknown type '{other}'"))),
             };
             let predicate = KeyPredicate::new(text(when, "key")?, key_type);
-            add_filter(filter, AsValve(pipeline, predicate))
+            add_filter(
+                filter,
+                AsValve {
+                    pipeline,
+                    predicate,
+                    waits: waits(filter),
+                },
+            )
         }
         op => Err(Unsupported(format!("unknown valve op '{op}'"))),
     }
@@ -205,9 +252,7 @@ fn build<T: Target>(steps: &[Value], pipeline: &mut T) -> Result<(), Unsupported
             .as_map()
             .ok_or_else(|| Unsupported("a step is not an object".to_string()))?;
         match text(step, "kind")?.as_str() {
-            "filter" if step.get("async") == Some(&Value::Bool(true)) => {
-                add_filter(step, AsWaiting(pipeline))?
-            }
+            "filter" if waits(step) => add_filter(step, AsWaiting(pipeline))?,
             "filter" => add_filter(step, AsFilter(pipeline))?,
             "tap" => add_tap(step, pipeline)?,
             "valve" => add_valve(map(step, "when")?, map(step, "filter")?, pipeline)?,

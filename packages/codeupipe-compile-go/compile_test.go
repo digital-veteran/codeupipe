@@ -1,5 +1,4 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-
 package codeupipecompile_test
 
 import (
@@ -15,7 +14,7 @@ import (
 // The modules of tests/expected are what the compiler writes for the
 // fixtures. UPDATE_EXPECTED=1 writes them again.
 func TestTheCompilerWritesTheExpectedModules(t *testing.T) {
-	for fixture, pipeline := range map[string]string{"pricing": "PricingPipeline", "everything": "EverythingPipeline", "ledger": "LedgerPipeline"} {
+	for fixture, pipeline := range map[string]string{"pricing": "PricingPipeline", "everything": "EverythingPipeline", "ledger": "LedgerPipeline", "edges": "EdgesPipeline"} {
 		module, err := codeupipecompile.Compile([]string{"tests/fixtures/" + fixture}, pipeline, fixture)
 		if err != nil {
 			t.Fatal(err)
@@ -74,17 +73,21 @@ func TestEachShapeThatIsNotPlainDataIsRefused(t *testing.T) {
 		"a tap that writes": {"func (P) AddSteps(p *codeupipe.Pipeline) { p.AddTap(S{}) }\n" +
 			"func (S) Observe(_ context.Context, payload *codeupipe.Payload) error {\npayload.Remove(\"a\")\nreturn nil\n}\n",
 			"only read the Payload"},
-		"a loop in AddSteps":  {steps("for range 2 {\np.AddFilter(S{})\n}"), "AddSteps only adds steps"},
-		"lineage":             {steps("p.Observe(false, true)"), "lineage is not compiled"},
-		"a computed setting":  {steps("p.AddFilter(S{Key: name()})") + "func name() string { return \"a\" }\n", "as a literal"},
-		"a constructor":       {steps("p.AddFilter(newS())") + "func newS() S { return S{} }\n", "make each step as"},
-		"no source":           {steps("p.AddFilter(Missing{})"), "Give the file of each step"},
-		"an embedded setting": {steps("p.AddFilter(E{S: S{}})") + "type E struct{ S }\nfunc (E) Call(context.Context, *codeupipe.Payload) error { return nil }\n", "embedded type"},
-		"nested in itself":    {steps("p.AddPipeline(codeupipe.NewNamedPipeline(P{}))"), "nested in itself"},
+		"a loop in AddSteps":         {steps("for range 2 {\np.AddFilter(S{})\n}"), "AddSteps only adds steps"},
+		"lineage":                    {steps("p.Observe(false, true)"), "lineage is not compiled"},
+		"a computed setting":         {steps("p.AddFilter(S{Key: name()})") + "func name() string { return \"a\" }\n", "as a literal"},
+		"a constructor":              {steps("p.AddFilter(newS())") + "func newS() S { return S{} }\n", "make each step as"},
+		"no source":                  {steps("p.AddFilter(Missing{})"), "Give the file of each step"},
+		"an embedded setting":        {steps("p.AddFilter(E{S: S{}})") + "type E struct{ S }\nfunc (E) Call(context.Context, *codeupipe.Payload) error { return nil }\n", "embedded type"},
+		"a dot import":               {filter("payload.Insert(\"a\", ToUpper(\"b\"))"), "Import the package with a name"},
+		"two packages with one name": {filter("payload.Insert(\"a\", time.ToUpper(\"b\"))"), "the name of two packages"},
+		"nested in itself":           {steps("p.AddPipeline(codeupipe.NewNamedPipeline(P{}))"), "nested in itself"},
 	}
+	imports := map[string]string{"a dot import": `. "strings"`, "two packages with one name": `time "strings"`}
 	for name, c := range cases {
 		folder := t.TempDir()
-		if err := os.WriteFile(filepath.Join(folder, "p.go"), []byte(head+c.source), 0o644); err != nil {
+		source := strings.Replace(head, "import (", "import (\n"+imports[name], 1) + c.source
+		if err := os.WriteFile(filepath.Join(folder, "p.go"), []byte(source), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		_, err := codeupipecompile.Compile([]string{folder}, "P", "compiled")

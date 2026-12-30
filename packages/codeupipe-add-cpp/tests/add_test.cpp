@@ -63,6 +63,8 @@ TEST(a_description_stays_in_the_comment) {
     const Project project;
     project.add({"filter", "A", "--description=one\ntwo \\"});
     CHECK(project.read("a_filter.hpp").starts_with("// AFilter: one\n// two \\.\n#pragma once\n"));
+    project.add({"filter", "B", "--description=one \\ \r\n\ntwo\n"});
+    CHECK(project.read("b_filter.hpp").starts_with("// BFilter: one \\.\n//\n// two\n#pragma once\n"));
 }
 
 TEST(an_argument_that_cannot_be_used_is_refused) {
@@ -73,12 +75,46 @@ TEST(an_argument_that_cannot_be_used_is_refused) {
     CHECK(fs::is_empty(project.path));
 }
 
+TEST(when_a_file_cannot_be_written_none_is) {
+    const Project project;
+    std::ofstream(project.path / "tests") << "a file, not a directory";
+    CHECK_THROWS(Refusal, "tests/a_filter_test.cpp", project.add({"filter", "A"}));
+    CHECK(!fs::exists(project.path / "a_filter.hpp"));
+}
+
+TEST(two_components_with_one_file_are_refused) {
+    const Project project;
+    CHECK_THROWS(Refusal, "have the file http_get_filter.hpp: HTTPGet and HttpGet",
+                 project.layout("lang: cpp\ncomponents: [{kind: filter, name: HTTPGet}, "
+                                "{kind: filter, name: HttpGet}]\n"));
+}
+
+TEST(a_layout_that_has_itself_in_it_is_refused) {
+    CHECK_THROWS(Refusal, "too deep", Project().layout("lang: cpp\ncomponents: &a [*a]\n"));
+}
+
+TEST(a_pipeline_that_many_others_use_is_checked_once) {
+    // Each of these uses the one before it two times: 2^40 ways from the last to the first.
+    std::string text = "lang: cpp\ncomponents:\n - {kind: pipeline, name: P0}\n";
+    for (int i = 1; i <= 40; ++i) {
+        const std::string before = "P" + std::to_string(i - 1);
+        text += " - {kind: pipeline, name: P" + std::to_string(i) + ", steps: [" + before + ", " + before +
+                "]}\n";
+    }
+    CHECK_EQ(Project().layout(text).written.size(), 82u);
+}
+
 TEST(a_scalar_of_yaml_has_its_type) {
     const Project project;
     CHECK_THROWS(Refusal, "has no name",
                  project.layout("lang: cpp\ncomponents: [{kind: filter, name: 12}]\n"));
     CHECK_EQ(project.layout("lang: \"cpp\"\ncomponents: [{kind: tap, name: 'true'}]\n").written,
              (std::vector<std::string>{"true_tap.hpp", "tests/true_tap_test.cpp"}));
+    CHECK_THROWS(Refusal, "has no name",
+                 project.layout("lang: cpp\ncomponents: [{kind: tap, name: True}]\n"));
+    CHECK_EQ(
+        project.layout("lang: cpp\ncomponents: [{kind: tap, name: Inf, description: !!str 12}]\n").written,
+        (std::vector<std::string>{"inf_tap.hpp", "tests/inf_tap_test.cpp"}));
     CHECK_THROWS(Refusal, "cannot be read", project.layout("lang: [cpp"));
 }
 

@@ -10,13 +10,14 @@ struct Rewrite {
         let order: Int
     }
 
-    private let code: Source
+    private let file: SourceFile
+    private var code: Source { file.code }
     private let all: Range<Int>
     private var edits: [Edit] = []
     private var changed: Set<Int> = []
 
     init(_ file: SourceFile, _ all: Range<Int>) {
-        code = file.code
+        self.file = file
         self.all = all
     }
 
@@ -51,10 +52,11 @@ struct Rewrite {
     }
 
     // cup: allow-plain part of LowerStepsFilter: the changed text
-    func text() -> String {
+    func text() throws -> String {
         var out = ""
         var offset = code.at(all.lowerBound).offset
         for edit in edits.sorted(by: { ($0.from, $0.to, $0.order) < ($1.from, $1.to, $1.order) }) {
+            if edit.from < offset { throw Refusal(file, all.lowerBound, "this code cannot be read. Does it build?") }
             out += code.text(offset, edit.from) + edit.text
             offset = edit.to
         }

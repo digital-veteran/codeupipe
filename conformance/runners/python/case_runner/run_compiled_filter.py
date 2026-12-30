@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """RunCompiledFilter: run the case as compiled code."""
 
 import asyncio
@@ -53,7 +54,7 @@ class RunCompiledFilter:
         return payload.insert("result", result)
 
     def settle(self, output):
-        """The output of a run. Compiled code with an async step is a coroutine: it is run to its end."""
+        """The output of a run. Compiled code with an async step gives a coroutine: it is run to its end."""
         return asyncio.run(output) if inspect.isawaitable(output) else output
 
     def report(self, state) -> dict:

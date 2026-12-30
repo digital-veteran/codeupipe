@@ -4,12 +4,12 @@
     python conformance/run.py                 # all targets
     python conformance/run.py python:run python:static-inline
     python conformance/run.py typescript:run
-    python conformance/run.py rust:run
+    python conformance/run.py rust:run rust:run_async rust:static
     python conformance/run.py go:run go:static
 
 With no arguments, the TypeScript target runs only when the machine has
 Node 22.18 or later, the Rust target only when it has cargo, and the Go
-target only when it has go. A target that is named and cannot run is a
+target only when it has go. A target of languages/ needs its tools. A target that is named and cannot run is a
 failure.
 
 A runner executes cases and reports what happened. Only this file decides
@@ -93,7 +93,7 @@ def _go(target):
 
 
 def _go_static():
-    # The compiler is built from the repository by the runner itself.
+    # The runner builds the compiler from the repository itself.
     return {"cmd": [sys.executable, str(HERE / "runners/go_static/runner.py")], "env": _python("run")["env"],
             "cwd": REPO}
 
@@ -114,23 +114,19 @@ TARGETS = {
 }
 
 
+def _filled(text):
+    return text.replace("{repo}", str(REPO)).replace("{python}", sys.executable)
+
+
 # cup: allow-plain reads the files of conformance/languages/ before the pipeline runs
 def _languages():
     """The targets of the languages that have a file in languages/. See languages/README.md."""
-    known = {"repo": str(REPO), "python": PYTHON, "exe": ".exe" if os.name == "nt" else "", "pathsep": os.pathsep}
-
-    def fill(text):
-        for key, value in known.items():
-            text = text.replace("{%s}" % key, value)
-        return text
-
     found = {}
     for path in sorted((HERE / "languages").glob("*.json")):
         for name, spec in json.loads(path.read_text(encoding="utf-8")).items():
-            found[name] = {**spec, "cmd": [fill(part) for part in spec["cmd"]],
-                           "env": {key: fill(value) for key, value in spec.get("env", {}).items()},
-                           "cwd": fill(spec.get("cwd", "{repo}")),
-                           "needs": [pathlib.Path(fill(need)) for need in spec.get("needs", [])]}
+            cmd = [_filled(part) for part in spec["cmd"]]
+            env = {key: _filled(value) for key, value in spec.get("env", {}).items()}
+            found[name] = {**spec, "cmd": cmd, "env": env, "cwd": REPO}
     return found
 
 
@@ -139,12 +135,11 @@ TARGETS.update(_languages())
 # A static target runs a compile package, which must be there. TypeScript: its
 # dependencies installed (npm ci at the repository root) and the built core
 # package. Rust: the compiler built (cargo build --release in its directory).
-_TYPESCRIPT_NEEDS = {  # cup: allow-plain a table of the paths that a target needs
-    "rust:static": [REPO / "packages/codeupipe-compile-rs/target/release"
-                    / ("codeupipe-compile.exe" if os.name == "nt" else "codeupipe-compile")],
+_NEEDS = {  # cup: allow-plain a table of the paths that a target needs
     "typescript:static": [REPO / "node_modules/typescript",
                           REPO / "packages/codeupipe-ts/dist/index.js"],
-    **{name: spec["needs"] for name, spec in TARGETS.items() if "needs" in spec},
+    "rust:static": [REPO / "packages/codeupipe-compile-rs/target/release"
+                    / ("codeupipe-compile.exe" if os.name == "nt" else "codeupipe-compile")],
 }
 
 
@@ -171,7 +166,7 @@ def default_targets():
     static TypeScript target needs its package to be installed, Rust needs
     cargo, and Go needs go."""
     return DefaultTargetsFilter(lambda: _node_runs_typescript(), lambda: _has_cargo(),
-                                lambda: _has_go()).choose(TARGETS, _TYPESCRIPT_NEEDS)
+                                lambda: _has_go()).choose(TARGETS, _NEEDS)
 
 
 def load_cases():
@@ -196,7 +191,7 @@ def main(argv):
     pipeline = JudgePipeline(ProcessLauncher(), lambda: _node_runs_typescript(), lambda: _has_cargo(),
                              lambda: _has_go())
     out = pipeline.run(Payload({"cases_dir": CASES, "results_dir": RESULTS, "targets": TARGETS,
-                                "needs": _TYPESCRIPT_NEEDS, "names": list(argv)}))
+                                "needs": _NEEDS, "names": list(argv)}))
     print(out.get("markdown"))
     return out.get("exit_code")
 

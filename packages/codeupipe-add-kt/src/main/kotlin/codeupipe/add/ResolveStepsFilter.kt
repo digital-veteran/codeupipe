@@ -13,7 +13,8 @@ class ResolveStepsFilter : FilterOf<AddRun> {
     override fun call(payload: AddRun) {
         val given = payload.components
         payload.components = given.map { it.copy(calls = callsOf(it, given)) }
-        for (component in payload.components) refuseALoop(component, payload.components, emptyList())
+        val done = HashSet<String>()
+        for (component in payload.components) refuseALoop(component, payload.components, emptyList(), done)
     }
 
     private fun find(name: String, all: List<Component>, of: Component): Component =
@@ -52,14 +53,17 @@ class ResolveStepsFilter : FilterOf<AddRun> {
         return StepCall("addValve", used.map { it.typeName })
     }
 
-    private fun refuseALoop(component: Component, all: List<Component>, path: List<String>) {
+    private fun refuseALoop(component: Component, all: List<Component>, path: List<String>, done: MutableSet<String>) {
+        // A pipeline can be a step of many others. One look at it is enough.
+        if (component.typeName in done) return
         val now = path + component.typeName
         if (component.typeName in path) {
             val loop = now.drop(now.indexOf(component.typeName)).joinToString(" -> ")
             throw Refusal("A pipeline has itself as a step: $loop.")
         }
         for (call in component.calls.filter { it.method == "addPipeline" }) {
-            refuseALoop(find(call.types[0], all, component), all, now)
+            refuseALoop(find(call.types[0], all, component), all, now, done)
         }
+        done.add(component.typeName)
     }
 }

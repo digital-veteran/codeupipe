@@ -108,6 +108,9 @@ How each runtime spells it is in "Runtimes".
   `AtLeastPredicate("qty", 10)`. Functions, lambdas and closures are not
   Predicates.
 - A Predicate reads the Payload and does not write to it.
+- A Predicate answers at once: `test` is never async. When the answer needs
+  async work, a Filter before the Valve does the work, and the Predicate
+  tests its result.
 - One Predicate can be used in many Valves.
 
 `KeyPredicate(key, type)` is true when the Payload has the key and the value
@@ -218,6 +221,12 @@ A step must have the method of its role. `add_filter` needs `call(payload)`,
 Pipeline. A value without that method (a lambda, a plain function) is
 refused with a `TypeError` that names the method.
 
+A predicate whose `test` is async is refused with a `TypeError` too. A
+coroutine or a Promise counts as true, so the Filter would always run. When
+`test` only shows at run time that its answer must be waited for, the step
+fails with that error, and the Filter does not run. In Rust and Go the type
+of a Predicate allows only an immediate answer.
+
 ### What the linter flags
 
 A step that is a lambda, a function, a class defined inside a function, or a
@@ -253,6 +262,7 @@ map and fails the comparison.
 | Names | snake_case | camelCase: `addFilter`, `addValve`, `toDict`, `withTrace`, `traceId`, `onError` | snake_case, as Python | PascalCase: `AddFilter`, `AddValve`, `ToDict`, `WithTrace`, `TraceID`, `OnError` |
 | Run | `run` is sync. `run_async` is opt-in | One `run`. It returns a Promise. A step can be sync or async | `run` is sync, and `run_with_state` for the caller's State. `run_async` is opt-in and runs both kinds of step. An async step implements `AsyncFilter` or `AsyncTap`, and an async Hook `AsyncHook`. Steps and Hooks are `Send` and `Sync` | `Run(ctx, p)` is sync, and `RunWithState(ctx, p, state)` for the caller's State. Go needs no async run |
 | Absent | `None` | `null` | `None` from `get`; `Value::Null` is a JSON null | `nil` from `Get`, for an absent key and for a JSON null; `Has` tells them apart |
+| A key with a type | `KeyPredicate("price", "number")` | `new KeyPredicate("price", "number")` | `KeyPredicate::new("price", KeyType::Number)`; `None` for no type | `KeyPredicate{Key: "price", Type: KeyNumber}` |
 | Label of a step | `type(step).__name__` | `step.constructor.name` | The name of the step's type, from `std::any::type_name` | The name of the step's type, from `reflect` |
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key | `packages/codeupipe-compile-go`: a struct with one field for each key |
 | Linter | `packages/codeupipe-lint` | `packages/codeupipe-lint-ts` | `packages/codeupipe-lint-rs` | `packages/codeupipe-lint-go` |

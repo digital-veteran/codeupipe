@@ -33,6 +33,11 @@ C++20 and CMake.
   shares nothing.
 - **A failure is an exception**, of any type. State and Hooks have it as a
   `std::exception_ptr`.
+- **A Predicate answers at once.** `test` gives a `bool`, so an async one does
+  not compile.
+- **A Hook that throws** in `before(step)` or `after(step)` fails that step,
+  as in Python and TypeScript: `on_error` is told, and `run` throws the
+  exception.
 
 ## The targets
 
@@ -43,17 +48,13 @@ C++20 and CMake.
 
 With no arguments, `run.py` leaves them out when the machine has no `cmake`.
 
-- **cpp:run**: 41 pass, 0 fail, 23 unsupported
-- **cpp:static**: 40 pass, 0 fail, 24 unsupported
-
-These are the numbers of Go. The cases that they do not play are those for
-async steps, the three `run/` cases about a sync `run` that refuses async
-work, and, for compiled code, the one that asks a Pipeline object for its last
-State.
+They pass each case that Go passes. The others are about async steps, about a
+sync `run` that refuses async work, and, for compiled code, about a Pipeline
+object that gives its last State.
 
 ## `codeupipe add` ([ADD.md](../ADD.md))
 
-`cpp:add` passes the 47 cases.
+`cpp:add` passes the 47 cases of [add/cases.json](../add/cases.json).
 
 | | C++ |
 |---|---|

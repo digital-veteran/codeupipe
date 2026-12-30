@@ -106,6 +106,9 @@ val result = PricingAsyncPipeline().runAsync(payload)
   of `kotlinx.coroutines`, and in each other kind.
 - A run whose coroutine is cancelled ends. That is not a failure of a step: no
   Hook is told, and a Tap does not record it.
+- `withTimeout` of `kotlinx.coroutines` throws a `CancellationException` too, so
+  a step that lets it out ends the run in that way. To make it a failure of the
+  step, use `withTimeoutOrNull` and throw an exception of your own.
 
 [examples/pricingasync/](examples/pricingasync/) runs with
 `gradle :codeupipe-kt:pricingAsync`.

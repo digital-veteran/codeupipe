@@ -9,9 +9,11 @@ import codeupipe.syntax.Token
 // cup: allow-plain shared by the Filters: it reads a string of Kotlin
 fun textOf(token: Token): String? {
     if (token.kind != Kind.STRING) return null
-    if (token.text.startsWith("\"\"\"")) return token.text.removeSurrounding("\"\"\"")
+    // $$"a$b": a value starts with two dollars.
+    val text = token.text.trimStart('$')
+    if (text.startsWith("\"\"\"")) return text.substring(3, text.length - 3)
     val out = StringBuilder()
-    val inside = token.text.substring(1, token.text.length - 1)
+    val inside = text.substring(1, text.length - 1)
     var i = 0
     while (i < inside.length) {
         if (inside[i] != '\\') {
@@ -45,14 +47,24 @@ fun literalOf(text: String): String = text.map { c ->
     }
 }.joinToString("", "\"", "\"")
 
-/** The text that a range is: a string, or a constant of the files that is a string. */
+/** The text that a range is: a string, or a constant of the files that is a string: "TOTAL", "shop.steps.TOTAL", "Keys.TOTAL". */
 // cup: allow-plain shared by the Filters: it follows a constant to its text
 fun SourceIndex.textIn(file: SourceFile, range: Range, depth: Int = 0): String? {
     if (range.isEmpty || depth > 8) return null
     if (range.size == 1) textOf(file.code.at(range.first))?.let { return it }
-    // "shop.steps.TOTAL"
     val name = range.indices.all { i -> if ((i - range.first) % 2 == 0) file.code.at(i).isWord else file.code.at(i).at(".") }
     if (!name) return null
-    val constant = variable(file.code.at(range.last - 1).text) ?: return null
+    val first = packageAt(file, range.first).last
+    val packageName = packageBefore(file, first).takeIf { first > range.first }
+    val last = file.code.at(range.last - 1).text
+    if (range.last - first == 3) {
+        val owner = type(file.code.at(first).text, file, packageName) ?: return null
+        val shared = if (owner.declared.keyword == "object") listOf(owner.declared) else owner.declared.types.filter { "companion" in it.modifiers }
+        val constant = shared.flatMap { it.variables }.firstOrNull { it.name == last && it.isConstant } ?: return null
+        // Another name there can be one of the object, so only a string is read.
+        return if (constant.value.size == 1) textOf(owner.file.code.at(constant.value.first)) else null
+    }
+    if (range.last - first != 1) return null
+    val constant = variable(last, file, packageName) ?: return null
     return if (constant.declared.isConstant) textIn(constant.file, constant.declared.value, depth + 1) else null
 }

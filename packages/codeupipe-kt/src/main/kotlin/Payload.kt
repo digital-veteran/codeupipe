@@ -83,9 +83,28 @@ class Payload(data: Map<String, Any?> = emptyMap()) : PipelineData<Payload>, Sta
         fun shaped(value: Any?): Any? = when (value) {
             is Double, is String, is Boolean, null -> value
             is Number -> value.toDouble()
-            is List<*> -> if (value.all { it === shaped(it) }) value else value.map(::shaped)
-            is Map<*, *> -> if (value.values.all { it === shaped(it) }) value else value.mapValues { shaped(it.value) }
+            is List<*> -> shapedList(value)
+            is Map<*, *> -> shapedMap(value)
             else -> value
+        }
+
+        fun shapedList(value: List<*>): List<Any?> {
+            var out: ArrayList<Any?>? = null
+            for ((at, item) in value.withIndex()) {
+                val shaped = shaped(item)
+                if (shaped !== item) (out ?: ArrayList<Any?>(value).also { out = it })[at] = shaped
+            }
+            return out ?: value
+        }
+
+        fun shapedMap(value: Map<*, *>): Map<Any?, Any?> {
+            var out: LinkedHashMap<Any?, Any?>? = null
+            for ((key, item) in value) {
+                val shaped = shaped(item)
+                if (shaped !== item) (out ?: LinkedHashMap<Any?, Any?>(value).also { out = it })[key] = shaped
+            }
+            @Suppress("UNCHECKED_CAST")
+            return out ?: value as Map<Any?, Any?>
         }
     }
 }

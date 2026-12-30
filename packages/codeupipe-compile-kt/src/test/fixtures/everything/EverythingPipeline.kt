@@ -102,6 +102,10 @@ class TraceHook(private val name: String) : Hook {
     override fun before(step: String, payload: Payload) {
         if (step == name && payload.has("stop")) throw IllegalStateException("stopped at $name")
     }
+
+    override fun after(step: String, payload: Payload) {
+        if (step == name && payload.has("halt")) throw IllegalStateException("halted after $name")
+    }
 }
 
 class EverythingPipeline : Pipeline() {

@@ -46,8 +46,10 @@ struct AnalyzePlainLogicFilter: FilterOf {
     }
 
     private func hasLogic(_ code: Source, _ range: Range<Int>?) -> Bool {
+        // "text(for: x)" and "func text(for x: Int)" have a label.
         (range ?? 0..<0).contains {
-            code.at($0).at("if", "guard", "switch", "for", "while", "repeat") && !code.at($0 - 1).at(".")
+            code.at($0).at("if", "guard", "switch", "for", "while", "repeat") && !code.at($0 - 1).at(".", "(", ",")
+                && !code.at($0 + 1).at(":")
         }
     }
 }

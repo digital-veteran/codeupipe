@@ -15,10 +15,9 @@ Two forms, chosen by the export payload's ``observe`` flag:
   (conformance/API.md, "Hook" and "State"). A nested pipeline's steps are
   run inline but reported as the one step that nested them.
 
-A pipeline with an async step, an async Valve predicate or an async Hook
-(``pipeline_ir.is_async``) gets ``async def run``: each async call, observe
-or test is awaited, and each Hook method is awaited through ``_settle`` when
-it is a coroutine. Sync steps stay sync inside it, as in ``run_async``.
+A pipeline with an async step or an async Hook (``pipeline_ir.is_async``)
+gets ``async def run``: each async call or observe is awaited, and each Hook
+method is awaited through ``_settle`` when it is a coroutine. Sync steps stay sync inside it, as in ``run_async``.
 """
 
 from __future__ import annotations
@@ -28,8 +27,6 @@ from itertools import groupby
 from typing import List
 
 from codeupipe.core import Payload
-
-
 
 
 __all__ = ["EmitOrchestratorFilter"]
@@ -122,9 +119,8 @@ class EmitOrchestratorFilter:
         fn = step.ident
         inner = f"{pad}    "
         if step.kind == "valve":
-            test = EmitOrchestratorFilter._await(step.predicate_is_async, f"{fn}_predicate({var})")
             body = EmitOrchestratorFilter._await(step.is_async, f"{fn}({var})")
-            return [f"{pad}if {test}:", f"{inner}{var} = {body}"]
+            return [f"{pad}if {fn}_predicate({var}):", f"{inner}{var} = {body}"]
         if step.kind == "tap":
             # Plane B: a Tap failure never halts the run, matching the dynamic
             # runtime. Exception only; KeyboardInterrupt etc. pass.
@@ -170,10 +166,9 @@ class EmitOrchestratorFilter:
                         f"{pad}executed.append({name!r})",
                     ])
                 elif step.kind == "valve":
-                    test = EmitOrchestratorFilter._await(step.predicate_is_async, f"{fn}_predicate(data)")
                     apply = EmitOrchestratorFilter._await(step.is_async, f"{fn}(data)")
                     body.extend(_observed_step(name, [
-                        f"{pad}if {test}:",
+                        f"{pad}if {fn}_predicate(data):",
                         f"{pad}    data = {apply}",
                         f"{pad}    executed.append({name!r})",
                         f"{pad}else:",

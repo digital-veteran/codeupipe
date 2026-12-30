@@ -69,6 +69,28 @@ export class MainPipeline extends Pipeline {
   assert.deepEqual(await compiled.run({ a: 1 }), { a: 2, before: 1, draft: { a: 2 } });
 });
 
+test("a copy keeps its operations after a function that has a parameter with its name", async () => {
+  const compiled = await compileIn({
+    "draft-filter.ts": `import type { Payload } from "codeupipe";
+export class DraftFilter {
+  call(payload: Payload): Payload {
+    const draft = payload.copy();
+    const sum = [1, 2].map((draft) => draft + 1).reduce((total, each) => total + each, 0);
+    draft.insert("sum", sum);
+    return payload.insert("draft", draft.toDict());
+  }
+}
+`,
+    "pipeline.ts": `${PIPELINE_IMPORT}
+import { DraftFilter } from "./draft-filter.ts";
+export class MainPipeline extends Pipeline {
+  constructor() { super(); this.addFilter(new DraftFilter()); }
+}
+`,
+  });
+  assert.deepEqual(await compiled.run({}), { draft: { sum: 5 } });
+});
+
 test("each operation of the Payload has a plain form", async () => {
   const compiled = await compileIn({
     "ops-filter.ts": `import { Payload } from "codeupipe";

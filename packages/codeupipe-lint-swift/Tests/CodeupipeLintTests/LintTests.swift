@@ -81,6 +81,8 @@ final class LintTests: XCTestCase {
         XCTAssertEqual(try inBody(local + "let step = L()\nfor step in all { p.addFilter(step) }"), [])
         XCTAssertEqual(
             try inBody("p.addFilter(given); p.addFilter(make(1)); p.addFilter(Shop.DiscountFilter(0.1)); addFilter"), [])
+        XCTAssertEqual(try inBody(local + "let step = L()\nall.map { (step: Step) in p.addFilter(step) }"), [])
+        XCTAssertEqual(try inBody(local + "let step = L()\nif let step { p.addFilter(step) }"), [])
         XCTAssertEqual(try found(["ATests.swift": "func f() { struct L {} }\nfunc g() { p.addFilter(L()) }\n"]), [])
     }
 
@@ -107,6 +109,15 @@ final class LintTests: XCTestCase {
         XCTAssertEqual(
             try found(["AFilter.swift": filter]),
             ["AFilter.swift:3:72 I003", "AFilter.swift:4:20 I003", "AFilter.swift:4:31 I003", "AFilter.swift:4:57 I003"])
+        let split = """
+            struct BFilter: Filter {
+             let seen: State
+             func call(_ payload: inout Payload) { use(.state, a == .state, [.state]); if case .state = b { p
+               .state } }
+            }
+            extension BFilter { func help() { use(seen) } }
+            """
+        XCTAssertEqual(try found(["BFilter.swift": split]), ["BFilter.swift:4:5 I003", "BFilter.swift:6:39 I003"])
         XCTAssertEqual(
             try found(["ATap.swift": "struct ATap: Tap {\n func observe(_ payload: Payload) { use(p.state) }\n}\n"]), [])
     }
@@ -130,6 +141,7 @@ final class LintTests: XCTestCase {
             struct Order {
              func total() { while true {} }
              init() { if a { b } }
+             func label() { text(for: a, if: b); func text(for a: Int) {} }
              var c: Int { guard a else { return 1 }; return 2 }
              enum Inner { static func x() { for a in b { c } } }
             }
@@ -140,7 +152,7 @@ final class LintTests: XCTestCase {
         ]
         let run = try lint(files)
         XCTAssertEqual(
-            places(run), ["1:6", "4:7", "5:2", "6:6", "7:27", "9:24", "10:5"].map { "Shop.swift:\($0) I008" })
+            places(run), ["1:6", "4:7", "5:2", "7:6", "8:27", "10:24", "11:5"].map { "Shop.swift:\($0) I008" })
         XCTAssertEqual(run.exitCode, 0)
         XCTAssertTrue(run.report.hasSuffix("\nNo findings. 7 warnings."), run.report)
         XCTAssertEqual(try lint(files, LintRun(strict: true)).exitCode, 1)
@@ -178,6 +190,30 @@ final class LintTests: XCTestCase {
         XCTAssertEqual(missing.errorReport, "error: no-such-path: no such file or directory\n")
     }
 
+    func testAFileIsCheckedOnceAndALinkToADirectoryIsNotFollowed() throws {
+        let bad = "func f() { if a { b } }"
+        _ = try lint(["a/b.swift": bad])
+        let link = { try FileManager.default.createSymbolicLink(atPath: self.folder + "/" + $0, withDestinationPath: $1) }
+        try link("a/loop", "..")
+        try link("a/loop.swift", "..")
+        try link("a/c.swift", "b.swift")
+        let run = try LintPipeline().run(LintRun(paths: [folder, folder + "/a//./b.swift", folder + "/a/"]))
+        XCTAssertEqual(places(run), ["a/b.swift:1:6 I008", "a/c.swift:1:6 I008"])
+        XCTAssertEqual(run.errorReport, "")
+    }
+
+    func testADirectoryThatCannotBeReadIsAnError() throws {
+        _ = try lint(["a/b.swift": ""])
+        let set = { try FileManager.default.setAttributes([.posixPermissions: $0], ofItemAtPath: self.folder + "/a") }
+        try set(0)
+        defer { try? set(0o755) }
+        // For root each directory can be read.
+        try XCTSkipIf((try? FileManager.default.contentsOfDirectory(atPath: folder + "/a")) != nil)
+        let run = try LintPipeline().run(LintRun(paths: [folder]))
+        XCTAssertEqual(run.errorReport, "error: \(folder)/a/: cannot be read\n")
+        XCTAssertEqual(run.exitCode, 2)
+    }
+
     func testAGlobFollowsFnmatch() {
         let matches = { (path: String, glob: String) -> Bool in
             var run = LintRun(exclude: [glob])
@@ -187,10 +223,14 @@ final class LintTests: XCTestCase {
         }
         for (path, glob) in [
             ("a/b.swift", "*.swift"), ("abc", "a?c"), ("a1", "a[0-9]"), ("ab", "a[!0-9]"), ("a[", "a["), ("a]", "a[]]"),
+            ("a", "[!]b]"), ("ab/ab/c", "*ab*c"), ("a", "a**"),
         ] {
             XCTAssertTrue(matches(path, glob), glob)
         }
-        for (path, glob) in [("abc", "ab"), ("ab", "a[0-9]"), ("a1", "a[!0-9]"), ("a", "a?")] {
+        for (path, glob) in [
+            ("abc", "ab"), ("ab", "a[0-9]"), ("a1", "a[!0-9]"), ("a", "a?"), ("]", "[!]b]"), ("b", "[z-a]"),
+            (String(repeating: "a", count: 200), String(repeating: "*a", count: 60) + "b"),
+        ] {
             XCTAssertFalse(matches(path, glob), glob)
         }
     }

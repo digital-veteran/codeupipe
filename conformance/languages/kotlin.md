@@ -4,8 +4,9 @@
 The packages are [codeupipe-kt](../../packages/codeupipe-kt/README.md),
 [codeupipe-lint-kt](../../packages/codeupipe-lint-kt/README.md),
 [codeupipe-compile-kt](../../packages/codeupipe-compile-kt/README.md) and
-[codeupipe-add-kt](../../packages/codeupipe-add-kt/README.md). They need Java
-17 and Gradle 8, and they are one Gradle build at the root of the repository.
+[codeupipe-add-kt](../../packages/codeupipe-add-kt/README.md). They need
+Java 17 and Gradle 8. The Kotlin code of this repository is one Gradle build, at
+the root.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
 
@@ -16,8 +17,8 @@ The packages are [codeupipe-kt](../../packages/codeupipe-kt/README.md),
 | Run | `run(p)` is sync, `runAsync(p)` is a `suspend` function. Each takes the caller's State too |
 | Absent | `get` gives null, for an absent key and for a null value; `has` tells them apart |
 | Label of a step | The name of the step's class, without its package |
-| Compile | `packages/codeupipe-compile-kt`: a data class with one property for each key |
 | Linter | `packages/codeupipe-lint-kt` |
+| Compile | `packages/codeupipe-compile-kt`: a data class with one property for each key |
 | A type of your own | A type with `PipelineData<Order>`, then `PipelineOf<Order>`, `FilterOf<Order>` |
 
 - **Sync and async in one Pipeline.** `AsyncFilter`, `AsyncTap` and
@@ -42,24 +43,23 @@ The first build downloads the Kotlin plugin of Gradle. After that, a target
 runs offline. With no arguments, `run.py` leaves them out when the machine has
 no `gradle` or `java`.
 
-- **kotlin:run**: 44 pass, 0 fail, 20 unsupported
-- **kotlin:run_async**: 49 pass, 0 fail, 15 unsupported
-- **kotlin:static**: 48 pass, 0 fail, 16 unsupported
+- **kotlin:run**: 45 pass, 0 fail, 9 unsupported
+- **kotlin:run_async**: 51 pass, 0 fail, 3 unsupported
+- **kotlin:static**: 50 pass, 0 fail, 4 unsupported
 
-These are the numbers of Rust. The cases that they do not play are those that
-need the other kind of run, those with an async Predicate or an awaited
-function as a step, and, for compiled code, the one that asks a Pipeline
-object for its last State.
+These are the numbers of Rust. `run` and `runAsync` each do not play the cases
+that need the other kind of run. Compiled code has no `run` that could refuse
+an async step, and no Pipeline object that gives its last State.
 
 ## `codeupipe add` ([ADD.md](../ADD.md))
 
-`kotlin:add` passes the 47 cases.
+`kotlin:add` passes the 47 cases of [add/cases.json](../add/cases.json).
 
 | | Kotlin |
 |---|---|
 | Component | `<dir>/DiscountFilter.kt`. The default `dir` is `src/main/kotlin` |
 | Test | `src/test/kotlin/<package>/DiscountFilterTest.kt`, with `kotlin.test` |
-| Import | The package: the path after `src/main/kotlin/`, or after `src/` |
+| Import | The package: the path after `src/main/kotlin/` (or another `src/<set>/kotlin/`), or after `src/` |
 | Filter | `class DiscountFilter : Filter` with `override fun call(payload: Payload)` |
 | Pipeline | `class PricingPipeline : Pipeline()`, which adds its steps in an `init` block |
 | Step in a layout | `addFilter(DiscountFilter())` |

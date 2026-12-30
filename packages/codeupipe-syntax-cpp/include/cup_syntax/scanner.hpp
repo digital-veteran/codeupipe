@@ -332,7 +332,8 @@ class Scanner {
             ++i;
             while (i < last && at(i).is_word()) {
                 const std::size_t entry = i;
-                while (!any(i, {"(", "{"})) i = at(i).is("<") ? after_angles_or_next(i) : i + 1;
+                while (i < last && !any(i, {"(", "{"})) i = at(i).is("<") ? after_angles_or_next(i) : i + 1;
+                if (i >= last) break;
                 out.initializers.push_back({line_of(source_, {entry, i}), {i + 1, source_.pairs.at(i)}});
                 i = source_.pairs.at(i) + 1;
                 if (at(i).is("...")) ++i;

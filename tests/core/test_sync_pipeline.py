@@ -176,6 +176,9 @@ class TestSyncPipelineObserve:
         assert sp.state.timings["AddOneFilter"] > 0
 
 
+# ── Govern contracts ────────────────────────────────────────────────
+
+
 # ── Performance ─────────────────────────────────────────────────────
 
 

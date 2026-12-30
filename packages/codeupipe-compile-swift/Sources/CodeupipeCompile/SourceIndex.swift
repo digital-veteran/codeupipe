@@ -33,22 +33,34 @@ struct SourceIndex: Sendable {
     }
 
     // cup: allow-plain shared by the Filters: it finds a declaration
-    func type(_ name: String) throws -> (file: SourceFile, type: TypeDeclaration)? {
-        let found = files.flatMap { file in file.file.types.filter { $0.name == name }.map { (file, $0) } }
+    func type(_ name: String, from: SourceFile?) throws -> (file: SourceFile, type: TypeDeclaration)? {
+        let found = files.flatMap { file in
+            file.file.types.filter { $0.name == name && isVisible(file, $0.modifiers, from) }.map { (file, $0) }
+        }
         if found.count > 1 {
             throw Refusal(found[1].0, found[1].1.nameAt, "`\(name)` is declared two times. Give the files of one pipeline")
         }
         return found.first
     }
 
+    /// A private declaration is seen in its own file only. With no file, each is seen.
     // cup: allow-plain shared by the Filters: it finds a declaration
-    func variable(_ name: String) -> (file: SourceFile, variable: Variable)? {
-        for file in files { if let found = file.file.variables.first(where: { $0.name == name }) { return (file, found) } }
-        return nil
+    private func isVisible(_ file: SourceFile, _ modifiers: [String], _ from: SourceFile?) -> Bool {
+        guard let from, file.code.path != from.home else { return true }
+        return !modifiers.contains("private") && !modifiers.contains("fileprivate")
     }
 
-    func functions(_ name: String) -> [(file: SourceFile, function: Function)] {
-        files.flatMap { file in file.file.functions.filter { $0.name == name }.map { (file, $0) } }
+    func variable(_ name: String, from: SourceFile) -> (file: SourceFile, variable: Variable)? {
+        let found = files.flatMap { file in
+            file.file.variables.filter { $0.name == name && isVisible(file, $0.modifiers, from) }.map { (file, $0) }
+        }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    func functions(_ name: String, from: SourceFile) -> [(file: SourceFile, function: Function)] {
+        files.flatMap { file in
+            file.file.functions.filter { $0.name == name && isVisible(file, $0.modifiers, from) }.map { (file, $0) }
+        }
     }
 
     /// A type or an extension of the files has a member with the name.
@@ -56,44 +68,111 @@ struct SourceIndex: Sendable {
         files.contains { file in (file.file.types + file.file.extensions).contains { $0.members.has(name) } }
     }
 
-    /// The declarations with the name.
-    func units(_ name: String) -> [Unit] {
+    /// The declarations with the name, that code of a file can use.
+    func units(_ name: String, from: SourceFile) -> [Unit] {
         files.flatMap { file -> [Unit] in
             let members = file.file.members
-            let types = members.types.filter { $0.name == name }.map { type in
+            let types = members.types.filter { $0.name == name && isVisible(file, $0.modifiers, from) }.map { type in
                 Unit(file, type.all, isStep: isStep(file, type), type: type)
             }
-            let variables = members.variables.filter { $0.name == name }.map {
+            let variables = members.variables.filter { $0.name == name && isVisible(file, $0.modifiers, from) }.map {
                 Unit(file, $0.all, isVariable: !$0.isConstant || !$0.accessors.isEmpty || keepsState(file, $0))
             }
-            return types + variables + members.functions.filter { $0.name == name }.map { Unit(file, $0.all) }
-                + members.aliases.filter { $0.name == name }.map { Unit(file, $0.all) }
+            let functions = members.functions.filter { $0.name == name && isVisible(file, $0.modifiers, from) }
+            let aliases = members.aliases.filter { alias in
+                let modifiers = alias.all.prefix(4).map { file.code.at($0).text }
+                return alias.name == name && isVisible(file, modifiers, from)
+            }
+            return types + variables + functions.map { Unit(file, $0.all) } + aliases.map { Unit(file, $0.all) }
         }
     }
 
-    /// The extensions of a type of the files, or those that have a member with a name.
-    func extensions(_ matches: (TypeDeclaration) -> Bool) -> [Unit] {
-        files.flatMap { file in file.file.extensions.filter(matches).map { Unit(file, $0.all, type: $0) } }
+    /// The extensions of a type of the files.
+    // cup: allow-plain shared by the Filters: it finds a declaration
+    func extensions(of name: String, from: SourceFile) -> [Unit] {
+        files.flatMap { file -> [Unit] in
+            let isOther = file.code.path != from.code.path
+            // The file has a private type of its own with the name.
+            if isOther && file.file.types.contains(where: { $0.name == name && !isVisible(file, $0.modifiers, from) }) {
+                return []
+            }
+            return file.file.extensions.filter { $0.name == name }.map { Unit(file, $0.all, type: $0) }
+        }
+    }
+
+    /// The extensions that have a member with a name, that code of a file can use.
+    func extensions(with member: String, from: SourceFile) -> [Unit] {
+        files.flatMap { file in
+            file.file.extensions.filter { one in
+                let all =
+                    one.functions.filter { $0.name == member }.map(\.modifiers)
+                    + one.variables.filter { $0.name == member }.map(\.modifiers)
+                return isVisible(file, one.modifiers, from) && all.contains { isVisible(file, $0, from) }
+            }.map { Unit(file, $0.all, type: $0) }
+        }
     }
 
     func isStep(_ file: SourceFile, _ type: TypeDeclaration) -> Bool {
-        let parts =
-            [(file, type)] + files.flatMap { one in one.file.extensions.filter { $0.name == type.name }.map { (one, $0) } }
+        let parts = [(file, type)] + extensions(of: type.name, from: file).map { ($0.file, $0.type!) }
         return parts.contains { $0.0.code.role(of: $0.1) != nil }
     }
 
-    /// The value can change between two runs: a lock, an atomic, or an object of a class of the files.
+    /// An operator that the files declare outside of a type of their own.
     // cup: allow-plain shared by the Filters: it finds a declaration
-    func keepsState(_ file: SourceFile, _ variable: Variable) -> Bool {
-        (Array(variable.type) + Array(variable.value)).contains { i in
-            let word = file.code.at(i)
-            guard word.isWord else { return false }
-            let isOurs = files.contains {
-                $0.file.types.contains { $0.name == word.text && ["class", "actor"].contains($0.keyword) }
+    func declaresOperator(_ text: String) -> Bool {
+        files.contains { file in
+            let extended = file.file.extensions.filter { one in
+                !files.contains { $0.file.types.contains { $0.name == one.name } }
             }
-            return isOurs || word.text == "Mutex" || word.text.hasPrefix("Atomic") || word.text.hasPrefix("NS")
-                || word.text.hasSuffix("Lock") || word.text.hasPrefix("UnsafeMutable")
+            return (file.file.functions + extended.flatMap(\.functions)).contains { function in
+                guard file.code.at(function.nameAt).kind == .symbol else { return false }
+                let end = (function.nameAt..<function.all.upperBound).first {
+                    file.code.at($0).at("(", "<") && $0 > function.nameAt
+                }
+                return file.code.code(function.nameAt..<(end ?? function.nameAt + 1)) == text
+            }
         }
+    }
+
+    /// The value can change between two runs: a lock, an atomic, or what has an object of a class of the files in it.
+    func keepsState(_ file: SourceFile, _ variable: Variable, in type: TypeDeclaration? = nil) -> Bool {
+        var seen: Set<String> = []
+        return isShared(file, Array(variable.type) + Array(variable.value), type, &seen)
+    }
+
+    // cup: allow-plain shared by the Filters: it finds a declaration
+    private func isShared(_ file: SourceFile, _ tokens: [Int], _ type: TypeDeclaration?, _ seen: inout Set<String>) -> Bool {
+        for i in tokens where file.code.at(i).isWord {
+            let word = file.code.at(i).text
+            let isLibrary =
+                word == "Mutex" || word.hasPrefix("Atomic") || word.hasPrefix("NS") || word.hasSuffix("Lock")
+                || word.hasPrefix("UnsafeMutable")
+            if isLibrary { return true }
+            if !seen.insert("\(file.code.path):\(word)").inserted { continue }
+            let types = (type?.types ?? []).map { (file, $0) } + files.flatMap { one in one.file.types.map { (one, $0) } }
+            for (there, found) in types where found.name == word {
+                if ["class", "actor"].contains(found.keyword) { return true }
+                let stored = found.variables.filter(\.isStored).flatMap { Array($0.type) + Array($0.value) }
+                if isShared(there, stored + found.members.other.flatMap { Array($0) }, found, &seen) { return true }
+            }
+            // "make()", and "Factory.make()".
+            let made = types.map { ($0.0, $0.1.functions) } + files.map { ($0, $0.file.functions) }
+            for (there, functions) in made {
+                for one in functions where one.name == word && isShared(there, Array(one.result), nil, &seen) { return true }
+            }
+            if let (there, found) = variable(word, from: file) {
+                if !found.isConstant || isShared(there, Array(found.type) + Array(found.value), nil, &seen) { return true }
+            }
+        }
+        return false
+    }
+
+    /// A static variable of a type, also of a type in it.
+    func staticState(_ file: SourceFile, _ type: TypeDeclaration) -> Variable? {
+        let own = type.variables.first { one in
+            one.modifiers.contains("static") && one.accessors.isEmpty && (!one.isConstant || keepsState(file, one, in: type))
+        }
+        return own ?? type.types.lazy.compactMap { staticState(file, $0) }.first
     }
 
     /// The name before "." is a module of the files: "Shop.TOTAL", or Codeupipe.
@@ -101,7 +180,8 @@ struct SourceIndex: Sendable {
     func isModule(_ file: SourceFile, _ token: Int) -> Bool {
         let code = file.code
         guard code.at(token).isWord, code.at(token + 1).at("."), !code.at(token - 1).at(".", "?.") else { return false }
-        return code.at(token).at("Codeupipe") || (isOurs(code.at(token).text) && units(code.at(token).text).isEmpty)
+        let name = code.at(token).text
+        return name == "Codeupipe" || (isOurs(name) && !file.hiding.contains(name) && units(name, from: file).isEmpty)
     }
 
     /// The directory of a file has the name of the module, in capitals or not.
@@ -118,8 +198,8 @@ struct SourceIndex: Sendable {
         if isModule(file, first) { return try text(in: file, first + 2..<range.upperBound, depth + 1) }
         var found: (SourceFile, Variable)?
         if range.count == 1 {
-            found = variable(code.at(first).text).map { ($0.file, $0.variable) }
-        } else if range.count == 3, code.at(first + 1).at("."), let owner = try type(code.at(first).text) {
+            found = variable(code.at(first).text, from: file).map { ($0.file, $0.variable) }
+        } else if range.count == 3, code.at(first + 1).at("."), let owner = try type(code.at(first).text, from: file) {
             // Keys.total
             found = owner.type.variables.first { $0.name == code.at(first + 2).text && $0.modifiers.contains("static") }
                 .map { (owner.file, $0) }

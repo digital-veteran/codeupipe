@@ -22,14 +22,14 @@ _FILTERS = {
     "fork": lambda spec: ops.ForkFilter(spec["key"], spec["value"], spec["to"]),
 }
 _ASYNC_FILTERS = {**_FILTERS, "run_again": lambda spec: ops.AsyncRunAgainFilter(spec["input"])}
-# An "async": true step whose op has a native async form: a coroutine with literal settings, so that
-# compiled code can await it. Any other op is wrapped (AwaitedFilter), as before.
-_NATIVE_ASYNC_FILTERS = {
+# An "async": true step with a class of its own, whose settings are literals, so that the compiler can read it. Any
+# other op is wrapped (AwaitedFilter, AwaitedTap), and then only the live run can play it.
+_OWN_ASYNC_FILTERS = {
     "set": lambda spec: ops.AsyncSetFilter(spec["key"], spec["value"]),
     "add": lambda spec: ops.AsyncAddFilter(spec["key"], spec["by"]),
     "fail": lambda spec: ops.AsyncFailFilter(spec["message"]),
 }
-_NATIVE_ASYNC_TAPS = {
+_OWN_ASYNC_TAPS = {
     "record": lambda spec: ops.AsyncRecordTap(spec["key"]),
     "fail": lambda spec: ops.AsyncFailTap(spec["message"]),
 }
@@ -81,8 +81,8 @@ class BuildPipelineFilter:
         return pipeline
 
     def filter(self, spec, run_async=False):
-        if spec.get("async") and spec["op"] in _NATIVE_ASYNC_FILTERS:
-            return _NATIVE_ASYNC_FILTERS[spec["op"]](spec)
+        if spec.get("async") and spec["op"] in _OWN_ASYNC_FILTERS:
+            return _OWN_ASYNC_FILTERS[spec["op"]](spec)
         make = (_ASYNC_FILTERS if run_async else _FILTERS).get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown filter op {spec['op']!r}")
@@ -90,9 +90,10 @@ class BuildPipelineFilter:
         return ops.AwaitedFilter(made) if spec.get("async") else made
 
     def tap(self, spec):
-        if spec.get("async") and spec["op"] in _NATIVE_ASYNC_TAPS:
-            return _NATIVE_ASYNC_TAPS[spec["op"]](spec)
+        if spec.get("async") and spec["op"] in _OWN_ASYNC_TAPS:
+            return _OWN_ASYNC_TAPS[spec["op"]](spec)
         make = _TAPS.get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
-        return make(spec)
+        made = make(spec)
+        return ops.AwaitedTap(made) if spec.get("async") else made

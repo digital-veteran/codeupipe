@@ -47,10 +47,11 @@ let package = Package(
         .target(name: "Shop", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Shop"),
         .target(name: "Ledger", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Ledger"),
         .target(name: "Signup", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Signup"),
+        .target(name: "Names", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Names"),
         .target(name: "Expected", path: "packages/codeupipe-compile-swift/Tests/Expected"),
         .testTarget(
             name: "CodeupipeCompileTests",
-            dependencies: ["Codeupipe", "CodeupipeCompile", "Pricing", "Shop", "Ledger", "Signup", "Expected"],
+            dependencies: ["Codeupipe", "CodeupipeCompile", "Pricing", "Shop", "Ledger", "Signup", "Names", "Expected"],
             path: "packages/codeupipe-compile-swift/Tests/CodeupipeCompileTests"),
         .testTarget(
             name: "CodeupipeSyntaxTests", dependencies: ["CodeupipeSyntax"],

@@ -98,7 +98,7 @@ class Scanner(private val source: Source) {
                 token.at("<") -> depth++
                 token.at(">") -> if (--depth == 0) return i + 1
                 token.at("(") -> i = source.pair(i)
-                token.isWord || token.at(".", ",", "?", "*", ":", "->", "@") -> Unit
+                token.isWord || token.at(".", ",", "?", "*", ":", "->", "@", "&") -> Unit
                 else -> return from
             }
             i++
@@ -111,7 +111,9 @@ class Scanner(private val source: Source) {
         while (i < limit) {
             if (at(i).at(";", ",", ")", "]", "}")) return i
             if (i > from && source.startsLine(i) && !goesOn(i)) return i
-            i = source.after(i)
+            // The commas of "mapOf<String, Any?>(..)" do not end it. "a < b" has a space.
+            val typed = i > from && at(i).at("<") && at(i).offset == at(i - 1).end
+            i = if (typed) afterAngles(i).coerceAtLeast(i + 1) else source.after(i)
         }
         return limit
     }
@@ -120,11 +122,14 @@ class Scanner(private val source: Source) {
     private fun goesOn(i: Int): Boolean {
         val next = at(i)
         val before = at(i - 1)
-        if (next.at(".", "?.", "?:", "&&", "||", "as", "as?", "else", "::", "->")) return true
-        if (before.kind == Kind.SYMBOL) return !before.at(")", "]", "}", "!!", "++", "--", ">", "*", "?")
-        if (before.at("else", "in", "is", "as", "as?", "return", "throw", "to", "and", "or", "by")) return true
-        // if (..) and while (..) take the next line.
-        return false
+        if (next.at(".", "?.", "?:", "&&", "||", "as", "as?", "else", "::", "->", "catch", "finally")) return true
+        // if (..) takes the next line, and when (..) a brace that is there.
+        if (before.at(")")) {
+            val asks = at(source.pair(i - 1) - 1)
+            if (asks.at("if") || (asks.at("when") && next.at("{"))) return true
+        }
+        if (before.kind == Kind.SYMBOL) return !before.at(")", "]", "}", "!!", "++", "--", ">", "?")
+        return before.at("else", "in", "is", "as", "as?", "return", "throw", "to", "and", "or", "by")
     }
 
     /** The index after "@Name(..)", "@file:Name" or "@[A B]". */
@@ -167,7 +172,8 @@ class Scanner(private val source: Source) {
             token.at("fun") -> return function(start, i, modifiers, limit).also(body.functions::add).all.last
             token.at("val", "var") -> return variable(start, i, modifiers, limit).also(body.variables::add).all.last
             token.at("typealias") -> {
-                val end = afterExpression(i, limit)
+                val equals = (i until limit).firstOrNull { at(it).at("=") } ?: i
+                val end = afterType(equals + 1, limit)
                 body.aliases.add(Alias(at(i + 1).text, Range(start, end)))
                 return end
             }
@@ -175,7 +181,7 @@ class Scanner(private val source: Source) {
                 body.initializers.add(Range(i + 2, source.pair(i + 1)))
                 return source.after(i + 1)
             }
-            token.at("constructor") -> return constructor(start, i, modifiers).also(body.constructors::add).all.last
+            token.at("constructor") && at(i + 1).at("(") -> return constructor(start, i, modifiers).also(body.constructors::add).all.last
             else -> return source.after(i)
         }
     }
@@ -216,7 +222,7 @@ class Scanner(private val source: Source) {
         if (at(i).at("<")) i = afterAngles(i)
         // The name is the last word before the "(": "fun Map<String, Any?>.price(..)".
         var name = i
-        while (!at(name + 1).at("(") && name < limit) name = if (at(name).at("<")) afterAngles(name) else name + 1
+        while (!at(name + 1).at("(") && name < limit) name = afterAngles(name).coerceAtLeast(name + 1)
         if (at(i).at("(") && !at(name).isWord) name = i
         val receiver = if (name > i) Range(i, name - 1) else Range(i, i)
         val open = name + 1
@@ -333,10 +339,11 @@ class Scanner(private val source: Source) {
         while (at(i + 1).at(".")) i += 2
         val name = at(i).text
         i++
+        val path = source.code(Range(first, i))
         if (at(i).at("<")) i = afterAngles(i)
         if (at(i).at("(")) i = source.after(i)
         if (at(i).at("by")) i = afterDelegate(i + 1, limit)
-        found.add(Supertype(name, Range(first, i)))
+        found.add(Supertype(name, path, Range(first, i)))
         return i
     }
 

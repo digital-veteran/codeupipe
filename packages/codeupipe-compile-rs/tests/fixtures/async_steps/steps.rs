@@ -1,5 +1,7 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
-use codeupipe::{AsyncFilter, AsyncHook, AsyncTap, Filter, KeyPredicate, Payload, Predicate, StepError, StepFuture, Value};
+use codeupipe::{
+    AsyncFilter, AsyncHook, AsyncTap, Filter, Payload, Predicate, StepError, StepFuture, Value,
+};
 
 /// A Filter that waits, written as a future.
 pub struct DoubleAsync;

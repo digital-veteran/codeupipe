@@ -14,7 +14,18 @@ data class Shown(val kind: KeyKind, val whole: Boolean = false, val nullable: Bo
  * Says which type an expression has, from its shape: a number, a Boolean, a String, or null when the shape does not show it.
  * Null is always safe: the key then keeps a value of any type, as in the Payload.
  */
-class InferKind(private val file: SourceFile, private val type: Type?, private val method: Function?, private val index: SourceIndex) {
+class InferKind(
+    private val file: SourceFile,
+    private val type: Type?,
+    private val method: Function?,
+    private val index: SourceIndex,
+    // One expression can name others that name others: the work for one has an end.
+    private val work: IntArray = intArrayOf(5_000),
+) {
+    private val companion = type?.types.orEmpty().filter { "companion" in it.modifiers }
+    private val body = method?.body
+    private val locals: Set<Int> by lazy { body?.let { file.locals(it) }.orEmpty() }
+
     private fun at(i: Int): Token = file.code.at(i)
 
     /** The type of the expression, when it cannot be null. */
@@ -39,7 +50,7 @@ class InferKind(private val file: SourceFile, private val type: Type?, private v
 
     // cup: allow-plain part of TypeKeysFilter: the type of an expression
     private fun infer(range: Range, depth: Int): Shown? {
-        if (range.isEmpty || depth > 40) return null
+        if (range.isEmpty || depth > 40 || --work[0] < 0) return null
         val first = at(range.first)
         if (first.at("if")) return choice(range, depth)
         val tokens = outside(range)
@@ -121,7 +132,10 @@ class InferKind(private val file: SourceFile, private val type: Type?, private v
         return if (call) call(first.text, file.scanner.split(Range(range.first + 2, range.last - 1)), depth) else null
     }
 
-    private fun number(text: String): Shown {
+    // Kotlin has no Number for "3u".
+    // cup: allow-plain part of TypeKeysFilter: the type of an expression
+    private fun number(text: String): Shown? {
+        if (text.contains('u', ignoreCase = true)) return null
         val double = !text.startsWith("0x") && !text.startsWith("0b") && (text.any { it in ".eE" }) && text.last() !in "fF"
         return Shown(KeyKind.NUMBER, whole = !double)
     }
@@ -136,19 +150,19 @@ class InferKind(private val file: SourceFile, private val type: Type?, private v
         }
         // A package before the name: "kotlin.math.round(x)".
         if (at(range.first).at("kotlin") && call) return call(name, file.scanner.split(Range(dot + 3, range.last - 1)), depth)
-        if (at(range.first).at("Math") && dot == range.first + 1 && call && index.units("Math").isEmpty()) {
+        if (at(range.first).at("Math") && dot == range.first + 1 && call && index.units("Math", file).isEmpty()) {
             val given = file.scanner.split(Range(dot + 3, range.last - 1))
             return if (name == "round") Shown(KeyKind.NUMBER, whole = true) else call(name, given, depth)
         }
         // A type or an extension of the files can have a member with the name of one of the library.
         // A function of an object of the files: "RateService.rateFor(tier)".
-        val owner = index.type(at(range.first).text)?.takeIf { dot == range.first + 1 && call && it.declared.keyword == "object" }
+        val owner = index.type(at(range.first).text, file)?.takeIf { dot == range.first + 1 && call && it.declared.keyword == "object" }
         if (owner != null) {
             val function = owner.declared.functions.singleOrNull { it.name == name } ?: return null
-            return InferKind(owner.file, owner.declared, function, index).ofType(function.result)
+            return InferKind(owner.file, owner.declared, function, index, work).ofType(function.result)
         }
         if (index.declaresMember(name)) return null
-        if (index.units(name).isNotEmpty()) return if (call) call(name, emptyList(), depth) else null
+        if (index.units(name, file).isNotEmpty()) return if (call) call(name, emptyList(), depth) else null
         val text = infer(Range(range.first, dot), depth + 1)?.kind == KeyKind.STRING
         return when {
             !call -> if (name == "size" || (name == "length" && text)) Shown(KeyKind.NUMBER, whole = true) else null
@@ -164,23 +178,24 @@ class InferKind(private val file: SourceFile, private val type: Type?, private v
     private fun name(i: Int, depth: Int): Shown? {
         val name = at(i).text
         if (name == "true" || name == "false") return Shown(KeyKind.BOOLEAN)
-        if (method != null) {
-            method.parameters.firstOrNull { it.name == name }?.let { return ofType(it.type) }
-            val body = method.body
-            if (body != null && !at(i - 1).at(".")) {
-                val uses = body.indices.filter { at(it).at(name) && !at(it - 1).at(".", "?.") }
-                val other = uses.any { at(it + 1).at("->") || (at(it + 1).at("in") && at(it - 1).at("(")) || (at(it + 1).at(",") && at(it - 1).at("{", ",")) }
-                val declared = uses.filter { at(it - 1).at("val", "var") }
-                if (other || declared.size > 1) return null
-                if (declared.size == 1) return local(declared[0], body, depth)
+        val wide = type?.parameters.orEmpty().filter { it.name == name }.map { it.type to it.value } +
+            (type?.variables.orEmpty() + companion.flatMap { it.variables }).filter { it.name == name }.map { it.type to it.value }
+        if (!at(i - 1).at(".")) {
+            val parameter = method?.parameters?.firstOrNull { it.name == name }
+            val declared = locals.filter { at(it).at(name) }
+            if (declared.isNotEmpty()) {
+                // Which one the code means is only clear when there is one.
+                val one = declared.size == 1 && at(declared[0] - 1).at("val", "var") && parameter == null && wide.isEmpty()
+                return if (one && index.variable(name, file) == null) local(declared[0], body!!, depth) else null
             }
+            if (parameter != null) return ofType(parameter.type)
         }
-        type?.parameters?.firstOrNull { it.name == name }?.let { return ofType(it.type) }
-        type?.variables?.firstOrNull { it.name == name }?.let {
-            return if (it.type.isEmpty) infer(it.value, depth + 1) else ofType(it.type)
+        if (wide.size > 1) return null
+        wide.firstOrNull()?.let { (declared, value) ->
+            return if (declared.isEmpty) InferKind(file, type, null, index, work).infer(value, depth + 1) else ofType(declared)
         }
-        val constant = index.variable(name) ?: return null
-        val elsewhere = InferKind(constant.file, null, null, index)
+        val constant = index.variable(name, file) ?: return null
+        val elsewhere = InferKind(constant.file, null, null, index, work)
         val declared = constant.declared
         return if (declared.type.isEmpty) elsewhere.infer(declared.value, depth + 1) else elsewhere.ofType(declared.type)
     }
@@ -196,16 +211,18 @@ class InferKind(private val file: SourceFile, private val type: Type?, private v
 
     // cup: allow-plain part of TypeKeysFilter: the type of an expression
     private fun call(name: String, given: List<Range>, depth: Int): Shown? {
-        val own = type?.functions?.filter { it.name == name }.orEmpty().map { SourceIndex.Found(file, it) }
-        val functions = own.ifEmpty { index.functions(name) }
+        // A local function, or a value that is one.
+        if (locals.any { at(it).at(name) } || method?.parameters.orEmpty().any { it.name == name }) return null
+        val own = (type?.functions.orEmpty() + companion.flatMap { it.functions }).filter { it.name == name }.map { SourceIndex.Found(file, it) }
+        val functions = own.ifEmpty { index.functions(name, file) }
         if (functions.isNotEmpty()) {
             val found = functions.singleOrNull() ?: return null
-            val there = InferKind(found.file, if (own.isEmpty()) null else type, found.declared, index)
+            val there = InferKind(found.file, if (own.isEmpty()) null else type, found.declared, index, work)
             val result = found.declared.result
             if (!result.isEmpty) return there.ofType(result)
             return if (found.declared.isExpression) there.infer(found.declared.body!!, depth + 1) else null
         }
-        if (index.type(name) != null) return null
+        if (index.type(name, file) != null) return null
         val kinds = given.map { infer(it, depth + 1) }
         return when (name) {
             "round", "floor", "ceil", "sqrt" -> Shown(KeyKind.NUMBER).takeIf { kinds.size == 1 && kinds[0] == it }

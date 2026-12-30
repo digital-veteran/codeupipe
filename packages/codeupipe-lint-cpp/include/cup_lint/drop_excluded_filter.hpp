@@ -40,7 +40,9 @@ struct DropExcludedFilter : codeupipe::FilterOf<LintRun> {
         if (path.empty()) return false;
         if (pattern[0] == '[') {
             // With no "]" the bracket is a plain character.
-            if (const std::size_t end = pattern.find(']'); end != std::string_view::npos) {
+            // A "]" that is the first in the brackets is one of the characters.
+            const std::size_t first = pattern.starts_with("[!") ? 3 : 2;
+            if (const std::size_t end = pattern.find(']', first); end != std::string_view::npos) {
                 std::string_view set = pattern.substr(1, end - 1);
                 const bool negated = set.starts_with("!");
                 if (negated) set.remove_prefix(1);

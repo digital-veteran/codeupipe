@@ -1,7 +1,7 @@
 // Added by Digital Veteran (2026) to orchestrate-solutions/codeupipe.
 use proc_macro2::Span;
 use syn::spanned::Spanned;
-use syn::{Expr, Lit, Member};
+use syn::{Expr, Lit};
 
 use crate::place::Place;
 use crate::refusal::Refusal;
@@ -23,11 +23,10 @@ fn names(path: &syn::Path) -> Vec<String> {
     path.segments.iter().map(|s| s.ident.to_string()).collect()
 }
 
-/// A setting or a literal behind `&`, `.clone()`, `.to_string()`,
-/// `String::from(..)`: `self.key` gives the literal that the pipeline gave.
-/// Another expression stays as it is.
+/// A literal behind `&`, `.clone()`, `.to_string()`,
+/// `String::from(..)`. Another expression stays as it is.
 // cup: allow-plain a part of ResolvePipelineFilter: it reads one argument
-pub(crate) fn plain_value(expr: &Expr, settings: &[(String, Expr)]) -> Expr {
+pub(crate) fn plain_value(expr: &Expr) -> Expr {
     let inner = match expr {
         Expr::Reference(reference) if reference.mutability.is_none() => &*reference.expr,
         Expr::Paren(paren) => &*paren.expr,
@@ -44,19 +43,9 @@ pub(crate) fn plain_value(expr: &Expr, settings: &[(String, Expr)]) -> Expr {
         {
             &call.args[0]
         }
-        Expr::Field(field) => {
-            let known = match (&*field.base, &field.member) {
-                (Expr::Path(base), Member::Named(name)) if base.path.is_ident("self") => {
-                    settings.iter().find(|(setting, _)| name == setting)
-                }
-                _ => None,
-            };
-            // A String setting is kept as String::from(literal).
-            return known.map_or_else(|| expr.clone(), |(_, value)| plain_value(value, &[]));
-        }
         _ => return expr.clone(),
     };
-    let found = plain_value(inner, settings);
+    let found = plain_value(inner);
     let text = matches!(&found, Expr::Lit(lit) if matches!(lit.lit, Lit::Str(_)));
     // `5.to_string()` is text, and not the number 5.
     let changes = matches!(expr, Expr::MethodCall(call) if call.method != "clone");
@@ -70,11 +59,7 @@ pub(crate) fn plain_value(expr: &Expr, settings: &[(String, Expr)]) -> Expr {
 /// `KeyPredicate::new("price", KeyType::Number)` to a test of the key. `None`
 /// when `expr` is another Predicate.
 // cup: allow-plain a part of ResolvePipelineFilter: it reads one Predicate
-pub(crate) fn key_test(
-    path: &str,
-    expr: &Expr,
-    settings: &[(String, Expr)],
-) -> Option<Result<KeyTest, Refusal>> {
+pub(crate) fn key_test(path: &str, expr: &Expr) -> Option<Result<KeyTest, Refusal>> {
     let Expr::Call(call) = expr else { return None };
     let Expr::Path(func) = &*call.func else {
         return None;
@@ -91,12 +76,12 @@ pub(crate) fn key_test(
     };
     let Expr::Lit(syn::ExprLit {
         lit: Lit::Str(key), ..
-    }) = plain_value(key, settings)
+    }) = plain_value(key)
     else {
         return refuse(
             key.span(),
             "A KeyPredicate whose key is not text in the code",
-            "Write the key, or give it as a setting that the pipeline gives as text",
+            "Write the key as text",
         );
     };
     let inner = match key_type {
@@ -152,9 +137,9 @@ impl KeyTest {
         Step {
             role: Role::Predicate,
             type_name: "KeyPredicate".to_string(),
+            asynchronous: false,
             settings: Vec::new(),
             key_test: Some(self),
-            asynchronous: false,
             place,
         }
     }

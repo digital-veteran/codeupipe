@@ -105,7 +105,7 @@ public enum Signup {
 
         mutating func failed(_ step: String, _ error: any Error, _ data: SignupData) async throws {
             if let started { state.timings[step] = .now - started }
-                    if error is CancellationError { return }
+            if error is CancellationError { return }
             for observer in observers { try await observer.onError(step, error, data) }
             for observer in observers { try await observer.onError("", error, data) }
         }
@@ -187,9 +187,14 @@ public enum Signup {
         defer { state = watch.state }
         for observer in watch.observers { try await observer.before("", payload) }
 
-        try await watch.before("CountFilter", payload)
-        cupStep1.call(&payload)
-        try await watch.after("CountFilter", true, payload)
+        do {
+            try await watch.before("CountFilter", payload)
+            cupStep1.call(&payload)
+            try await watch.after("CountFilter", true, payload)
+        } catch {
+            try await watch.failed("CountFilter", error, payload)
+            throw error
+        }
 
         do {
             try await cupStep2.observe(payload)
@@ -198,27 +203,26 @@ public enum Signup {
         }
         watch.state.executed.append("SendTap")
 
-        try await watch.before("LookUpFilter", payload)
-        let ran3: Bool
         do {
-            ran3 = payload.vip != nil
-            if ran3 { try await cupStep3.call(&payload) }
+            try await watch.before("LookUpFilter", payload)
+            let ran = payload.vip != nil
+            if ran { try await cupStep3.call(&payload) }
+            try await watch.after("LookUpFilter", ran, payload)
         } catch {
             try await watch.failed("LookUpFilter", error, payload)
             throw error
         }
-        try await watch.after("LookUpFilter", ran3, payload)
 
-        try await watch.before("DetailsPipeline", payload)
         do {
+            try await watch.before("DetailsPipeline", payload)
             var inner = payload
             try await cupStep4(&inner)
             payload = inner
+            try await watch.after("DetailsPipeline", true, payload)
         } catch {
             try await watch.failed("DetailsPipeline", error, payload)
             throw error
         }
-        try await watch.after("DetailsPipeline", true, payload)
         try await watch.end(payload)
         return payload
     }

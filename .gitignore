@@ -5,23 +5,23 @@ __pycache__/
 /build/
 packages/*/build/
 
-conformance/results/
-.venv-*/
-scorecard/results/
-node_modules/
+# Kotlin and Gradle
+.gradle/
+.kotlin/
+conformance/runners/kotlin/build/
 
 # Swift
 .build/
 .swiftpm/
 /Package.resolved
 
+conformance/results/
+.venv-*/
+scorecard/results/
+node_modules/
+
 /target/
 /packages/codeupipe-lint-rs/target/
 /packages/codeupipe-compile-rs/target/
 /packages/codeupipe-add-rs/target/
 /packages/codeupipe-add-go/.build/
-
-# Kotlin and Gradle
-.gradle/
-.kotlin/
-conformance/runners/kotlin/build/

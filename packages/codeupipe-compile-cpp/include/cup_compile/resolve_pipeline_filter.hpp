@@ -128,7 +128,8 @@ struct ResolvePipelineFilter : codeupipe::FilterOf<CompileRun> {
                 if (!code.at(equals).is("=") || equals < range.first + 2 || !code.at(equals - 1).is_word()) {
                     throw refuse("the constructor of a pipeline only adds steps");
                 }
-                names_[std::string(code.at(equals - 1).text)] = {equals + 1, range.last};
+                names_[std::string(code.at(equals - 1).text)] = {{equals + 1, range.last},
+                                                                 cast(code, {range.first, equals - 1})};
                 return;
             }
             const std::vector<Range> given =
@@ -191,18 +192,32 @@ struct ResolvePipelineFilter : codeupipe::FilterOf<CompileRun> {
             plan.steps.push_back(std::move(planned));
         }
 
+        // "static_cast<int>" for "const int", and "" for a type that is not a number or a bool.
+        static std::string cast(const cup_syntax::Source& code, Range type) {
+            static const std::set<std::string_view> numbers{"double", "float",    "int",    "long", "short",
+                                                            "bool",   "unsigned", "signed", "char"};
+            std::string words;
+            for (std::size_t i = type.first; i < type.last; ++i) {
+                if (code.at(i).is("const") || code.at(i).is("constexpr")) continue;
+                if (!numbers.contains(code.at(i).text)) return "";
+                words += (words.empty() ? "" : " ") + std::string(code.at(i).text);
+            }
+            return words.empty() ? "" : "static_cast<" + words + ">";
+        }
+
         Made made(const SourcePtr& file, Range value, int depth = 0) const {
             const cup_syntax::Source& code = file->code;
             const Refusal wrong(*file, value.first, "make each step as T(..), with its settings as literals");
             if (depth > 8 || value.empty()) throw wrong;
             if (code.at(value.first).is("std") && code.at(value.first + 1).is("::")) value.first += 2;
-            if (code.at(value.first).is("move") && code.at(value.first + 1).is("(")) {
+            if (code.at(value.first).is("move") && code.at(value.first + 1).is("(") &&
+                code.pairs.at(value.first + 1) + 1 == value.last) {
                 return made(file, {value.first + 2, value.last - 1}, depth + 1);
             }
             if (value.last == value.first + 1) {
                 const auto found = names_.find(std::string(code.at(value.first).text));
                 if (found == names_.end()) throw wrong;
-                return made(file, found->second, depth + 1);
+                return made(file, found->second.value, depth + 1);
             }
             const bool shared = code.at(value.first).is("make_shared") && code.at(value.first + 1).is("<");
             if (shared) value.first += 2;
@@ -263,7 +278,7 @@ struct ResolvePipelineFilter : codeupipe::FilterOf<CompileRun> {
                 const std::string word(token.text);
                 if (i > range.first && token.offset > file.code.at(i - 1).end()) out += " ";
                 if (const auto name = names_.find(word); token.is_word() && name != names_.end()) {
-                    out += "(" + literal(file, name->second) + ")";
+                    out += name->second.cast + "(" + literal(file, name->second.value) + ")";
                     continue;
                 }
                 if (token.is_word() && !types.contains(word) && !index_.is_namespace(word)) {
@@ -305,15 +320,23 @@ struct ResolvePipelineFilter : codeupipe::FilterOf<CompileRun> {
             const cup_syntax::Token& token = file.code.at(range.first);
             if (const auto text = text_of(token)) return text;
             if (const auto local = names_.find(std::string(token.text)); local != names_.end()) {
-                return key_text(file, local->second);
+                return key_text(file, local->second.value);
             }
             const auto constant = index_.find_variable(std::string(token.text));
-            if (!constant || constant->variable->value.empty()) return std::nullopt;
+            if (!constant || constant->variable->value.last != constant->variable->value.first + 1 ||
+                !SourceIndex::is_constant(*constant->file, *constant->variable)) {
+                return std::nullopt;
+            }
             return text_of(constant->file->code.at(constant->variable->value.first));
         }
 
         const SourceIndex& index_;
-        std::map<std::string, Range> names_;
+        /// A name of the constructor: "const int count = 2;". cast is for a number: its type can change it.
+        struct Named {
+            Range value;
+            std::string cast;
+        };
+        std::map<std::string, Named> names_;
     };
 };
 

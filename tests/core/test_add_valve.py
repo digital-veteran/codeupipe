@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """add_valve(predicate, filter): the one way to add a Valve to a Pipeline.
 
 The condition comes first, then the Filter that it controls.
@@ -102,3 +103,57 @@ def test_add_filter_refuses_a_valve_and_names_add_valve():
 def test_valve_is_not_a_public_name():
     assert "Valve" not in codeupipe.__all__
     assert not hasattr(codeupipe, "Valve")
+
+
+class AsyncIsOn:
+    async def test(self, payload):
+        return payload.get("on") is True
+
+
+class ForgotToAwait:
+    """Its ``test`` is sync, but gives the coroutine of an async method."""
+
+    def test(self, payload):
+        self.answer = AsyncIsOn().test(payload)
+        return self.answer
+
+
+class Notes(codeupipe.Hook):
+    def __init__(self):
+        self.failed = []
+
+    def on_error(self, step, error, payload):
+        self.failed.append(step)
+
+
+def test_an_async_predicate_is_refused_when_it_is_added():
+    pipeline = Pipeline()
+    with pytest.raises(TypeError, match="AsyncIsOn is async.*Filter before the Valve"):
+        pipeline.add_valve(AsyncIsOn(), SetA())
+    assert pipeline.labels == []
+
+
+@pytest.mark.parametrize("hooked", [False, True])  # without a Hook the run takes the fast path
+@pytest.mark.parametrize("how", ["run", "run_async"])
+def test_an_answer_to_wait_for_stops_the_run_before_the_filter(how, hooked):
+    pipeline, predicate, notes = Pipeline(), ForgotToAwait(), Notes()
+    pipeline.add_valve(predicate, SetA())
+    if hooked:
+        pipeline.use_hook(notes)
+    with pytest.raises(TypeError, match="ForgotToAwait is async"):
+        result = getattr(pipeline, how)(Payload({"on": False}))
+        if how == "run_async":
+            asyncio.run(result)
+    predicate.answer.close()  # nothing waits for it
+    assert pipeline.state.executed == []
+    assert notes.failed == (["SetA", None] if hooked else [])
+
+
+def test_an_answer_that_is_only_truthy_still_counts_as_yes():
+    class Truthy(IsOn):
+        def test(self, payload):
+            return payload.get("items")
+    pipeline = Pipeline()
+    pipeline.add_valve(Truthy(), SetA())  # cup: allow-anonymous (a small one for this test)
+    assert pipeline.run(Payload({"items": [1]})).get("a") == 1
+    assert pipeline.run(Payload({"items": []})).has("a") is False

@@ -26,7 +26,7 @@ struct CollectFilesFilter : codeupipe::FilterOf<LintRun> {
         for (const std::string& root : run.paths) {
             std::error_code error;
             if (fs::is_directory(root, error)) {
-                walk(root, run.files);
+                walk(root, run);
             } else if (!fs::exists(root, error)) {
                 run.errors.push_back(root + ": no such file or directory");
             } else if (is_cpp(root)) {
@@ -48,18 +48,19 @@ struct CollectFilesFilter : codeupipe::FilterOf<LintRun> {
                name.starts_with("_") || std::filesystem::exists(directory / "CMakeCache.txt");
     }
 
-    static void walk(const std::filesystem::path& directory, std::vector<std::string>& files) {
+    static void walk(const std::filesystem::path& directory, LintRun& run) {
         std::vector<std::filesystem::directory_entry> entries;
         std::error_code error;
         for (const auto& entry : std::filesystem::directory_iterator(directory, error))
             entries.push_back(entry);
+        if (error) run.errors.push_back(directory.generic_string() + ": cannot be read");
         std::ranges::sort(entries);
         for (const auto& entry : entries) {
             if (entry.is_symlink() && entry.is_directory()) continue;
             if (entry.is_directory()) {
-                if (!skipped(entry.path())) walk(entry.path(), files);
+                if (!skipped(entry.path())) walk(entry.path(), run);
             } else if (is_cpp(entry.path())) {
-                files.push_back(entry.path().lexically_normal().generic_string());
+                run.files.push_back(entry.path().lexically_normal().generic_string());
             }
         }
     }
