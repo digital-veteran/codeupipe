@@ -125,3 +125,27 @@ Take `codeupipe-add-kt` from this PR into `dev`. Faults of the `dev` version, ea
 - A pipeline file that is a directory stopped with a stack trace.
 
 Look for the same faults in the Swift `add`.
+
+## Swift runtime (#21)
+
+Take the runtime, the JSON reader and the runner from this PR into `dev`. Faults of the `dev` version, each fixed with a test:
+
+- A Hook that throws in `before` or `after`: the Hooks were not told, and there was no time in State.
+- `JsonReader`: a `\ud83d` with another character after it stopped the program (an overflow), and `0x10` and `\u+123` were read.
+
+`swift.md` in `dev` has old pass counts: they are 45 and 51. The deep-value fault of Kotlin is not in Swift.
+Only what the runtime uses is in this PR: `codeupipe-syntax-swift` has JSON only.
+
+## Swift linter (#22)
+
+Take `codeupipe-lint-swift` and `codeupipe-syntax-swift` from this PR into `dev`. Faults of the `dev` version, each fixed with a test:
+
+- A function with a `where` clause on more than one line had no body: its code was not checked, or was read as top-level code.
+- A mark of the encoding (BOM) hid the first word of a file. A lone `\r` did not end a line.
+- `#"""#`, `f(1, /)`, `open(f)`, and `else` or `>` at the end or the start of a line were read wrongly. `a < b, c > d` was one argument.
+- Many open brackets, or strings in strings, stopped the program (stack overflow). The limit is 500.
+- `text(for: x)` was taken as a loop, and `.state` of an enum as a read of State. A State property of the type was not known in its extension.
+- A name was followed past `if let step`, and past a typed closure parameter.
+- `--exclude` with many `*` took exponential time, and `[!]a]` was read wrongly.
+- A file given two times was reported two times, and a directory that cannot be read was not reported.
+- `@unchecked Other.Filter` was taken as a codeupipe Filter.
