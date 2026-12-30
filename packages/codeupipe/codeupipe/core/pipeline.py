@@ -74,6 +74,12 @@ class Pipeline(Generic[TInput, TOutput]):
         if not callable(getattr(step, method, None)):
             raise TypeError(f"{what} has {method}(payload). {step!r} does not.")
 
+    @staticmethod
+    def _refuse_async_predicate(predicate: Any) -> None:
+        """A coroutine counts as true, so the Filter would run whatever the answer is."""
+        raise TypeError(f"The test of {type(predicate).__name__} is async. A Predicate answers at once. Do the "
+                        "async work in a Filter before the Valve, and test its result.")
+
     def add_filter(self, filter: Union[Filter[TInput, TOutput], AsyncFilter[TInput, TOutput]]) -> None:
         """Add a Filter. A filter whose ``call`` is a coroutine needs ``run_async()``."""
         if isinstance(filter, Valve):
@@ -87,7 +93,8 @@ class Pipeline(Generic[TInput, TOutput]):
 
         The condition comes first, then the Filter that it controls. When the
         test is false the Payload passes through unchanged and the step is
-        recorded as skipped. The step has the label of its Filter.
+        recorded as skipped. The step has the label of its Filter. A
+        predicate whose ``test`` is a coroutine is refused.
         """
         if not callable(getattr(predicate, "test", None)) and callable(getattr(predicate, "call", None)) \
                 and callable(getattr(filter, "test", None)):
@@ -95,6 +102,8 @@ class Pipeline(Generic[TInput, TOutput]):
                             "The condition comes first, then the Filter.")
         self._require(predicate, "test", "A Predicate")
         self._require(filter, "call", "A Filter")
+        if self._is_async_method(predicate, "test"):
+            self._refuse_async_predicate(predicate)
         valve = Valve(filter, predicate)
         self._steps.append((self._label(valve), valve, "valve"))
 
@@ -159,9 +168,12 @@ class Pipeline(Generic[TInput, TOutput]):
             if step_type == "valve":
                 # The Pipeline asks the Predicate itself. A flag on the Valve
                 # would be shared by each run that is in progress.
-                if not step._predicate(payload):
+                answer = step._predicate(payload)
+                if not answer:
                     state.mark_skipped(name)
                     continue
+                if answer is not True and inspect.isawaitable(answer):
+                    self._refuse_async_predicate(step._predicate_object)
                 result = step._inner.call(payload)
                 payload = await result if inspect.isawaitable(result) else result
             elif step_type == "async_filter":
@@ -236,7 +248,10 @@ class Pipeline(Generic[TInput, TOutput]):
                     payload = await step.run_async(payload)
                     state.mark_executed(name)
                 elif step_type == "valve":
-                    if step._predicate(payload):
+                    answer = step._predicate(payload)
+                    if answer:
+                        if answer is not True and inspect.isawaitable(answer):
+                            self._refuse_async_predicate(step._predicate_object)
                         result = step._inner.call(payload)
                         payload = await result if inspect.isawaitable(result) else result
                         state.mark_executed(name)
@@ -408,7 +423,10 @@ class Pipeline(Generic[TInput, TOutput]):
                 elif step_type == "valve":
                     # The Pipeline asks the Predicate itself: a flag on the
                     # Valve would be shared by each run that is in progress.
-                    if step._predicate(payload):
+                    answer = step._predicate(payload)
+                    if answer:
+                        if answer is not True and inspect.isawaitable(answer):
+                            self._refuse_async_predicate(step._predicate_object)
                         payload = step._sync_inner(payload)  # admitted by _has_sync_path
                         state.mark_executed(name)
                     else:
