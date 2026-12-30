@@ -6,8 +6,9 @@ This is the Swift runtime. It has no dependencies.
 It implements the same contract as the other packages:
 [conformance/API.md](../../conformance/API.md), and passes its conformance
 cases, sync and async (`python conformance/run.py swift:run swift:run_async`).
-Its linter is [codeupipe-lint for Swift](../codeupipe-lint-swift/README.md). It has
-no compiler yet.
+Its linter is [codeupipe-lint for Swift](../codeupipe-lint-swift/README.md),
+and its compiler is
+[codeupipe-compile for Swift](../codeupipe-compile-swift/README.md).
 
 The version is below 1.0: the package is not stable yet, and a new version
 can change in a way that is not compatible.

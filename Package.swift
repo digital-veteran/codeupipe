@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "Codeupipe", targets: ["Codeupipe"]),
         .library(name: "CodeupipeSyntax", targets: ["CodeupipeSyntax"]),
         .executable(name: "codeupipe-lint", targets: ["codeupipe-lint"]),
+        .executable(name: "codeupipe-compile", targets: ["codeupipe-compile"]),
     ],
     targets: [
         .target(name: "Codeupipe", path: "packages/codeupipe-swift/Sources/Codeupipe"),
@@ -33,8 +34,24 @@ let package = Package(
         .testTarget(
             name: "CodeupipeLintTests", dependencies: ["CodeupipeLint"],
             path: "packages/codeupipe-lint-swift/Tests/CodeupipeLintTests"),
+        .target(
+            name: "CodeupipeCompile", dependencies: ["Codeupipe", "CodeupipeSyntax"],
+            path: "packages/codeupipe-compile-swift/Sources/CodeupipeCompile"),
+        .executableTarget(
+            name: "codeupipe-compile", dependencies: ["CodeupipeCompile"],
+            path: "packages/codeupipe-compile-swift/Sources/Main"),
         .executableTarget(
             name: "cup-runner", dependencies: ["Codeupipe", "CodeupipeSyntax"], path: "conformance/runners/swift/Sources"),
+        // The pipelines that the tests compile, and the modules that come from them.
+        .target(name: "Shop", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Shop"),
+        .target(name: "Ledger", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Ledger"),
+        .target(name: "Signup", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Signup"),
+        .target(name: "Names", dependencies: ["Codeupipe"], path: "packages/codeupipe-compile-swift/Tests/Fixtures/Names"),
+        .target(name: "Expected", path: "packages/codeupipe-compile-swift/Tests/Expected"),
+        .testTarget(
+            name: "CodeupipeCompileTests",
+            dependencies: ["Codeupipe", "CodeupipeCompile", "Pricing", "Shop", "Ledger", "Signup", "Names", "Expected"],
+            path: "packages/codeupipe-compile-swift/Tests/CodeupipeCompileTests"),
         .testTarget(
             name: "CodeupipeSyntaxTests", dependencies: ["CodeupipeSyntax"],
             path: "packages/codeupipe-syntax-swift/Tests/CodeupipeSyntaxTests"),

@@ -1,6 +1,6 @@
 # The syntax reader for Swift
 
-The linter of codeupipe for Swift reads source with this package, and the
+The linter and the compiler of codeupipe for Swift read source with this package, and the
 conformance runner reads its cases with it. It is not for use outside of this repository, and it can change at
 any time. It depends on the Swift runtime only.
 

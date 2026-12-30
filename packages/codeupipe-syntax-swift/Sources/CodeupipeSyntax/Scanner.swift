@@ -203,6 +203,13 @@ public struct Scanner {
             return end
         }
         if token.at(";") { return i + 1 }
+        if token.at("operator") {
+            // "infix operator **" ends with its line, and not with the "**".
+            var end = i + 1
+            while end < limit && !source.startsLine(end) { end += 1 }
+            members.other.append(start..<end)
+            return end
+        }
         var end = afterExpression(i, limit)
         // "deinit {", "subscript(..) -> T {", "if a {" and "} else {" are one statement.
         while at(end).at("else", "catch") { end = afterExpression(end, limit) }
@@ -215,7 +222,7 @@ public struct Scanner {
         split(open + 1..<source.pair(open)).compactMap { part in
             var i = part.lowerBound
             while at(i).at("@") { i = afterAnnotation(i) }
-            guard let colon = (i..<part.upperBound).first(where: { at($0).at(":") }), colon > i else { return nil }
+            guard let colon = part.first(where: { $0 > i && at($0).at(":") }) else { return nil }
             let equals = source.outside(colon..<part.upperBound).first { at($0).at("=") } ?? part.upperBound
             return Parameter(
                 label: at(i).text, name: at(colon - 1).text, nameAt: colon - 1, type: colon + 1..<equals,

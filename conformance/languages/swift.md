@@ -1,7 +1,8 @@
 # Swift
 
-The packages are [codeupipe-swift](../../packages/codeupipe-swift/README.md) and
-[codeupipe-lint-swift](../../packages/codeupipe-lint-swift/README.md). They need
+The packages are [codeupipe-swift](../../packages/codeupipe-swift/README.md),
+[codeupipe-lint-swift](../../packages/codeupipe-lint-swift/README.md) and
+[codeupipe-compile-swift](../../packages/codeupipe-compile-swift/README.md). They need
 Swift 6. The Swift code of this repository is one SwiftPM package, at the
 root, with no dependencies.
 
@@ -15,6 +16,7 @@ root, with no dependencies.
 | Absent | `get` gives nil for an absent key, and `Value.null` for a null value |
 | Label of a step | The name of the step's type, without its module |
 | Linter | `packages/codeupipe-lint-swift` |
+| Compile | `packages/codeupipe-compile-swift`: a struct with one property for each key |
 | A type of your own | A `Sendable` struct, then `PipelineOf<Order>`, and steps that are a `FilterOf` |
 
 - **Sync and async in one Pipeline.** `AsyncFilter`, `AsyncTap` and
@@ -35,11 +37,14 @@ root, with no dependencies.
 |---|---|
 | `swift:run` | `run` of the runtime. SwiftPM builds the runner |
 | `swift:run_async` | `runAsync`, with async steps and sync steps in turn |
+| `swift:static` | `codeupipe-compile` for Swift: each case is written as Swift with a type for each step, compiled, and run as plain code. It shows State and Hooks through `runObserved` |
 
 With no arguments, `run.py` leaves them out when the machine has no `swift`.
 
 - **swift:run**: 45 pass, 0 fail, 9 unsupported
 - **swift:run_async**: 51 pass, 0 fail, 3 unsupported
+- **swift:static**: 50 pass, 0 fail, 4 unsupported
 
 These are the numbers of Rust. `run` and `runAsync` each do not play the cases
-that need the other kind of run.
+that need the other kind of run. Compiled code does not play the one that asks a
+Pipeline object for its last State.

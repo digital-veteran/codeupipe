@@ -102,6 +102,19 @@ final class SyntaxTests: XCTestCase {
             ])
     }
 
+    func testAnOperatorEndsWithItsLine() throws {
+        let code = try Tokenizer.read("a.swift", "infix operator **\nfunc ** (a: Int, b: Int) -> Int { a }\nlet n = 1\n")
+        let file = Scanner(code).file()
+        XCTAssertEqual(file.functions.count, 1)
+        XCTAssertEqual(file.variables.map(\.name), ["n"])
+    }
+
+    /// This stopped the program.
+    func testAParameterWithNoNameIsNotOne() throws {
+        let code = try Tokenizer.read("a.swift", "func a(b: Int, @) {}\n")
+        XCTAssertEqual(Scanner(code).file().functions.first?.parameters.count, 1)
+    }
+
     func testAFunctionWithAWhereClauseHasItsBody() throws {
         let source = try Tokenizer.read(
             "a.swift",
