@@ -164,6 +164,10 @@ func tapOf(spec map[string]any) (codeupipe.Tap, error) {
 	return nil, unsupported(fmt.Sprintf("unknown tap op '%s'", op))
 }
 
+// keyTypes are the types of a key predicate, by the name a case gives them.
+var keyTypes = map[string]codeupipe.KeyType{"null": codeupipe.KeyNull, "bool": codeupipe.KeyBool,
+	"number": codeupipe.KeyNumber, "string": codeupipe.KeyString, "list": codeupipe.KeyList, "map": codeupipe.KeyMap}
+
 // predicateOf gives the Predicate of the "when" of a valve.
 // cup: allow-plain the entry of the runner: it builds each case's pipeline from the JSON vocabulary and reports the result
 func predicateOf(when map[string]any) (codeupipe.Predicate, error) {
@@ -181,6 +185,18 @@ func predicateOf(when map[string]any) (codeupipe.Predicate, error) {
 		return cup_ops.EqualsPredicate{Key: key, Value: value}, err
 	case "truthy":
 		return cup_ops.TruthyPredicate{Key: key}, nil
+	case "key":
+		if when["type"] == nil {
+			return codeupipe.KeyPredicate{Key: key}, nil
+		}
+		name, err := text(when, "type")
+		if err != nil {
+			return nil, err
+		}
+		if keyTypes[name] == 0 {
+			return nil, unsupported(fmt.Sprintf("unknown type '%s'", name))
+		}
+		return codeupipe.KeyPredicate{Key: key, Type: keyTypes[name]}, nil
 	}
 	return nil, unsupported(fmt.Sprintf("unknown valve op '%s'", op))
 }

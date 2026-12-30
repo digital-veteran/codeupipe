@@ -71,6 +71,21 @@ for (const [name, step, add, message] of CASES) {
   });
 }
 
+test("refused: a KeyPredicate whose key or type the compiler cannot read", async () => {
+  const refused = (question: string) => {
+    const root = project({
+      "step.ts": filter("return payload;"),
+      "pipeline.ts": `import { KeyPredicate, Pipeline } from "codeupipe";
+import { Step } from "./step.ts";
+export class MainPipeline extends Pipeline { constructor() { super(); this.addValve(${question}, new Step()); } }
+`,
+    });
+    return compile(join(root, "pipeline.ts"), "MainPipeline");
+  };
+  await assert.rejects(refused("new KeyPredicate(process.env.KEY)"), /the key of a KeyPredicate is not literal text/);
+  await assert.rejects(refused('new KeyPredicate("a", "integer")'), /KeyPredicate has no type `"integer"`/);
+});
+
 test("refused: a step from a package", async () => {
   const root = project({
     "pipeline.ts": PIPELINE_IMPORT + `import { Step } from "some-package";

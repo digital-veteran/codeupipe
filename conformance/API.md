@@ -104,6 +104,11 @@ How each runtime spells it is in "Runtimes".
 - A Predicate reads the Payload and does not write to it.
 - One Predicate can be used in many Valves.
 
+`KeyPredicate(key, type)` is true when the Payload has the key and the value
+has the type: `null`, `bool`, `number`, `string`, `list` or `map`. `true` is
+not a number. With no type, the key is only there, also with a null value. It
+is a Predicate like any other, so a Valve can have it.
+
 ## Valve — joins a Predicate to a Filter
 
 A Valve is added with one call, the condition first:
@@ -241,6 +246,7 @@ map and fails the comparison.
 | Names | snake_case | camelCase: `addFilter`, `addValve`, `toDict`, `withTrace`, `traceId`, `onError` | snake_case, as Python | PascalCase: `AddFilter`, `AddValve`, `ToDict`, `WithTrace`, `TraceID`, `OnError` |
 | Run | `run` is sync. `run_async` is opt-in | One `run`. It returns a Promise. A step can be sync or async | `run` is sync, and `run_with_state` for the caller's State. No async run yet | `Run(ctx, p)` is sync, and `RunWithState(ctx, p, state)` for the caller's State. Go needs no async run |
 | Absent | `None` | `null` | `None` from `get`; `Value::Null` is a JSON null | `nil` from `Get`, for an absent key and for a JSON null; `Has` tells them apart |
+| A key with a type | `KeyPredicate("price", "number")` | `new KeyPredicate("price", "number")` | `KeyPredicate::new("price", KeyType::Number)`; `None` for no type | `KeyPredicate{Key: "price", Type: KeyNumber}` |
 | Label of a step | `type(step).__name__` | `step.constructor.name` | The name of the step's type, from `std::any::type_name` | The name of the step's type, from `reflect` |
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key. No conformance target yet | None yet |
 | Linter | `packages/codeupipe-lint` | `packages/codeupipe-lint-ts` | `packages/codeupipe-lint-rs` | None yet |
