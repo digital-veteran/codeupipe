@@ -18,5 +18,6 @@ class AttachRecordHookFilter:
         if not wanted:
             return payload.insert("hooks", None)
         hook = ops.RecordHook()
-        payload.get("pipeline").use_hook(hook)
+        waits = payload.get("case").get("hooks") == "async"
+        payload.get("pipeline").use_hook(ops.AwaitedHook(hook) if waits else hook)
         return payload.insert("hooks", [hook])

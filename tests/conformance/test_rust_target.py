@@ -19,7 +19,7 @@ import run as conformance_run  # noqa: E402
 
 @pytest.mark.skipif(shutil.which("cargo") is None, reason="needs cargo")
 def test_rust_passes_every_case():
-    cases = conformance_run.load_cases()
+    cases = conformance_run.load_cases()  # with those that need a sync run which refuses async work
     results, error = conformance_run.run_target("rust:run", conformance_run.TARGETS["rust:run"], cases)
     assert error is None, error
     verdicts = {case["id"]: conformance_run.judge(case, results.get(case["id"])) for case in cases}

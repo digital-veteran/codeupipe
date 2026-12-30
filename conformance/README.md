@@ -66,6 +66,7 @@ load a number can leave the band.
 | `typescript:run` | `packages/codeupipe-ts` Pipeline. Node runs the `.ts` runner as it is (Node 22.18 or later). With no arguments, `run.py` leaves this target out when the machine has no such Node |
 | `typescript:static` | `packages/codeupipe-compile-ts`: the pipeline as plain code, written to a file and imported (no State or Hooks: ✅\*). Needs `npm ci` in that package and a built core package; `run.py` leaves it out when they are not there |
 | `rust:run` | `packages/codeupipe-rs` Pipeline. `cargo run --release --offline` builds the runner, which has no dependency to download. With no arguments, `run.py` leaves this target out when the machine has no `cargo` |
+| `rust:run_async` | `packages/codeupipe-rs` `run_async`, with async and sync steps in turn. Built as `rust:run` is |
 | `go:run` | `packages/codeupipe-go` Pipeline. `go run` builds the runner with `GOPROXY=off`: its `go.mod` points at the package with a `replace`, and it reads JSON with `encoding/json`, so it has nothing to download. With no arguments, `run.py` leaves this target out when the machine has no `go` |
 
 ## Statuses
@@ -75,7 +76,7 @@ load a number can leave the band.
 | ✅ | every expectation matched |
 | ✅* | everything the target *can observe* matched. Static code has no State or Hooks, so those checks cannot run |
 | ❌ | something observable differed |
-| ➖ | the target cannot express the case (e.g. the compiler refuses a nested pipeline). Never counted as a pass |
+| ➖ | the target cannot express the case (e.g. a case about a sync `run` that refuses async work, on a target that has no such `run`). Never counted as a pass |
 
 ## Case format (`cases/*.json`)
 
@@ -103,6 +104,12 @@ Three more keys are for the cases about State and runs that overlap:
 - `expect.pipeline_state`: `state` on the Pipeline after the run ends. A
   compiled form is a function and has no Pipeline object, so it cannot
   show this.
+
+An async step is a filter step with `"async": true`, and an async Hook is
+`"hooks": "async"`. A case with
+`"needs": "sync_refusal"` is about what `run` refuses, so the judge plays it
+only on the targets that have a sync `run` beside `run_async`: `python:run`
+and `rust:run`. The others show ➖.
 
 Every case also checks, implicitly, that **the caller's input was not mutated**.
 Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
