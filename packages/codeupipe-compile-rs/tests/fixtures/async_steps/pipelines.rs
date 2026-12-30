@@ -59,4 +59,3 @@ impl NamedPipeline for AsyncHookPipeline {
         pipeline.add_filter(DoubleAsync);
     }
 }
-
