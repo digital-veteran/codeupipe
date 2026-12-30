@@ -12,7 +12,7 @@ target_link_libraries(codeupipe_syntax INTERFACE codeupipe)
 
 if(PROJECT_IS_TOP_LEVEL)
     enable_testing()
-    foreach(name json_test)
+    foreach(name json_test tokenizer_test scanner_test)
         add_executable(${name} tests/${name}.cpp)
         target_include_directories(${name} PRIVATE ../codeupipe-cpp/tests)
         target_link_libraries(${name} PRIVATE codeupipe_syntax cup_checks)

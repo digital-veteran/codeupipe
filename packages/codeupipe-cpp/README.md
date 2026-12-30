@@ -6,7 +6,8 @@ This is the C++ runtime. It is headers only, and it has no dependencies.
 It implements the same contract as the other packages:
 [conformance/API.md](../../conformance/API.md), and passes its conformance
 cases (`python conformance/run.py cpp:run`), without those for async steps.
-There is no linter and no compiler for C++ yet.
+Its linter is [codeupipe-lint for C++](../codeupipe-lint-cpp/README.md).
+There is no compiler for C++ yet.
 
 The version is below 1.0: the package is not stable yet, and a new version
 can change in a way that is not compatible.
