@@ -219,3 +219,44 @@ What is different from the rehearsal:
 - The last pull request is new. It changes documents only.
 
 `upstream-preview` is still the rehearsal: this session was not allowed to delete a branch.
+
+## The second replay (2026-12-30)
+
+This is the one to use. The series was merged on `upstream-preview-3`, from `main` at 130bc9c, with the fixes of `codeupipe add` as the first pull request. 24 pull requests, no code change needed, each green on its first CI run. It replaces `upstream-preview-2`.
+
+| Order | Pull request | Topic | In the first replay | In the rehearsal |
+|---|---|---|---|---|
+| 1 | #51 | fix(add): refuse two components with one file, and layouts that never end | new | new |
+| 2 | #52 | fix(windows): the tools work on Windows, and CI checks it | #25 | #2 |
+| 3 | #53 | feat: KeyPredicate in the four runtimes | #26 | #3 |
+| 4 | #54 | feat(rust)!: run_async, for steps and Hooks that wait | #27 | #4 |
+| 5 | #55 | feat(compile-rs)!: nested pipelines, State, Hooks, lists and maps, judged by rust:static | #28 | #5 |
+| 6 | #56 | feat(compile-rs): async steps and Hooks compile to run_async | #29 | #6 |
+| 7 | #57 | fix(core): refuse an async predicate instead of taking it as true | #30 | #8 |
+| 8 | #58 | feat(compile): Python compiles async steps to async def run | #31 | #7 |
+| 9 | #59 | feat(compile-ts): State, Hooks and copies in compiled TypeScript | #32 | #9 |
+| 10 | #60 | feat(compile-go): add the Go compiler | #33 | #11 |
+| 11 | #61 | test: run the pricing example of each language compiled | #34 | #12 |
+| 12 | #62 | feat(cpp): add the C++ runtime | #35 | #13 |
+| 13 | #63 | feat(lint-cpp): add the C++ linter | #36 | #14 |
+| 14 | #64 | feat(compile-cpp): add the C++ compiler | #37 | #15 |
+| 15 | #65 | feat(add-cpp): add codeupipe add for C++ | #38 | #16 |
+| 16 | #66 | feat(kotlin): add the Kotlin runtime | #39 | #17 |
+| 17 | #67 | feat(lint-kt): add the Kotlin linter | #40 | #18 |
+| 18 | #68 | feat(compile-kt): add the Kotlin compiler | #41 | #19 |
+| 19 | #69 | feat(add-kt): add codeupipe add for Kotlin | #42 | #20 |
+| 20 | #70 | feat(swift): add the Swift runtime | #43 | #21 |
+| 21 | #71 | feat(lint-swift): add the Swift linter | #44 | #22 |
+| 22 | #72 | feat(compile-swift): add the Swift compiler | #45 | #23 |
+| 23 | #73 | feat(add-swift): add codeupipe add for Swift | #46 | #24 |
+| 24 | #74 | docs: say what there is now, for each language | #47 | new |
+
+What is different from the first replay:
+
+- #51 is new: the faults of `codeupipe add` in Python, TypeScript, Rust and Go, with 8 new shared cases (55 in all). It was tested alone on `main` in #48, which was closed and not merged.
+- The C++, Kotlin and Swift `add` pull requests list their files for the new cases and refuse a name that is only the role. C++ also refuses aliases that would fill the memory.
+- #57 also has the compiler fix: compiled Python and TypeScript fail as the live run does when a plain `test` gives a coroutine or a Promise.
+
+`dev` has the same changes (cecad99, by #49 and #50). `dev` and `upstream-preview-3` differ in notices and in the parts of the fork only: CI triggers, ROADMAP.md, tools/parity-gate, the benchmark baselines, and the lists of plain code.
+
+To replay on another commit of `main`: apply the 24 commits of `upstream-preview-3` in order. If `main` moved, solve conflicts in the pull request where they come up.
