@@ -149,3 +149,35 @@ Take `codeupipe-lint-swift` and `codeupipe-syntax-swift` from this PR into `dev`
 - `--exclude` with many `*` took exponential time, and `[!]a]` was read wrongly.
 - A file given two times was reported two times, and a directory that cannot be read was not reported.
 - `@unchecked Other.Filter` was taken as a codeupipe Filter.
+
+## Swift compiler (#23)
+
+Take `codeupipe-compile-swift`, the runner `swift_static` and `Scanner.swift` from this PR into `dev`. Faults of the `dev` version, each fixed with a test:
+
+- `Support.swift`, `ModuleWriter.swift`: an Observer or Hook that throws in `before` or `after` fails the step, as in the runtime since #21.
+- Names. A constant that a pattern hides ("let (key, n)", "case let .some(key)", "{ key, n in", a typed closure parameter) was still the key, or gave a value its type. The output was wrong with no message. `Locals.swift` finds these names.
+- `SourceIndex`: a private declaration of another file was used. Now a name means what it means in its own file.
+- An init that sets a member two or three times, or only under a condition, gave a wrong key.
+- State that can change was not seen: a static `var` of a helper type, an object that a function makes, or one inside of another type.
+- A variable with the name of a directory above the file was taken as a module: `shop.total` became `total`.
+- The `#else` of an `#if` was not read, and a step inside of an `#if` was always there.
+- `let a = 1, b = 2` was written two times. An enum setting such as `.off` was refused when its case is not the first of its line.
+- Operators of the files, and names such as `Duration`, gave a module that does not build. They are refused, as is a `--name` that is not a name.
+- The type search had exponential time.
+- Files: `.build`, `vendor` and links were read, and a file that is given two times was "declared two times".
+- `codeupipe-syntax-swift`: `func a(@)` stopped the program, and `infix operator **` took the next line too.
+
+Open: a tuple with a label such as `isEmpty` or `count` of another type does not build. It is not silent.
+
+## Swift `codeupipe add` (#24)
+
+Take `codeupipe-add-swift` from this PR into `dev`. Faults of the `dev` version, each fixed with a test:
+
+- `HTTPGet` and `HttpGet` made two files that are one on Windows and macOS.
+- A file that could not be written left the files before it.
+- The search for a loop took exponential time when pipelines share pipelines, and aliases of aliases in a layout did not end.
+- A list as a key in the layout stopped the program (Yams).
+- YAML 1.1 types: a component named `On` or `No`, or a description such as `2026-01-02`, was refused.
+- `--description --layoutish` was taken as a layout.
+- A blank description, or one that ends with a new line, left empty comment lines.
+- A pipeline file that is a directory was "kept".
