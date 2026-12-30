@@ -3,6 +3,7 @@
 
 #include <yaml-cpp/yaml.h>
 #include <charconv>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -16,7 +17,8 @@
 namespace cup_add {
 
 /// Reads the layout, in YAML or JSON (JSON is YAML), as a Value. A key that is two times in one mapping is
-/// refused: yaml-cpp gives the two, with no message. So is a layout that has itself in it, by an alias.
+/// refused: yaml-cpp gives the two, with no message. So is a layout that has itself in it, by an alias, and
+/// one with aliases of aliases, which can be small and stand for more values than the memory has.
 ///
 /// Reads root and layout_path. Writes layout.
 struct ReadLayoutFilter : codeupipe::FilterOf<AddRun> {
@@ -35,16 +37,19 @@ struct ReadLayoutFilter : codeupipe::FilterOf<AddRun> {
         }
         if (!node.IsMap())
             throw Refusal(name + " is not a mapping. It starts with keys such as lang: and components:.");
-        run.layout = value_of(node, name);
+        std::size_t values = 0;
+        run.layout = value_of(node, name, values);
     }
 
  private:
-    static codeupipe::Value value_of(const YAML::Node& node, const std::string& name, int depth = 0) {
+    static codeupipe::Value value_of(const YAML::Node& node, const std::string& name, std::size_t& values,
+                                     int depth = 0) {
         using codeupipe::Value;
         if (depth > 50) throw Refusal(name + " cannot be read: its lists and mappings are too deep.");
+        if (++values > 100'000) throw Refusal(name + " cannot be read: it is too large.");
         if (node.IsSequence()) {
             Value::List list;
-            for (const YAML::Node& item : node) list.push_back(value_of(item, name, depth + 1));
+            for (const YAML::Node& item : node) list.push_back(value_of(item, name, values, depth + 1));
             return list;
         }
         if (node.IsMap()) {
@@ -52,7 +57,7 @@ struct ReadLayoutFilter : codeupipe::FilterOf<AddRun> {
             for (const auto& entry : node) {
                 const YAML::Node& key = entry.first;
                 const std::string text = key.IsScalar() ? key.Scalar() : "(not a text)";
-                if (!map.emplace(text, value_of(entry.second, name, depth + 1)).second) {
+                if (!map.emplace(text, value_of(entry.second, name, values, depth + 1)).second) {
                     throw Refusal(name + ", line " + std::to_string(key.Mark().line + 1) + " has the key " +
                                   text + " two times in one mapping. Keep one.");
                 }

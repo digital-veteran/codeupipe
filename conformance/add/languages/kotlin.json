@@ -12,11 +12,13 @@
   "add/the-component-goes-in-the-dir": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt"],
   "add/the-description-goes-in-the-header": ["src/main/kotlin/DiscountFilter.kt", "src/test/kotlin/DiscountFilterTest.kt"],
   "add/with-no-description-the-header-says-todo": ["src/main/kotlin/AuditTap.kt", "src/test/kotlin/AuditTapTest.kt"],
+  "add/a-description-of-two-lines-stays-in-the-header": ["src/main/kotlin/DiscountFilter.kt", "src/test/kotlin/DiscountFilterTest.kt"],
   "add/layout-makes-each-component-and-its-pipeline": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt", "src/pricing/AtLeastPredicate.kt", "src/test/kotlin/pricing/AtLeastPredicateTest.kt", "src/pricing/MarkBulkFilter.kt", "src/test/kotlin/pricing/MarkBulkFilterTest.kt", "src/pricing/AuditTap.kt", "src/test/kotlin/pricing/AuditTapTest.kt", "src/pricing/PrintStepsHook.kt", "src/test/kotlin/pricing/PrintStepsHookTest.kt", "src/pricing/PricingPipeline.kt", "src/test/kotlin/pricing/PricingPipelineTest.kt"],
   "add/layout-nests-a-pipeline": ["src/pricing/TrimFilter.kt", "src/test/kotlin/pricing/TrimFilterTest.kt", "src/pricing/CleanPipeline.kt", "src/test/kotlin/pricing/CleanPipelineTest.kt", "src/pricing/QueueWelcomeFilter.kt", "src/test/kotlin/pricing/QueueWelcomeFilterTest.kt", "src/pricing/SignupPipeline.kt", "src/test/kotlin/pricing/SignupPipelineTest.kt"],
   "add/layout-reads-json": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt", "src/pricing/PricingPipeline.kt", "src/test/kotlin/pricing/PricingPipelineTest.kt"],
   "add/layout-keeps-a-file-that-exists": ["src/pricing/TaxFilter.kt", "src/test/kotlin/pricing/TaxFilterTest.kt"],
-  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt"]
+  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt"],
+  "add/layout-a-name-such-as-on-is-a-text": ["src/pricing/OnTap.kt", "src/test/kotlin/pricing/OnTapTest.kt"]
  },
  "given": {
   "add/an-existing-component-file-is-not-overwritten": {"src/main/kotlin/DiscountFilter.kt": "existing\n"},

@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 """TypeNameFilter: the type name, from the kind and the name that were given."""
 
 import re
@@ -25,8 +26,8 @@ class TypeNameFilter:
 
     Input keys: ``kind``, ``name``.
     Output keys: ``type_name`` (``DiscountFilter``), ``snake``
-    (``discount_filter``). A kind or a name that cannot be used is refused with
-    exit code 2.
+    (``discount_filter``). A kind or a name that cannot be used, or a name that
+    is only the role (``filter Filter``), is refused with exit code 2.
     """
 
     def call(self, payload: Payload) -> Payload:
@@ -43,5 +44,8 @@ class TypeNameFilter:
         role = ROLES[kind]
         if not type_name.endswith(role):
             type_name += role
+        if type_name == role:
+            raise Refusal(2, "The name %r is only the role, and the runtime has a type %s. Give the component a name "
+                             "of its own, such as Discount." % (name, role))
         snake = WORD_BREAK.sub("_", type_name).lower()
         return payload.insert("type_name", type_name).insert("snake", snake)

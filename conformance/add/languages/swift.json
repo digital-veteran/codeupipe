@@ -12,11 +12,13 @@
   "add/the-component-goes-in-the-dir": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift"],
   "add/the-description-goes-in-the-header": ["Sources/Shop/DiscountFilter.swift", "Tests/ShopTests/DiscountFilterTests.swift"],
   "add/with-no-description-the-header-says-todo": ["Sources/Shop/AuditTap.swift", "Tests/ShopTests/AuditTapTests.swift"],
+  "add/a-description-of-two-lines-stays-in-the-header": ["Sources/Shop/DiscountFilter.swift", "Tests/ShopTests/DiscountFilterTests.swift"],
   "add/layout-makes-each-component-and-its-pipeline": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift", "src/pricing/AtLeastPredicate.swift", "Tests/PricingTests/AtLeastPredicateTests.swift", "src/pricing/MarkBulkFilter.swift", "Tests/PricingTests/MarkBulkFilterTests.swift", "src/pricing/AuditTap.swift", "Tests/PricingTests/AuditTapTests.swift", "src/pricing/PrintStepsHook.swift", "Tests/PricingTests/PrintStepsHookTests.swift", "src/pricing/PricingPipeline.swift", "Tests/PricingTests/PricingPipelineTests.swift"],
   "add/layout-nests-a-pipeline": ["src/pricing/TrimFilter.swift", "Tests/PricingTests/TrimFilterTests.swift", "src/pricing/CleanPipeline.swift", "Tests/PricingTests/CleanPipelineTests.swift", "src/pricing/QueueWelcomeFilter.swift", "Tests/PricingTests/QueueWelcomeFilterTests.swift", "src/pricing/SignupPipeline.swift", "Tests/PricingTests/SignupPipelineTests.swift"],
   "add/layout-reads-json": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift", "src/pricing/PricingPipeline.swift", "Tests/PricingTests/PricingPipelineTests.swift"],
   "add/layout-keeps-a-file-that-exists": ["src/pricing/TaxFilter.swift", "Tests/PricingTests/TaxFilterTests.swift"],
-  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift"]
+  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/DiscountFilter.swift", "Tests/PricingTests/DiscountFilterTests.swift"],
+  "add/layout-a-name-such-as-on-is-a-text": ["src/pricing/OnTap.swift", "Tests/PricingTests/OnTapTests.swift"]
  },
  "given": {
   "add/an-existing-component-file-is-not-overwritten": {"Sources/Shop/DiscountFilter.swift": "existing\n"},

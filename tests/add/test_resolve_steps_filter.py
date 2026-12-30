@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import pytest
 
 from codeupipe import Payload
@@ -69,3 +70,9 @@ def test_a_pipeline_that_has_itself_as_a_step_is_refused_directly_or_through_ano
     message = refused_with(component("pipeline", "Pricing", steps=["Tax"]),
                            component("pipeline", "Tax", steps=["Pricing"]))
     assert "PricingPipeline" in message and "TaxPipeline" in message
+
+
+def test_pipelines_that_share_pipelines_take_little_time():
+    shared = [component("pipeline", "P%d" % i, steps=["P%d" % (i - 1)] * 2 if i else []) for i in range(60)]
+    assert len(resolve(*shared)) == 60
+    assert "LoopPipeline -> LoopPipeline" in refused_with(*shared, component("pipeline", "Loop", steps=["P59", "Loop"]))

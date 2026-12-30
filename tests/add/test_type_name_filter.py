@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import pytest
 
 from codeupipe import Payload
@@ -30,6 +31,8 @@ def test_the_type_name_has_its_role_and_the_file_name_the_rule_of_the_linters(ki
     ("filter", "2Fast", "2Fast"),
     ("filter", "Take Rate", "Take Rate"),
     ("filter", "", "name"),
+    ("filter", "Filter", "only the role"),
+    ("hook", "hook", "only the role"),
 ])
 def test_a_kind_or_a_name_that_cannot_be_used_is_refused_with_exit_2(kind, name, wanted):
     with pytest.raises(Refusal) as refused:

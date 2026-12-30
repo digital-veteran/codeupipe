@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // ResolveStepsFilter: the calls and the imports of each pipeline of the layout (ADD.md, "The steps").
 import type { Filter, Payload } from "codeupipe";
 
@@ -29,7 +30,8 @@ export class ResolveStepsFilter implements Filter {
     for (const component of components) found.set(component.name, component).set(component.type_name, component);
     const resolved = components.map((component) => this.resolve(component, found));
     const byType = new Map(resolved.map((component) => [component.type_name, component]));
-    for (const component of resolved) this.refuseALoop(component, byType, []);
+    const done = new Set<string>();
+    for (const component of resolved) this.refuseALoop(component, byType, [], done);
     return payload.insert("components", resolved);
   }
 
@@ -79,14 +81,17 @@ export class ResolveStepsFilter implements Filter {
     };
   }
 
-  private refuseALoop(component: Resolved, byType: Map<string, Resolved>, path: string[]): void {
+  /** `done` has the pipelines with no loop below them: many pipelines can have the same one as a step. */
+  private refuseALoop(component: Resolved, byType: Map<string, Resolved>, path: string[], done: Set<string>): void {
     if (path.includes(component.type_name)) {
       const loop = [...path.slice(path.indexOf(component.type_name)), component.type_name];
       throw new Refusal(2, `A pipeline has itself as a step: ${loop.join(" -> ")}.`);
     }
+    if (done.has(component.type_name)) return;
     for (const [method, names] of component.calls) {
       const nested = byType.get(names[0] ?? "");
-      if (method === "addPipeline" && nested) this.refuseALoop(nested, byType, [...path, component.type_name]);
+      if (method === "addPipeline" && nested) this.refuseALoop(nested, byType, [...path, component.type_name], done);
     }
+    done.add(component.type_name);
   }
 }

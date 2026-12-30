@@ -1,3 +1,4 @@
+# Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 import pytest
 
 from codeupipe import Payload
@@ -31,3 +32,10 @@ def test_two_components_with_the_same_type_name_are_refused():
     with pytest.raises(Refusal) as refused:
         named([component("filter", "Discount"), component("filter", "DiscountFilter")])
     assert refused.value.exit_code == 2 and "DiscountFilter" in str(refused.value)
+
+
+def test_two_components_with_the_same_file_are_refused():
+    with pytest.raises(Refusal) as refused:
+        named([component("filter", "HTTPGet"), component("filter", "HttpGet")])
+    assert refused.value.exit_code == 2
+    assert "src/pricing/http_get_filter.py: HTTPGet and HttpGet" in str(refused.value)

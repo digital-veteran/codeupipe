@@ -1,3 +1,5 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
+
 package main
 
 import (
@@ -58,6 +60,8 @@ func TestAKindOrANameThatCannotBeUsedIsRefusedWithExit2(t *testing.T) {
 		{"filter", "2Fast", "2Fast"},
 		{"filter", "Take Rate", "Take Rate"},
 		{"filter", "", "name"},
+		{"filter", "Filter", "only the role"},
+		{"hook", "hook", "only the role"},
 	} {
 		_, _, code, stderr := named(t, want[0], want[1])
 		same(t, code, 2)

@@ -12,11 +12,13 @@
   "add/the-component-goes-in-the-dir": ["src/pricing/discount_filter.hpp", "tests/discount_filter_test.cpp"],
   "add/the-description-goes-in-the-header": ["discount_filter.hpp", "tests/discount_filter_test.cpp"],
   "add/with-no-description-the-header-says-todo": ["audit_tap.hpp", "tests/audit_tap_test.cpp"],
+  "add/a-description-of-two-lines-stays-in-the-header": ["discount_filter.hpp", "tests/discount_filter_test.cpp"],
   "add/layout-makes-each-component-and-its-pipeline": ["src/pricing/discount_filter.hpp", "tests/discount_filter_test.cpp", "src/pricing/at_least_predicate.hpp", "tests/at_least_predicate_test.cpp", "src/pricing/mark_bulk_filter.hpp", "tests/mark_bulk_filter_test.cpp", "src/pricing/audit_tap.hpp", "tests/audit_tap_test.cpp", "src/pricing/print_steps_hook.hpp", "tests/print_steps_hook_test.cpp", "src/pricing/pricing_pipeline.hpp", "tests/pricing_pipeline_test.cpp"],
   "add/layout-nests-a-pipeline": ["src/pricing/trim_filter.hpp", "tests/trim_filter_test.cpp", "src/pricing/clean_pipeline.hpp", "tests/clean_pipeline_test.cpp", "src/pricing/queue_welcome_filter.hpp", "tests/queue_welcome_filter_test.cpp", "src/pricing/signup_pipeline.hpp", "tests/signup_pipeline_test.cpp"],
   "add/layout-reads-json": ["src/pricing/discount_filter.hpp", "tests/discount_filter_test.cpp", "src/pricing/pricing_pipeline.hpp", "tests/pricing_pipeline_test.cpp"],
   "add/layout-keeps-a-file-that-exists": ["src/pricing/tax_filter.hpp", "tests/tax_filter_test.cpp"],
-  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/discount_filter.hpp", "tests/discount_filter_test.cpp"]
+  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/discount_filter.hpp", "tests/discount_filter_test.cpp"],
+  "add/layout-a-name-such-as-on-is-a-text": ["src/pricing/on_tap.hpp", "tests/on_tap_test.cpp"]
  },
  "given": {
   "add/an-existing-component-file-is-not-overwritten": {"discount_filter.hpp": "existing\n"},

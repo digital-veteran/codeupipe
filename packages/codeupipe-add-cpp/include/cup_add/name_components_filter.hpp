@@ -70,6 +70,10 @@ struct NameComponentsFilter : codeupipe::FilterOf<AddRun> {
             if (!part) out += static_cast<char>(capital ? std::toupper(byte) : byte);
             capital = part;
         }
+        if (out == role->second) {
+            throw Refusal("The name \"" + name + "\" is only the role, and the runtime has a type " + out +
+                          ". Give the component a name of its own, such as Discount.");
+        }
         return out.ends_with(role->second) ? out : out + role->second;
     }
 

@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // TypeNameFilter: the type name and the file name from the kind and the name (ADD.md, "Names").
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -34,6 +35,8 @@ test("a kind or a name that cannot be used is refused with exit 2", () => {
     ["filter", "2Fast", "2Fast"],
     ["filter", "Take Rate", "Take Rate"],
     ["filter", "", "name"],
+    ["filter", "Filter", "only the role"],
+    ["hook", "hook", "only the role"],
   ];
   for (const [kind, name, wanted] of refused) {
     assert.throws(() => named(kind, name), (error: unknown) => {

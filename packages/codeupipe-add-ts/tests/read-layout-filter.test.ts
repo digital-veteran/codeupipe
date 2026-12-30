@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // ReadLayoutFilter: the layout file, as data (ADD.md, "The YAML reader").
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -40,4 +41,12 @@ test("a file that is not there, YAML that cannot be read, and a list are refused
                 /The layout no\.yaml cannot be read/);
   assert.match(refusal("a: [1\n").message, /cannot be read/);
   assert.match(refusal("- lang: typescript\n").message, /is not a mapping/);
+});
+
+test("a layout that has no end, or is too deep or too large, is refused", () => {
+  assert.match(refusal("components: &all [*all]\n").message, /more than 50 levels deep/);
+  assert.match(refusal(`a: ${"[".repeat(60)}${"]".repeat(60)}\n`).message, /more than 50 levels deep/);
+  assert.match(refusal(`a: ${"[".repeat(100_000)}${"]".repeat(100_000)}\n`).message, /cannot be read/);
+  const aliases = Array.from({ length: 29 }, (_, i) => `a${i + 1}: &a${i + 1} [${Array(10).fill(`*a${i}`).join(", ")}]\n`);
+  assert.match(refusal(`a0: &a0 [x, x]\n${aliases.join("")}`).message, /cannot be read/);
 });

@@ -130,3 +130,12 @@ fn a_name_that_cannot_be_used_is_refused_with_its_text() {
         assert!(message.contains(name), "{name:?} in {message}");
     }
 }
+
+#[test]
+fn a_name_that_is_only_the_role_is_refused() {
+    for (kind, name) in [("filter", "Filter"), ("hook", "hook")] {
+        let (code, message) = refused(kind, name);
+        assert_eq!(code, 2, "{name:?}");
+        assert!(message.contains("only the role"), "{message}");
+    }
+}

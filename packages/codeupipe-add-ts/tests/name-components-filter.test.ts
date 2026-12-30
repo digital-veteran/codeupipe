@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // NameComponentsFilter: the type name and the paths of each component, as in phase 1.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -23,4 +24,10 @@ test("two components with one type name are refused", () => {
   assert.throws(() => new NameComponentsFilter().call(new Payload({
     directory: ".", components: [{ ...BASE, kind: "filter", name: "Discount" }, { ...BASE, kind: "filter", name: "DiscountFilter" }],
   })), /Two components are DiscountFilter: Discount and DiscountFilter/);
+});
+
+test("two components with one file are refused", () => {
+  assert.throws(() => new NameComponentsFilter().call(new Payload({
+    directory: ".", components: [{ ...BASE, kind: "filter", name: "HTTPGet" }, { ...BASE, kind: "filter", name: "HttpGet" }],
+  })), /Two components have the file http-get-filter\.ts: HTTPGet and HttpGet/);
 });

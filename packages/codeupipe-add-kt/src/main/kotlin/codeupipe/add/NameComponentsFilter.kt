@@ -55,6 +55,11 @@ class NameComponentsFilter : FilterOf<AddRun> {
             throw Refusal("The name \"$name\" cannot be used. A name starts with a letter, and has only letters, digits, _ and -.")
         }
         val out = name.split('_', '-').joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
+        if (out == role) {
+            throw Refusal(
+                "The name \"$name\" is only the role, and the runtime has a type $role. Give the component a name of its own, such as Discount.",
+            )
+        }
         return if (out.endsWith(role)) out else out + role
     }
 

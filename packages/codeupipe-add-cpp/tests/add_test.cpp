@@ -93,6 +93,15 @@ TEST(a_layout_that_has_itself_in_it_is_refused) {
     CHECK_THROWS(Refusal, "too deep", Project().layout("lang: cpp\ncomponents: &a [*a]\n"));
 }
 
+TEST(a_layout_with_aliases_of_aliases_is_refused) {
+    std::string text = "lang: cpp\na0: &a0 [x, x]\n";
+    for (int i = 1; i < 30; ++i) {
+        const std::string before = "*a" + std::to_string(i - 1);
+        text += "a" + std::to_string(i) + ": &a" + std::to_string(i) + " [" + before + ", " + before + "]\n";
+    }
+    CHECK_THROWS(Refusal, "too large", Project().layout(text));
+}
+
 TEST(a_pipeline_that_many_others_use_is_checked_once) {
     // Each of these uses the one before it two times: 2^40 ways from the last to the first.
     std::string text = "lang: cpp\ncomponents:\n - {kind: pipeline, name: P0}\n";

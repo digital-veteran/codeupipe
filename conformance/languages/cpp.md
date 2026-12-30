@@ -54,7 +54,7 @@ object that gives its last State.
 
 ## `codeupipe add` ([ADD.md](../ADD.md))
 
-`cpp:add` passes the 47 cases of [add/cases.json](../add/cases.json).
+`cpp:add` passes the 55 cases of [add/cases.json](../add/cases.json).
 
 | | C++ |
 |---|---|

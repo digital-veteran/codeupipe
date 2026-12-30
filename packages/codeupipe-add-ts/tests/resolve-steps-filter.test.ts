@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // ResolveStepsFilter: the calls and the imports of each pipeline of the layout (ADD.md, "The steps").
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -44,4 +45,10 @@ test("a step of the wrong kind, or not in the layout, is refused", () => {
 test("a pipeline that has itself as a step is refused", () => {
   assert.throws(() => resolve(component("pipeline", "Outer", ["Inner"]), component("pipeline", "Inner", ["Outer"])),
                 /A pipeline has itself as a step: OuterPipeline -> InnerPipeline -> OuterPipeline/);
+});
+
+test("pipelines that share pipelines take little time", () => {
+  const shared = Array.from({ length: 60 }, (_, i) => component("pipeline", `P${i}`, i ? [`P${i - 1}`, `P${i - 1}`] : []));
+  assert.equal(resolve(...shared).length, 60);
+  assert.throws(() => resolve(...shared, component("pipeline", "Loop", ["P59", "Loop"])), /LoopPipeline -> LoopPipeline/);
 });

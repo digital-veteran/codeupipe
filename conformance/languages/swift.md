@@ -54,7 +54,7 @@ Pipeline object for its last State.
 
 ## `codeupipe add` ([ADD.md](../ADD.md))
 
-`swift:add` passes the 47 cases of [add/cases.json](../add/cases.json).
+`swift:add` passes the 55 cases of [add/cases.json](../add/cases.json).
 
 | | Swift |
 |---|---|

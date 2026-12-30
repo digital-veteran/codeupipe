@@ -1,3 +1,4 @@
+// Modified by Digital Veteran (2026) from orchestrate-solutions/codeupipe.
 // TypeNameFilter: the type name and the file name, from the kind and the name (ADD.md, "Names").
 import type { Filter, Payload } from "codeupipe";
 
@@ -29,8 +30,8 @@ const WORD_BREAK = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g;
  *
  * Input keys: `kind`, `name`.
  * Output keys: `type_name` (`DiscountFilter`) and `kebab`
- * (`discount-filter`). A kind or a name that cannot be used is refused with
- * exit code 2.
+ * (`discount-filter`). A kind or a name that cannot be used, or a name that
+ * is only the role (`filter Filter`), is refused with exit code 2.
  */
 export class TypeNameFilter implements Filter {
   call(payload: Payload): Payload {
@@ -48,6 +49,10 @@ export class TypeNameFilter implements Filter {
     const pascal = name.split(/[_-]+/).filter((word) => word !== "")
       .map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join("");
     const typeName = pascal.endsWith(role) ? pascal : pascal + role;
+    if (typeName === role) {
+      throw new Refusal(2, `The name '${name}' is only the role, and the runtime has a type ${role}. Give the component `
+        + "a name of its own, such as Discount.");
+    }
     return payload.insert("type_name", typeName).insert("kebab", typeName.replace(WORD_BREAK, "-").toLowerCase());
   }
 }

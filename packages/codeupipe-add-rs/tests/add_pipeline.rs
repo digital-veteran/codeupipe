@@ -245,3 +245,31 @@ struct NoPipeline;
 impl codeupipe::NamedPipeline for NoPipeline {
     fn add_steps(&self, _pipeline: &mut codeupipe::Pipeline) {}
 }
+
+#[test]
+fn a_directory_that_cannot_be_a_module_is_refused() {
+    for (name, part) in [
+        ("src/my-dir", "my-dir"),
+        ("src/type", "type"),
+        ("src/3d/tax", "3d"),
+    ] {
+        let directory = project();
+        let refusal = add(AddRun {
+            root: directory.to_string_lossy().into_owned(),
+            kind: "filter".to_string(),
+            name: "Discount".to_string(),
+            directory: name.to_string(),
+            ..AddRun::default()
+        })
+        .expect_err("the directory cannot be used");
+        assert_eq!(refusal.exit_code, 2);
+        assert!(
+            refusal
+                .message
+                .contains(&format!("`{part}` cannot be the name of a module")),
+            "{}",
+            refusal.message
+        );
+        assert!(!directory.join(name).exists());
+    }
+}
