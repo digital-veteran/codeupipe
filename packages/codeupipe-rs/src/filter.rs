@@ -5,6 +5,6 @@ use crate::step_error::StepError;
 ///
 /// The Filter gets the Payload itself and writes to it in place. It is the
 /// only step that can write: the others get `&Payload`.
-pub trait Filter<P = Payload> {
+pub trait Filter<P = Payload>: Send + Sync {
     fn call(&self, payload: &mut P) -> Result<(), StepError>;
 }
