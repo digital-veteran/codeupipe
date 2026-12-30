@@ -2,6 +2,7 @@
 import ts from "typescript";
 
 import { CompileRefusal } from "./compile-refusal.ts";
+import { literalText } from "./literal.ts";
 import { importsOf, isCoreImport } from "./source-files.ts";
 import type { Source } from "./source-files.ts";
 import type { KeyTest } from "./step-plan.ts";
@@ -33,7 +34,7 @@ export function keyTestOf(args: readonly ts.Expression[], where: string): KeyTes
   if (!isText(key) || args.length > 2) {
     throw new CompileRefusal(where, "the key of a KeyPredicate is not literal text", 'Write new KeyPredicate("key", "number")');
   }
-  if (type === undefined || type.getText() === "undefined") return { key: key.text, type: undefined };
+  if (type === undefined || literalText(type) === "undefined") return { key: key.text, type: undefined };
   if (!isText(type) || !TYPES.has(type.text)) {
     throw new CompileRefusal(where, `KeyPredicate has no type \`${type.getText()}\``, `The types are: ${[...TYPES.keys()].join(", ")}`);
   }

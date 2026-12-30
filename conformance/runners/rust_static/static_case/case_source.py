@@ -53,7 +53,9 @@ class CaseSource:
                 self.learn(step["key"], "any")
             elif op == "has":
                 self.learn(step["to"], "bool")
-            elif op == "to_dict":
+            elif op in ("to_dict", "fork"):
+                if op == "fork":
+                    self.learn(step["key"], self.literal.kind(step["value"]))
                 self.learn(step["to"], "any")
             elif op == "merge":
                 for key, value in step["value"].items():
@@ -102,6 +104,10 @@ class CaseSource:
         elif op == "to_dict":
             body = (f"let snapshot = payload.to_dict();\n"
                     f"        payload.insert({text(spec['to'])}, snapshot);")
+        elif op == "fork":
+            body = (f"let mut forked = payload.copy();\n"
+                    f"        forked.insert({text(spec['key'])}, {self.literal.of(spec['value'])});\n"
+                    f"        payload.insert({text(spec['to'])}, forked.to_dict());")
         elif op == "copy":
             body = self.copy(spec["from"], spec["to"])
         else:

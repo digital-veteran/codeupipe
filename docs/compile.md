@@ -77,7 +77,7 @@ generated `run()` (scorecard findings F3–F8).
 | Async step (async `call`, or async `observe` of a Tap), also in a Valve | an `async def` awaited in `run`, which is then `async def run` (below) | `test_export_async`, conformance |
 | Async Hook (a coroutine `before`, `after` or `on_error`), observable mode | awaited in `run` | `test_export_async` |
 
-Evidence: all 50 conformance cases for a compiled form, on both layouts (`python:static-steps`,
+Evidence: all 51 conformance cases for a compiled form, on both layouts (`python:static-steps`,
 `python:static-inline`), and the parity spike at 2400/2400 inputs.
 
 ## Async steps
@@ -150,7 +150,7 @@ state["executed"], state["skipped"], state["errors"], state["timings"], state["t
 ```
 
 It reproduces the dynamic run's observable behaviour exactly, and the
-`python:static-observe` conformance target checks it on the same 50 cases:
+`python:static-observe` conformance target checks it on the same 51 cases:
 
 - **State** is written into the `state` dict you pass (reset each run):
   `executed`, `skipped`, `errors` as `(name, error)`, `timings` (only with

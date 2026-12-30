@@ -4,11 +4,10 @@ from codeupipe import Payload
 
 # A case can need something that not each target has. The judge does not send it to the others, and reports it as
 # unsupported there. "sync_refusal": a sync ``run`` beside ``run_async``, which refuses an async step.
-# "async_steps": a run that waits for an async step and an async Hook. A sync ``run`` refuses them, Go has none, and the
-# compiled target of TypeScript does not play them yet.
+# "async_steps": a run that waits for an async step and an async Hook. A sync ``run`` refuses them, and Go has none.
 _HAVE = {"sync_refusal": ("python:run", "rust:run"),
          "async_steps": ("python:run_async", "python:static-steps", "python:static-inline", "python:static-observe",
-                         "typescript:run", "rust:run_async", "rust:static")}
+                         "typescript:run", "typescript:static", "rust:run_async", "rust:static")}
 
 
 class RunTargetsFilter:

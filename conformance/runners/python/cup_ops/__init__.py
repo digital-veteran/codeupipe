@@ -19,6 +19,7 @@ from .awaited_tap import AwaitedTap
 from .copy_filter import CopyFilter
 from .fail_filter import FailFilter
 from .fail_tap import FailTap
+from .fork_filter import ForkFilter
 from .has_filter import HasFilter
 from .merge_filter import MergeFilter
 from .mutate_filter import MutateFilter
@@ -44,6 +45,7 @@ __all__ = [
     "CopyFilter",
     "FailFilter",
     "FailTap",
+    "ForkFilter",
     "HasFilter",
     "MergeFilter",
     "MutateFilter",
