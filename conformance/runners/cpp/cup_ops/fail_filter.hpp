@@ -1,0 +1,20 @@
+#pragma once
+
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+#include "codeupipe/codeupipe.hpp"
+
+namespace cup_ops {
+
+/// Fails with message.
+struct FailFilter : codeupipe::Filter {
+    std::string message;
+
+    explicit FailFilter(std::string message_) : message(std::move(message_)) {}
+
+    void call(codeupipe::Payload&) const override { throw std::runtime_error(message); }
+};
+
+}  // namespace cup_ops
