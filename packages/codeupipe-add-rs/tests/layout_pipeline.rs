@@ -185,3 +185,17 @@ fn pipelines_that_share_pipelines_take_little_time() {
         "{message}"
     );
 }
+
+#[test]
+fn a_component_with_the_file_of_its_test_is_refused() {
+    let text = "lang: rust\nroot: tests\ncomponents:\n  - {kind: filter, name: Discount}\n";
+    let directory = project(text);
+    let refusal = run(&directory).expect_err("the component and its test are one file");
+    assert_eq!(refusal.exit_code, 2);
+    assert!(
+        refusal.message.contains("tests/discount_filter.rs"),
+        "{}",
+        refusal.message
+    );
+    assert!(!directory.join("tests").exists(), "nothing is written");
+}
