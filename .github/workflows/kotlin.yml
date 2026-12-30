@@ -67,10 +67,12 @@ jobs:
         run: |
           gradle --quiet :codeupipe-lint-kt:installDist
           lint=packages/codeupipe-lint-kt/build/install/codeupipe-lint/bin/codeupipe-lint
-          $lint --strict packages/codeupipe-kt/examples packages/codeupipe-lint-kt conformance/runners/kotlin
+          $lint --strict packages/codeupipe-kt/examples packages/codeupipe-lint-kt packages/codeupipe-add-kt conformance/runners/kotlin
           $lint --strict --exclude '*/src/test/*' packages/codeupipe-compile-kt
           $lint packages/codeupipe-kt/src/main packages/codeupipe-syntax-kt/src/main
       - name: Conformance
         run: python conformance/run.py kotlin:run kotlin:run_async kotlin:static
       - name: The pricing examples, compiled, print what the live ones do
         run: python conformance/examples.py kotlin kotlin-async
+      - name: codeupipe add, judged by the cases of conformance/ADD.md
+        run: python conformance/add.py kotlin:add
