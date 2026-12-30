@@ -1,9 +1,15 @@
 # Plan: codeupipe for Go
 
-This is a plan, not a reference. It says how the fourth runtime is added: a
-Go runtime with the same contract ([conformance/API.md](../conformance/API.md)),
-judged by the same conformance cases, in the same layout as TypeScript and
-Rust.
+**This plan is finished.** It is kept as the record of the decisions and of what
+was measured. A part with a date says what was true on that date. For what the
+packages do, read their READMEs:
+[runtime](../packages/codeupipe-go/README.md),
+[linter](../packages/codeupipe-lint-go/README.md) and
+[compiler](../packages/codeupipe-compile-go/README.md).
+
+The plan was for a Go runtime with the same contract
+([conformance/API.md](../conformance/API.md)), judged by the same conformance
+cases, in the same layout as TypeScript and Rust.
 
 **How it is built: from the contract, tests first.** Each behaviour starts as
 a failing test that comes from a rule of the contract or from a test of the
@@ -440,8 +446,9 @@ not reading a marker on the line above failed 8. CI has a `go-lint` job.
 
 ## Phase 3: compile
 
-**Done:** [packages/codeupipe-compile-go](../packages/codeupipe-compile-go/README.md).
-It uses only the standard library (`go/parser`, `go/ast`, `go/types`,
+**Done** (2026-12-23):
+[packages/codeupipe-compile-go](../packages/codeupipe-compile-go/README.md). It
+uses only the standard library (`go/parser`, `go/ast`, `go/types`,
 `go/format`).
 
 ## Order and size
@@ -451,5 +458,5 @@ It uses only the standard library (`go/parser`, `go/ast`, `go/types`,
 | 0 | Settle D1 to D12. **Done** (2026-10-29) | One review of this page |
 | 1 | Core package, example, README | About 500 lines of source and 600 of tests (TypeScript: 450 lines of source) |
 | 2 | Runner, `run.py`, bench, CI, documents | About 300 lines: no JSON reader to write |
-| 3 | Compiler. **Done** | See its README |
+| 3 | Compiler. **Done** (2026-12-23) | See its README |
 | 4 | Linter. **Done** (2026-11-05) | About 2,000 lines of source and 1,950 of tests |
