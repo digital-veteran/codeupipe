@@ -7,7 +7,8 @@ library of Kotlin.
 It implements the same contract as the other packages:
 [conformance/API.md](../../conformance/API.md), and passes its conformance
 cases, sync and async (`python conformance/run.py kotlin:run kotlin:run_async`).
-It has no linter and no compiler yet.
+Its linter is [codeupipe-lint for Kotlin](../codeupipe-lint-kt/README.md). It has
+no compiler yet.
 
 The version is below 1.0: the package is not stable yet, and a new version
 can change in a way that is not compatible.
@@ -165,7 +166,7 @@ The names are those of the contract, in camelCase.
 - **A Filter changes the Payload in place**, and gives nothing back. A run
   works on a copy, so the input of the caller is not changed.
 - **A Tap, a Predicate and a Hook can write to the Payload**: the type does not
-  stop them. Do not do it.
+  stop them. The linter does (CUP-I004).
 - **What the contract refuses when a step is added is a compile error.** A
   lambda is not a Filter, and `addValve(filter, predicate)` does not compile.
 - **A Pipeline can be run from many threads at the same time**, and each run
