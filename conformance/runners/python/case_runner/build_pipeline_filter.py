@@ -17,8 +17,20 @@ _FILTERS = {
     "mutate": lambda spec: ops.MutateFilter(spec["key"], spec["value"]),
     "fail": lambda spec: ops.FailFilter(spec["message"]),
     "run_again": lambda spec: ops.RunAgainFilter(spec["input"]),
+    "to_dict": lambda spec: ops.ToDictFilter(spec["to"]),
 }
 _ASYNC_FILTERS = {**_FILTERS, "run_again": lambda spec: ops.AsyncRunAgainFilter(spec["input"])}
+# An "async": true step with a class of its own, whose settings are literals, so that the compiler can read it. Any
+# other op is wrapped (AwaitedFilter, AwaitedTap), and then only the live run can play it.
+_OWN_ASYNC_FILTERS = {
+    "set": lambda spec: ops.AsyncSetFilter(spec["key"], spec["value"]),
+    "add": lambda spec: ops.AsyncAddFilter(spec["key"], spec["by"]),
+    "fail": lambda spec: ops.AsyncFailFilter(spec["message"]),
+}
+_OWN_ASYNC_TAPS = {
+    "record": lambda spec: ops.AsyncRecordTap(spec["key"]),
+    "fail": lambda spec: ops.AsyncFailTap(spec["message"]),
+}
 _TAPS = {
     "record": lambda spec: ops.RecordTap(spec["key"]),
     "fail": lambda spec: ops.FailTap(spec["message"]),
@@ -67,6 +79,8 @@ class BuildPipelineFilter:
         return pipeline
 
     def filter(self, spec, run_async=False):
+        if spec.get("async") and spec["op"] in _OWN_ASYNC_FILTERS:
+            return _OWN_ASYNC_FILTERS[spec["op"]](spec)
         make = (_ASYNC_FILTERS if run_async else _FILTERS).get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown filter op {spec['op']!r}")
@@ -74,6 +88,8 @@ class BuildPipelineFilter:
         return ops.AwaitedFilter(made) if spec.get("async") else made
 
     def tap(self, spec):
+        if spec.get("async") and spec["op"] in _OWN_ASYNC_TAPS:
+            return _OWN_ASYNC_TAPS[spec["op"]](spec)
         make = _TAPS.get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
