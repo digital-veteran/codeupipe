@@ -21,6 +21,10 @@ TypeScript, Rust and Go names and differences are in "Runtimes".
 
 ## Principles
 
+This contract is the reference, not any one language. A language differs from
+it only when the language requires it, and the difference is written down in
+"Runtimes".
+
 1. **Uniform semantics, uniform vocabulary.** A concept has one name. There
    is no second way to do the same thing.
 2. **Native idioms are deferred, not rejected.** Indexers, operators and map
@@ -110,7 +114,8 @@ How each runtime spells it is in "Runtimes".
 `KeyPredicate(key, type)` is true when the Payload has the key and the value
 has the type: `null`, `bool`, `number`, `string`, `list` or `map`. `true` is
 not a number. With no type, the key is only there, also with a null value. It
-is a Predicate like any other, so a Valve can have it.
+is a Predicate like any other, so a Valve can have it. A key that can be
+missing is read with a default, or the Filter goes in a Valve.
 
 ## Valve — joins a Predicate to a Filter
 
