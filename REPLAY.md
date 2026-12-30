@@ -109,3 +109,19 @@ Faults of the `dev` version, each fixed with a test. Bring them into `dev`:
 Look for the same faults in the Swift compiler: names, Hooks, deep values, type search, generics with commas.
 
 Open: two files with different `import x.*` lines that both have the used name do not build. It is not silent.
+
+## Kotlin `codeupipe add` (#20)
+
+Take `codeupipe-add-kt` from this PR into `dev`. Faults of the `dev` version, each fixed with a test:
+
+- `HTTPGet` and `HttpGet` made two files that are one on Windows and macOS.
+- A file that could not be written left the files before it.
+- A layout that has itself in it, by an alias, stopped with a stack overflow.
+- The search for a loop took exponential time when pipelines share pipelines (40 levels did not end).
+- YAML 1.1 types: a component named `On` or `No`, or a description such as `2026-01-02`, was refused.
+- `--description --layoutish` was taken as a layout.
+- A blank description, or one that ends with a new line, left empty comment lines.
+- `src/jvmMain/kotlin/shop` gave the package `jvmMain.kotlin.shop`.
+- A pipeline file that is a directory stopped with a stack trace.
+
+Look for the same faults in the Swift `add`.
