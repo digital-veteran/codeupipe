@@ -46,7 +46,7 @@ jobs:
         run: gradle test --continue --console=plain
 
   conformance:
-    name: Conformance
+    name: Linter and conformance
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -62,6 +62,12 @@ jobs:
           gradle-version: 8.14.3
       - name: Install the Python package, for the judge
         run: python -m pip install -e packages/codeupipe
+      - name: The linter on the Kotlin code of this repository
+        run: |
+          gradle --quiet :codeupipe-lint-kt:installDist
+          lint=packages/codeupipe-lint-kt/build/install/codeupipe-lint/bin/codeupipe-lint
+          $lint --strict packages/codeupipe-kt/examples packages/codeupipe-lint-kt conformance/runners/kotlin
+          $lint packages/codeupipe-kt/src/main packages/codeupipe-syntax-kt/src/main
       - name: Conformance
         run: python conformance/run.py kotlin:run kotlin:run_async
       - name: The examples run
