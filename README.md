@@ -28,7 +28,7 @@ If you know Unix, these are close to things you know.
 | Hook | A git hook: code that runs before and after a step |
 | State | `$?` and `PIPESTATUS` |
 
-This repository has twenty-one packages.
+This repository has twenty-two packages.
 
 | Package | Contents | Reference |
 |---|---|---|
@@ -48,6 +48,7 @@ This repository has twenty-one packages.
 | `codeupipe-compile` for C++ | Writes a pipeline as plain C++: a struct and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-cpp/README.md](packages/codeupipe-compile-cpp/README.md) |
 | `codeupipe` for Kotlin | The eight primitives, 0.1.0, for the JVM. Sync and async. No dependencies | [packages/codeupipe-kt/README.md](packages/codeupipe-kt/README.md) |
 | `codeupipe-lint` for Kotlin | A linter for pipeline code in Kotlin, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-kt/README.md](packages/codeupipe-lint-kt/README.md) |
+| `codeupipe-compile` for Kotlin | Writes a pipeline as plain Kotlin: a data class and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-kt/README.md](packages/codeupipe-compile-kt/README.md) |
 | `codeupipe-add` for Python, TypeScript, Rust, Go and C++ | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
 
 ## Install
@@ -243,7 +244,8 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-syntax-cpp/` | The reader of C++ source and of JSON, for the linter, the compiler, `codeupipe add` and the C++ conformance runner |
 | `packages/codeupipe-kt/` | The Kotlin runtime, with its tests and its examples. The Kotlin code is one Gradle build, with `settings.gradle.kts` at the root |
 | `packages/codeupipe-lint-kt/` | The Kotlin linter, with its tests |
-| `packages/codeupipe-syntax-kt/` | The reader of Kotlin source and of JSON, for the linter and the Kotlin conformance runner |
+| `packages/codeupipe-compile-kt/` | The compiler from Kotlin to plain Kotlin, with its tests |
+| `packages/codeupipe-syntax-kt/` | The reader of Kotlin source and of JSON, for the linter, the compiler and the Kotlin conformance runner |
 | `packages/codeupipe-add`, `-add-ts`, `-add-rs`, `-add-go`, `-add-cpp` | `codeupipe add` in each language, judged by `python conformance/add.py` |
 | `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark |
 | `tests/` | The tests for the two Python packages |
@@ -274,7 +276,7 @@ linter and its own compiler; its plan is
 ([packages/codeupipe-cpp/](packages/codeupipe-cpp/)), with its own linter
 and its own compiler. Kotlin is the sixth
 ([packages/codeupipe-kt/](packages/codeupipe-kt/)), with its own linter and
-no compiler yet. A runtime in another language must implement the contract and
+its own compiler. A runtime in another language must implement the contract and
 add a conformance runner:
 [conformance/languages/](conformance/languages/README.md).
 

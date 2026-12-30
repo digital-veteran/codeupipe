@@ -84,10 +84,15 @@ func main() {{
 def output(command, cwd=REPO):
     program = shutil.which(command[0]) or command[0]
     env = {**os.environ, "PYTHONPATH": str(REPO / "packages/codeupipe")}
-    ran = subprocess.run([program, *map(str, command[1:])], cwd=cwd, env=env, capture_output=True, encoding="utf-8")
-    if ran.returncode != 0:
-        raise RuntimeError("%s failed:\n%s%s" % (" ".join(map(str, command)), ran.stdout, ran.stderr))
-    return ran.stdout
+    # The output goes to a file. A build tool such as Gradle leaves a process behind that, on Windows, keeps the pipe
+    # of its parent open, and the read of a pipe ends only when every process closes it.
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as out, tempfile.TemporaryFile("w+", encoding="utf-8") as err:
+        ran = subprocess.run([program, *map(str, command[1:])], cwd=cwd, env=env, stdout=out, stderr=err)
+        out.seek(0)
+        err.seek(0)
+        if ran.returncode != 0:
+            raise RuntimeError("%s failed:\n%s%s" % (" ".join(map(str, command)), out.read(), err.read()))
+        return out.read()
 
 
 def printed(text):

@@ -1,8 +1,8 @@
 # The syntax reader for Kotlin
 
-The linter of codeupipe for Kotlin reads source with this package, and the
-conformance runner reads and writes JSON. It is not for use outside of this
-repository, and it can change at any time. It has no dependency.
+The linter and the compiler of codeupipe for Kotlin read source with this
+package, and the conformance runner reads and writes JSON. It is not for use
+outside of this repository, and it can change at any time. It has no dependency.
 
 | File | What it does |
 |---|---|
