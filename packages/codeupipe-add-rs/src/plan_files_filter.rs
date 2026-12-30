@@ -74,7 +74,6 @@ fn is_module_name(name: &str) -> bool {
 
 /// `src/pricing` and `discount_filter.rs` give `src/pricing/discount_filter.rs`.
 /// `.` and a second `/` add nothing, so the path stays in the project.
-// cup: allow-plain a path rule of the contract: it joins text, and is not a step
 fn join(directory: &str, file: &str) -> String {
     let mut parts: Vec<&str> = directory
         .split('/')
