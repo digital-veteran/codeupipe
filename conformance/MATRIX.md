@@ -32,6 +32,8 @@ function and has no such object. See
 | `payload/merge-right-side-wins` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/has-reports-presence-even-for-null` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/mutable-escape-hatch-sets-in-place` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `payload/a-copied-key-keeps-its-type` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `payload/a-key-can-change-type` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `pipeline/empty-returns-input` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 | `pipeline/steps-run-in-order` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 | `pipeline/filter-error-halts-the-run` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
@@ -49,15 +51,14 @@ function and has no such object. See
 | `valve/sees-upstream-changes` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 | `valve/independent-gates` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 
-- **python:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:run_async**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:static-steps**: 11 pass, 19 pass*, 0 fail, 0 unsupported
-- **python:static-inline**: 11 pass, 19 pass*, 0 fail, 0 unsupported
-- **python:static-observe**: 29 pass, 1 pass*, 0 fail, 0 unsupported
-- **typescript:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **typescript:static**: 11 pass, 19 pass*, 0 fail, 0 unsupported
-- **rust:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
-- **go:run**: 30 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run_async**: 32 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:static-steps**: 12 pass, 20 pass*, 0 fail, 0 unsupported
+- **python:static-inline**: 12 pass, 20 pass*, 0 fail, 0 unsupported
+- **python:static-observe**: 31 pass, 1 pass*, 0 fail, 0 unsupported
+- **typescript:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
+- **typescript:static**: 12 pass, 20 pass*, 0 fail, 0 unsupported
+- **rust:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
+- **go:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
 
 ✅* passed everything the target can observe; it does not expose State or Hooks (the fast mode). ➖ the target cannot express the case.
-

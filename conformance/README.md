@@ -27,6 +27,9 @@ python conformance/run.py python:run python:static-inline
 Results: `results/latest.md` (matrix) and `results/latest.json` (details).
 The committed snapshot is [MATRIX.md](MATRIX.md).
 
+On Windows, with a Python before 3.15, set `PYTHONUTF8=1` first: the scripts
+here read and print UTF-8.
+
 **Benchmarks** run on the same runner: `python conformance/bench.py`
 ([BENCH.md](BENCH.md)). The runner has a `bench` mode that times the
 scenarios in `bench/scenarios.json`.
