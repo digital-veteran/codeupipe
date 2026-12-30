@@ -35,6 +35,8 @@ jobs:
       - run: >-
           swift format lint --strict --recursive Package.swift
           packages/codeupipe-swift packages/codeupipe-syntax-swift packages/codeupipe-lint-swift
+          packages/codeupipe-compile-swift/Sources packages/codeupipe-compile-swift/Tests/CodeupipeCompileTests
+          packages/codeupipe-compile-swift/Tests/Fixtures
           conformance/runners/swift
 
   conformance:
@@ -52,6 +54,9 @@ jobs:
           swift build --product codeupipe-lint
           lint=.build/debug/codeupipe-lint
           $lint --strict packages/codeupipe-swift/Examples packages/codeupipe-lint-swift conformance/runners/swift
+          $lint --strict packages/codeupipe-compile-swift/Sources packages/codeupipe-compile-swift/Tests/CodeupipeCompileTests
           $lint packages/codeupipe-swift/Sources packages/codeupipe-syntax-swift/Sources
       - name: Conformance
-        run: python conformance/run.py swift:run swift:run_async
+        run: python conformance/run.py swift:run swift:run_async swift:static
+      - name: The pricing examples, compiled, print what the live ones do
+        run: python conformance/examples.py swift swift-async
