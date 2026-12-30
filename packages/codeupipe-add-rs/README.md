@@ -2,7 +2,7 @@
 
 `codeupipe add` makes the files of a component: the component file and one
 test that fails, so that the work starts at RED. The contract is
-[conformance/ADD.md](../../conformance/ADD.md), and the same 47 cases judge
+[conformance/ADD.md](../../conformance/ADD.md), and the same 55 cases judge
 each language (`python conformance/add.py rust:add`).
 
 The command is a codeupipe pipeline:
