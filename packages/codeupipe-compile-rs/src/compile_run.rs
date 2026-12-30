@@ -20,10 +20,16 @@ pub struct CompileRun {
     pub data: String,
     /// Each step, in the order of the pipeline (ResolvePipelineFilter).
     pub steps: Vec<StepPlan>,
+    /// The type of each Hook that the pipeline adds (ResolvePipelineFilter).
+    pub hooks: Vec<String>,
     /// Each step as a plain function (LowerStepsFilter).
     pub functions: Vec<LoweredStep>,
     /// Each use of a key, in order (LowerStepsFilter).
     pub uses: Vec<KeyUse>,
+    /// True when a step takes the Payload as a map (LowerStepsFilter).
+    pub snapshot: bool,
+    /// True when a step merges a copy into a Payload (LowerStepsFilter).
+    pub merges: bool,
     /// The `use` items of the step files that the functions need (LowerStepsFilter).
     pub imports: Vec<syn::ItemUse>,
     /// A function for each text setting, which makes it once (LowerStepsFilter).

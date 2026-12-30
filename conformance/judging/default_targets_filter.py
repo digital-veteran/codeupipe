@@ -9,8 +9,8 @@ class DefaultTargetsFilter:
     Input keys: ``targets`` ({name: how to start its runner}), ``needs``
     ({name: paths that must exist for the target}).
     Output keys: ``names``. A Python target always runs. A TypeScript target
-    needs a Node that runs ``.ts`` files, and the paths of ``needs``. A Rust
-    target needs ``cargo``, and a Go target needs ``go``.
+    needs a Node that runs ``.ts`` files, a Rust target needs ``cargo``, and a
+    Go target needs ``go``. Each target also needs its paths of ``needs``.
 
     ``node_runs_typescript``, ``has_cargo`` and ``has_go`` are functions with
     no arguments that say if the machine has such a Node, a ``cargo`` and a
@@ -29,10 +29,12 @@ class DefaultTargetsFilter:
         return [name for name in targets if self.can_run(name, needs)]
 
     def can_run(self, name, needs) -> bool:
+        if not all(path.exists() for path in needs.get(name, [])):
+            return False
         if name.startswith("rust:"):
             return self.has_cargo()
         if name.startswith("go:"):
             return self.has_go()
         if not name.startswith("typescript:"):
             return True
-        return self.node_runs_typescript() and all(path.exists() for path in needs.get(name, []))
+        return self.node_runs_typescript()
