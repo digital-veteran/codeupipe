@@ -5,6 +5,11 @@ __pycache__/
 /build/
 packages/*/build/
 
+# Kotlin and Gradle
+.gradle/
+.kotlin/
+conformance/runners/kotlin/build/
+
 conformance/results/
 .venv-*/
 scorecard/results/

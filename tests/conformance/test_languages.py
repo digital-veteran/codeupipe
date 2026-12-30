@@ -12,6 +12,7 @@ sys.path.insert(0, str(CONFORMANCE))
 import run as conformance_run  # noqa: E402
 from judging.default_targets_filter import DefaultTargetsFilter  # noqa: E402
 from judging.load_cases_filter import LoadCasesFilter  # noqa: E402
+from judging.run_targets_filter import RunTargetsFilter  # noqa: E402
 
 
 def test_a_target_with_tools_needs_each_tool():
@@ -23,6 +24,15 @@ def test_a_target_with_tools_needs_each_tool():
     assert chosen("a", "b") == ["new:run", "new:static"]
     assert chosen("a") == ["new:static"]
     assert chosen() == []
+
+
+def test_a_target_says_which_cases_it_plays():
+    can_play = RunTargetsFilter(None).can_play
+    targets = {"new:run": {"plays": ["sync_refusal"]}, "rust:run": {}}
+    assert can_play("new:run", {"needs": "sync_refusal"}, targets)
+    assert not can_play("new:run", {"needs": "async_steps"}, targets)
+    assert can_play("rust:run", {"needs": "sync_refusal"}, targets)
+    assert can_play("new:run", {}, targets)
 
 
 def test_each_file_gives_its_targets_ready_to_start():
