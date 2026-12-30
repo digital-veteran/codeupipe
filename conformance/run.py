@@ -3,7 +3,7 @@
     python conformance/run.py                 # all targets
     python conformance/run.py python:run python:static-inline
     python conformance/run.py typescript:run
-    python conformance/run.py rust:run
+    python conformance/run.py rust:run rust:run_async
     python conformance/run.py go:run
 
 With no arguments, the TypeScript target runs only when the machine has
@@ -92,6 +92,7 @@ TARGETS = {
     "typescript:run": _typescript("run"),
     "typescript:static": _typescript("static"),
     "rust:run": _rust("run"),
+    "rust:run_async": _rust("run_async"),
     "go:run": _go("run"),
 }
 

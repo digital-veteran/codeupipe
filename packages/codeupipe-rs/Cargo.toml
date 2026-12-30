@@ -18,3 +18,7 @@ path = "examples/pricing/main.rs"
 [[example]]
 name = "typed_pricing"
 path = "examples/typed_pricing/main.rs"
+
+[[example]]
+name = "pricing_async"
+path = "examples/pricing_async/main.rs"

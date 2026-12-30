@@ -75,7 +75,7 @@ generated `run()` (scorecard findings F3–F8).
 | Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops` |
 | The Payload parameter under any name (`call(self, order)`, `test(self, p)`) | the same, followed by its name: an unrelated local called `payload` stays separate | `test_export_parameter_name` |
 
-Evidence: all 39 conformance cases on both layouts (`python:static-steps`,
+Evidence: all 39 conformance cases for a compiled form, on both layouts (`python:static-steps`,
 `python:static-inline`), and the parity spike at 2400/2400 inputs.
 
 ## What is refused
@@ -117,7 +117,7 @@ state["executed"], state["skipped"], state["errors"], state["timings"], state["t
 ```
 
 It reproduces the dynamic run's observable behaviour exactly, and the
-`python:static-observe` conformance target checks it on all 39 cases:
+`python:static-observe` conformance target checks it on the same 39 cases:
 
 - **State** is written into the `state` dict you pass (reset each run):
   `executed`, `skipped`, `errors` as `(name, error)`, `timings` (only with

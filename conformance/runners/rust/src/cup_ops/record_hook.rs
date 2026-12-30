@@ -1,18 +1,18 @@
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use codeupipe::{Hook, Payload, StepError};
 
 /// Records before:<step>, after:<step> and error:<step>. Events of the
 /// pipeline itself have an empty step.
 pub struct RecordHook {
-    pub events: Rc<RefCell<Vec<String>>>,
+    pub events: Arc<Mutex<Vec<String>>>,
 }
 
 impl RecordHook {
     fn record(&self, event: &str, step: Option<&str>) {
         self.events
-            .borrow_mut()
+            .lock()
+            .expect("no step panics while it holds the events")
             .push(format!("{event}:{}", step.unwrap_or("")));
     }
 }
