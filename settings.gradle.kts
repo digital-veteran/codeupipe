@@ -15,7 +15,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "codeupipe-kotlin"
 
-for (name in listOf("codeupipe-kt", "codeupipe-syntax-kt")) {
+for (name in listOf("codeupipe-kt", "codeupipe-syntax-kt", "codeupipe-lint-kt")) {
     include(name)
     project(":$name").projectDir = file("packages/$name")
 }
