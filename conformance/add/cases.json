@@ -572,6 +572,58 @@
   }
  },
  {
+  "id": "add/a-description-of-two-lines-stays-in-the-header",
+  "args": [
+   "filter",
+   "Discount",
+   "--description",
+   "Takes a rate off the price.\nThe rate is a number."
+  ],
+  "expect": {
+   "exit": 0,
+   "type": "DiscountFilter",
+   "files": {
+    "python": [
+     "discount_filter.py",
+     "tests/test_discount_filter.py"
+    ],
+    "typescript": [
+     "discount-filter.ts",
+     "tests/discount-filter.test.ts"
+    ],
+    "rust": [
+     "src/discount_filter.rs",
+     "tests/discount_filter.rs"
+    ],
+    "go": [
+     "discount_filter.go",
+     "discount_filter_test.go"
+    ]
+   },
+   "contains": [
+    "Takes a rate off the price.",
+    "The rate is a number."
+   ]
+  }
+ },
+ {
+  "id": "add/a-name-that-is-only-the-role-is-refused",
+  "args": [
+   "filter",
+   "Filter"
+  ],
+  "expect": {
+   "exit": 2,
+   "files": {
+    "python": [],
+    "typescript": [],
+    "rust": [],
+    "go": []
+   },
+   "message_contains": "is only the role"
+  }
+ },
+ {
   "id": "add/layout-makes-each-component-and-its-pipeline",
   "args": [
    "--layout",
@@ -1289,6 +1341,143 @@
     "go": []
    },
    "message_contains": "--layout takes no"
+  }
+ },
+ {
+  "id": "add/layout-refuses-two-components-with-one-file",
+  "args": [
+   "--layout",
+   "cup.layout.yaml"
+  ],
+  "layout": {
+   "path": "cup.layout.yaml",
+   "text": "lang: {lang}\nroot: src/pricing\ncomponents:\n  - {kind: filter, name: HTTPGet}\n  - {kind: filter, name: HttpGet}\n"
+  },
+  "expect": {
+   "exit": 2,
+   "files": {
+    "python": [],
+    "typescript": [],
+    "rust": [],
+    "go": []
+   },
+   "message_contains": "HTTPGet and HttpGet"
+  }
+ },
+ {
+  "id": "add/layout-with-shared-pipelines-is-checked-in-time",
+  "args": [
+   "--layout",
+   "cup.layout.yaml"
+  ],
+  "layout": {
+   "path": "cup.layout.yaml",
+   "text": "lang: {lang}\nroot: src/pricing\ncomponents:\n  - {kind: filter, name: Discount}\n  - {kind: pipeline, name: P0, steps: [Discount]}\n  - {kind: pipeline, name: P1, steps: [P0, P0]}\n  - {kind: pipeline, name: P2, steps: [P1, P1]}\n  - {kind: pipeline, name: P3, steps: [P2, P2]}\n  - {kind: pipeline, name: P4, steps: [P3, P3]}\n  - {kind: pipeline, name: P5, steps: [P4, P4]}\n  - {kind: pipeline, name: P6, steps: [P5, P5]}\n  - {kind: pipeline, name: P7, steps: [P6, P6]}\n  - {kind: pipeline, name: P8, steps: [P7, P7]}\n  - {kind: pipeline, name: P9, steps: [P8, P8]}\n  - {kind: pipeline, name: P10, steps: [P9, P9]}\n  - {kind: pipeline, name: P11, steps: [P10, P10]}\n  - {kind: pipeline, name: P12, steps: [P11, P11]}\n  - {kind: pipeline, name: P13, steps: [P12, P12]}\n  - {kind: pipeline, name: P14, steps: [P13, P13]}\n  - {kind: pipeline, name: P15, steps: [P14, P14]}\n  - {kind: pipeline, name: P16, steps: [P15, P15]}\n  - {kind: pipeline, name: P17, steps: [P16, P16]}\n  - {kind: pipeline, name: P18, steps: [P17, P17]}\n  - {kind: pipeline, name: P19, steps: [P18, P18]}\n  - {kind: pipeline, name: P20, steps: [P19, P19]}\n  - {kind: pipeline, name: P21, steps: [P20, P20]}\n  - {kind: pipeline, name: P22, steps: [P21, P21]}\n  - {kind: pipeline, name: P23, steps: [P22, P22]}\n  - {kind: pipeline, name: P24, steps: [P23, P23]}\n  - {kind: pipeline, name: P25, steps: [P24, P24]}\n  - {kind: pipeline, name: P26, steps: [P25, P25]}\n  - {kind: pipeline, name: P27, steps: [P26, P26]}\n  - {kind: pipeline, name: P28, steps: [P27, P27]}\n  - {kind: pipeline, name: P29, steps: [P28, P28]}\n  - {kind: pipeline, name: P30, steps: [P29, P29]}\n  - {kind: pipeline, name: P31, steps: [P30, P30]}\n  - {kind: pipeline, name: P32, steps: [P31, P31]}\n  - {kind: pipeline, name: P33, steps: [P32, P32]}\n  - {kind: pipeline, name: P34, steps: [P33, P33]}\n  - {kind: pipeline, name: P35, steps: [P34, P34]}\n  - {kind: pipeline, name: P36, steps: [P35, P35]}\n  - {kind: pipeline, name: P37, steps: [P36, P36]}\n  - {kind: pipeline, name: P38, steps: [P37, P37]}\n  - {kind: pipeline, name: P39, steps: [P38, P38]}\n  - {kind: pipeline, name: Loop, steps: [P39, Loop]}\n"
+  },
+  "expect": {
+   "exit": 2,
+   "files": {
+    "python": [],
+    "typescript": [],
+    "rust": [],
+    "go": []
+   },
+   "message_contains": "A pipeline has itself as a step"
+  }
+ },
+ {
+  "id": "add/layout-with-aliases-of-aliases-is-refused",
+  "args": [
+   "--layout",
+   "cup.layout.yaml"
+  ],
+  "layout": {
+   "path": "cup.layout.yaml",
+   "text": "lang: {lang}\nroot: src/pricing\na0: &a0 [x, x, x, x, x, x, x, x, x, x]\na1: &a1 [*a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0]\na2: &a2 [*a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1]\na3: &a3 [*a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2]\na4: &a4 [*a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3]\na5: &a5 [*a4, *a4, *a4, *a4, *a4, *a4, *a4, *a4, *a4, *a4]\na6: &a6 [*a5, *a5, *a5, *a5, *a5, *a5, *a5, *a5, *a5, *a5]\na7: &a7 [*a6, *a6, *a6, *a6, *a6, *a6, *a6, *a6, *a6, *a6]\na8: &a8 [*a7, *a7, *a7, *a7, *a7, *a7, *a7, *a7, *a7, *a7]\na9: &a9 [*a8, *a8, *a8, *a8, *a8, *a8, *a8, *a8, *a8, *a8]\ncomponents: *a9\n"
+  },
+  "expect": {
+   "exit": 2,
+   "files": {
+    "python": [],
+    "typescript": [],
+    "rust": [],
+    "go": []
+   }
+  }
+ },
+ {
+  "id": "add/layout-with-an-alias-of-itself-is-refused",
+  "args": [
+   "--layout",
+   "cup.layout.yaml"
+  ],
+  "layout": {
+   "path": "cup.layout.yaml",
+   "text": "lang: {lang}\nroot: src/pricing\ncomponents: &all\n  - *all\n"
+  },
+  "expect": {
+   "exit": 2,
+   "files": {
+    "python": [],
+    "typescript": [],
+    "rust": [],
+    "go": []
+   }
+  }
+ },
+ {
+  "id": "add/layout-with-a-list-as-a-key-is-refused",
+  "args": [
+   "--layout",
+   "cup.layout.yaml"
+  ],
+  "layout": {
+   "path": "cup.layout.yaml",
+   "text": "lang: {lang}\nroot: src/pricing\n[a, b]: c\ncomponents:\n  - {kind: filter, name: Discount}\n"
+  },
+  "expect": {
+   "exit": 2,
+   "files": {
+    "python": [],
+    "typescript": [],
+    "rust": [],
+    "go": []
+   }
+  }
+ },
+ {
+  "id": "add/layout-a-name-such-as-on-is-a-text",
+  "args": [
+   "--layout",
+   "cup.layout.yaml"
+  ],
+  "layout": {
+   "path": "cup.layout.yaml",
+   "text": "lang: {lang}\nroot: src/pricing\ncomponents:\n  - {kind: tap, name: On}\n"
+  },
+  "expect": {
+   "exit": 0,
+   "types": [
+    "OnTap"
+   ],
+   "files": {
+    "python": [
+     "src/pricing/on_tap.py",
+     "tests/test_on_tap.py"
+    ],
+    "typescript": [
+     "src/pricing/on-tap.ts",
+     "tests/on-tap.test.ts"
+    ],
+    "rust": [
+     "src/pricing/on_tap.rs",
+     "tests/on_tap.rs"
+    ],
+    "go": [
+     "src/pricing/on_tap.go",
+     "src/pricing/on_tap_test.go"
+    ]
+   }
   }
  }
 ]

@@ -84,6 +84,8 @@ The command makes the type name from `name`:
 
 A name is refused (exit 2) if it is empty, if it does not start with a
 letter, or if it has a character that is not a letter, a digit, `_` or `-`.
+A name that is only the role (`filter Filter`) is refused too: the runtime has
+a type with that name.
 
 ### The files
 
@@ -98,12 +100,15 @@ The command runs in the root of the project. It makes two files:
 
 Go keeps a test beside its source; that is the rule of the language. The
 other languages keep the tests in `tests/` at the root, as this repository
-does. The command makes a directory that does not exist.
+does. The command makes a directory that does not exist. Python and Rust name
+the directory in an import, so they refuse (exit 2) one that cannot be a part of
+it, such as `my-dir`, or `class` in Python.
 
 ### What the component file has
 
 - **A header comment** with the description, or, with no `--description`,
-  the text `TODO: say what <TypeName> does.`
+  the text `TODO: say what <TypeName> does.` A description of two or more lines
+  stays in the comment.
 - **One type**, with the role suffix, which implements its role:
 
 | Kind | What it does |
@@ -156,7 +161,9 @@ The test imports the component the way that a user's test would:
   file that is not there.
 - **Go.** The package of the new files is the package of the other `.go`
   files in `<dir>`. With none, it is the name of the directory, in small
-  letters, with each character that a Go name cannot have removed.
+  letters, with each character that a Go name cannot have removed, also a
+  digit at the start. A word of the language gets `pkg`: `func` gives
+  `funcpkg`.
 
 ### What the command prints, and its exit code
 
@@ -247,12 +254,12 @@ The judge has tests of its own, with a fake command:
 
 | Target | Command | State |
 |---|---|---|
-| `python:add` | `python -m codeupipe_add` ([packages/codeupipe-add/](../packages/codeupipe-add/)) | Passes the 47 cases |
-| `typescript:add` | `node packages/codeupipe-add-ts/src/cli.ts` ([packages/codeupipe-add-ts/](../packages/codeupipe-add-ts/)) | Passes the 47 cases |
-| `rust:add` | `cargo run` in [packages/codeupipe-add-rs/](../packages/codeupipe-add-rs/) | Passes the 47 cases |
-| `go:add` | `go build` of [packages/codeupipe-add-go/](../packages/codeupipe-add-go/) | Passes the 47 cases |
+| `python:add` | `python -m codeupipe_add` ([packages/codeupipe-add/](../packages/codeupipe-add/)) | Passes the 55 cases |
+| `typescript:add` | `node packages/codeupipe-add-ts/src/cli.ts` ([packages/codeupipe-add-ts/](../packages/codeupipe-add-ts/)) | Passes the 55 cases |
+| `rust:add` | `cargo run` in [packages/codeupipe-add-rs/](../packages/codeupipe-add-rs/) | Passes the 55 cases |
+| `go:add` | `go build` of [packages/codeupipe-add-go/](../packages/codeupipe-add-go/) | Passes the 55 cases |
 
-There are 23 cases of phase 1 and 24 of phase 2 (`add/layout-...`).
+There are 25 cases of phase 1 and 30 of phase 2 (`add/layout-...`).
 
 ## Phase 2: a layout
 
@@ -383,13 +390,18 @@ The exit code is 0 when the command keeps a file: the layout is done.
 The command checks the whole layout before it writes a file. It refuses:
 
 - a file that it cannot read, or that is not a YAML (or JSON) mapping;
+- a file that is more than 50 levels deep, or that stands for too many values:
+  aliases of aliases make a small file as large as the memory, and an alias of
+  a list inside of that list has no end;
+- a key that is a list or a mapping;
 - a key that is two times in one mapping (a YAML or JSON reader keeps the
   last one with no message);
 - a layout with no `lang`, or for another language;
 - a key that is not in the table, a missing `kind` or `name`, or an empty
   `components`;
 - a kind or a name that phase 1 refuses;
-- two components with the same type name;
+- two components with the same type name, or with the same file: `HTTPGet`
+  and `HttpGet` both give `http_get_filter`;
 - `steps` or `hooks` on a component that is not a pipeline;
 - a name in `steps` or `hooks` that is not a component of the file;
 - a predicate or a hook as a step (a predicate goes in a `valve`, a hook in
@@ -411,6 +423,9 @@ mapping in both:
 | TypeScript | `yaml` | A dependency of `codeupipe-add-ts`, loaded only by `--layout` |
 | Rust | `yaml-rust2` | The `layout` feature, on by default. Without it, the command makes one component and has no dependency beyond the runtime |
 | Go | `gopkg.in/yaml.v3` | A dependency in `go.mod`, used only by `--layout` |
+
+The types are those of YAML 1.2 for these names: `On` and `No` are texts, so
+they can be names of components.
 
 With no reader, a layout is refused with exit 2, and the message says what
 to install.

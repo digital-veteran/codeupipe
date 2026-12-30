@@ -75,8 +75,9 @@ pub fn snake_case(name: &str) -> String {
 /// The type name and the file name, from the kind and the name.
 ///
 /// Reads `kind` and `name`. Writes `type_name` (`DiscountFilter`) and `snake`
-/// (`discount_filter`). A kind that `add` does not make, and a name that
-/// cannot be used, are refused with exit code 2.
+/// (`discount_filter`). A kind that `add` does not make, a name that cannot be
+/// used, and a name that is only the role (`filter Filter`) are refused with
+/// exit code 2.
 pub struct TypeNameFilter;
 
 impl Filter<AddRun> for TypeNameFilter {
@@ -106,6 +107,12 @@ impl Filter<AddRun> for TypeNameFilter {
         let mut type_name = pascal(&words_of(name));
         if !type_name.ends_with(role) {
             type_name.push_str(role);
+        }
+        if type_name == role {
+            return Err(Refusal::usage(format!(
+                "The name `{name}` is only the role, and the runtime has a type {role}. Give the component a name of its own, such as Discount."
+            ))
+            .into());
         }
         run.snake = snake_case(&type_name);
         run.type_name = type_name;

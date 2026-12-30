@@ -34,8 +34,9 @@ func (ResolveStepsFilter) Call(ctx context.Context, payload *codeupipe.Payload) 
 		component.Calls = calls
 		resolved = append(resolved, component)
 	}
+	done := map[string]bool{}
 	for _, component := range resolved {
-		if err := refuseALoop(component, resolved, nil); err != nil {
+		if err := refuseALoop(component, resolved, nil, done); err != nil {
 			return err
 		}
 	}
@@ -103,13 +104,17 @@ func callsOf(component LaidOut, all []LaidOut) ([]LayoutCall, error) {
 }
 
 // refuseALoop refuses a pipeline that is a step of itself, through its
-// nested pipelines.
-func refuseALoop(component LaidOut, all []LaidOut, path []string) error {
+// nested pipelines. done has the pipelines with no loop below them: many
+// pipelines can have the same one as a step.
+func refuseALoop(component LaidOut, all []LaidOut, path []string, done map[string]bool) error {
 	for i, typeName := range path {
 		if typeName == component.TypeName {
 			loop := append(append([]string{}, path[i:]...), component.TypeName)
 			return &Refusal{ExitCode: 2, Message: "A pipeline has itself as a step: " + strings.Join(loop, " -> ") + "."}
 		}
+	}
+	if done[component.TypeName] {
+		return nil
 	}
 	for _, call := range component.Calls {
 		if call.Method != "AddPipeline" {
@@ -117,11 +122,12 @@ func refuseALoop(component LaidOut, all []LaidOut, path []string) error {
 		}
 		for _, nested := range all {
 			if nested.TypeName == call.Types[0] {
-				if err := refuseALoop(nested, all, append(append([]string{}, path...), component.TypeName)); err != nil {
+				if err := refuseALoop(nested, all, append(append([]string{}, path...), component.TypeName), done); err != nil {
 					return err
 				}
 			}
 		}
 	}
+	done[component.TypeName] = true
 	return nil
 }

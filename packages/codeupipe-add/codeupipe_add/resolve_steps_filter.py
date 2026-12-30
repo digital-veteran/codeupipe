@@ -26,8 +26,9 @@ class ResolveStepsFilter:
             found[component["name"]] = found[component["type_name"]] = component
         resolved = [self._resolve(component, found) for component in components]
         by_type = {component["type_name"]: component for component in resolved}
+        done = set()
         for component in resolved:
-            self._refuse_a_loop(component, by_type, [])
+            self._refuse_a_loop(component, by_type, [], done)
         return payload.insert("components", resolved)
 
     def _resolve(self, component, found):
@@ -64,10 +65,14 @@ class ResolveStepsFilter:
             raise Refusal(2, "%s, a step of %s, is not a component of the layout." % (name, component["name"]))
         return found[name]
 
-    def _refuse_a_loop(self, component, by_type, path):
+    def _refuse_a_loop(self, component, by_type, path, done):
+        # done: the pipelines with no loop below them. Many pipelines can have the same one as a step.
         if component["type_name"] in path:
             loop = path[path.index(component["type_name"]):] + [component["type_name"]]
             raise Refusal(2, "A pipeline has itself as a step: %s." % " -> ".join(loop))
+        if component["type_name"] in done:
+            return
         for method, names in component["calls"]:
             if method == "add_pipeline":
-                self._refuse_a_loop(by_type[names[0]], by_type, path + [component["type_name"]])
+                self._refuse_a_loop(by_type[names[0]], by_type, path + [component["type_name"]], done)
+        done.add(component["type_name"])

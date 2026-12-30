@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,7 +122,9 @@ func directoryName(directory, root string) string {
 	return "main"
 }
 
-// goName keeps letters and digits, in small letters, and drops the rest.
+// goName keeps letters and digits, in small letters, and drops the rest, with
+// the digits before the first letter: a name does not start with one. A word of
+// the language, such as func, gets pkg after it.
 func goName(s string) string {
 	var out strings.Builder
 	for _, r := range strings.ToLower(s) {
@@ -129,7 +132,11 @@ func goName(s string) string {
 			out.WriteRune(r)
 		}
 	}
-	return out.String()
+	name := strings.TrimLeft(out.String(), "0123456789")
+	if token.IsKeyword(name) {
+		return name + "pkg"
+	}
+	return name
 }
 
 func validPackageName(s string) bool {

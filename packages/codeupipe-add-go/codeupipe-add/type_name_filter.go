@@ -32,8 +32,8 @@ var notMade = map[string]string{
 // Input keys: “kind“, “name“.
 // Output keys: “type_name“ (“DiscountFilter“) and “snake“
 // (“discount_filter“), the file name by the rule of the linters
-// (CUP-I006). A kind or a name that cannot be used is refused with exit
-// code 2.
+// (CUP-I006). A kind or a name that cannot be used, or a name that is only
+// the role (filter Filter), is refused with exit code 2.
 type TypeNameFilter struct{}
 
 // Call checks the kind and the name, and gives the two names.
@@ -55,6 +55,10 @@ func (TypeNameFilter) Call(ctx context.Context, payload *codeupipe.Payload) erro
 	typeName := pascal(name)
 	if !strings.HasSuffix(typeName, role) {
 		typeName += role
+	}
+	if typeName == role {
+		return &Refusal{ExitCode: 2, Message: "The name " + quote(name) + " is only the role, and the runtime has a type " +
+			role + ". Give the component a name of its own, such as Discount."}
 	}
 	payload.Insert("type_name", typeName).Insert("snake", snakeCase(typeName))
 	return nil
