@@ -181,3 +181,41 @@ Take `codeupipe-add-swift` from this PR into `dev`. Faults of the `dev` version,
 - `--description --layoutish` was taken as a layout.
 - A blank description, or one that ends with a new line, left empty comment lines.
 - A pipeline file that is a directory was "kept".
+
+## The replay (2026-12-30)
+
+The series was merged again, on `upstream-preview-2`, from `main` at 130bc9c. No pull request needed a code change, and each was green on its first CI run.
+
+| Order | Pull request | Topic | In the rehearsal |
+|---|---|---|---|
+| 1 | #25 | fix(windows): the tools work on Windows, and CI checks it | #2 |
+| 2 | #26 | feat: KeyPredicate in the four runtimes | #3 |
+| 3 | #27 | feat(rust)!: run_async, for steps and Hooks that wait | #4 |
+| 4 | #28 | feat(compile-rs)!: nested pipelines, State, Hooks, lists and maps, judged by rust:static | #5 |
+| 5 | #29 | feat(compile-rs): async steps and Hooks compile to run_async | #6 |
+| 6 | #30 | fix(core): refuse an async predicate instead of taking it as true | #8 |
+| 7 | #31 | feat(compile): Python compiles async steps to async def run | #7 |
+| 8 | #32 | feat(compile-ts): State, Hooks and copies in compiled TypeScript | #9 |
+| 9 | #33 | feat(compile-go): add the Go compiler | #11 |
+| 10 | #34 | test: run the pricing example of each language compiled | #12 |
+| 11 | #35 | feat(cpp): add the C++ runtime | #13 |
+| 12 | #36 | feat(lint-cpp): add the C++ linter | #14 |
+| 13 | #37 | feat(compile-cpp): add the C++ compiler | #15 |
+| 14 | #38 | feat(add-cpp): add codeupipe add for C++ | #16 |
+| 15 | #39 | feat(kotlin): add the Kotlin runtime | #17 |
+| 16 | #40 | feat(lint-kt): add the Kotlin linter | #18 |
+| 17 | #41 | feat(compile-kt): add the Kotlin compiler | #19 |
+| 18 | #42 | feat(add-kt): add codeupipe add for Kotlin | #20 |
+| 19 | #43 | feat(swift): add the Swift runtime | #21 |
+| 20 | #44 | feat(lint-swift): add the Swift linter | #22 |
+| 21 | #45 | feat(compile-swift): add the Swift compiler | #23 |
+| 22 | #46 | feat(add-swift): add codeupipe add for Swift | #24 |
+| 23 | #47 | docs: say what there is now, for each language | new |
+
+What is different from the rehearsal:
+
+- The refusal of async predicates goes before the Python compiler for async steps.
+- Fixes that a later pull request made to an earlier one are now in the earlier one: the timing test and the count 12 in the first, the Rust and Python runners in the Rust async one, the async steps of the TypeScript runner in the Rust compiler one, and the Kotlin and Swift scanners in the linter ones.
+- The last pull request is new. It changes documents only.
+
+`upstream-preview` is still the rehearsal: this session was not allowed to delete a branch.
