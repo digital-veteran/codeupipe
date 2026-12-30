@@ -118,6 +118,7 @@ class ScannerTest {
         assertEquals("shop.Filter", source.code(file.types[1].supertypes[0].all))
         assertEquals(listOf("name"), file.types[2].functions.map { it.name })
         assertEquals("Prices", file.aliases.single().name)
+        assertEquals("typealias Prices = Map<String, Double>", source.code(file.aliases.single().all))
     }
 
     @Test
@@ -132,6 +133,8 @@ class ScannerTest {
         assertEquals("a .b { c }", first("a\n .b { \n c\n }\nd"))
         assertEquals("a!!", first("a!!\nb"))
         assertEquals("f(1, 2)", first("f(1,\n2), 3"))
+        assertEquals("mapOf<String, Any?>(a)", first("mapOf<String, Any?>(a), 3"))
+        assertEquals("a < b", first("a < b, c > d"))
         assertEquals("if (a) b else c", first("if (a)\n b\nelse\n c\nd"))
         assertEquals("when (a) { b }", first("when (a)\n{ b }\nc"))
         assertEquals("try { a } catch (e: E) { b } finally { c }", first("try { a }\ncatch (e: E) { b }\nfinally { c }\nd"))
