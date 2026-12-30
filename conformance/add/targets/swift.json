@@ -1,0 +1,44 @@
+{
+ "lang": "swift",
+ "tools": [
+  "swift"
+ ],
+ "cmd": [
+  "sh",
+  "-c",
+  "swift build --quiet --package-path {repo}/packages/codeupipe-add-swift --product cup-add >&2 && exec \"$(swift build --package-path {repo}/packages/codeupipe-add-swift --show-bin-path)/cup-add\" \"$@\"",
+  "cup-add"
+ ],
+ "env": {},
+ "setup": {
+  "Package.swift": "// swift-tools-version:6.0\nimport PackageDescription\n\nlet codeupipe: Target.Dependency = .product(name: \"Codeupipe\", package: \"codeupipe\")\nlet package = Package(\n    name: \"the-project\",\n    platforms: [.macOS(.v13)],\n    dependencies: [.package(name: \"codeupipe\", path: \"{repo}\")],\n    targets: [\n        .target(name: \"Shop\", dependencies: [codeupipe], swiftSettings: [.unsafeFlags([\"-warnings-as-errors\"])]),\n        .target(name: \"Pricing\", dependencies: [codeupipe], path: \"src/pricing\", swiftSettings: [.unsafeFlags([\"-warnings-as-errors\"])]),\n        .testTarget(name: \"ShopTests\", dependencies: [\"Shop\"]),\n        .testTarget(name: \"PricingTests\", dependencies: [\"Pricing\"]),\n    ]\n)\n",
+  "Sources/Shop/Shop.swift": "// A target must have a file.\n",
+  "src/pricing/Pricing.swift": "// A target must have a file.\n",
+  "Tests/ShopTests/Shop.swift": "// A target must have a file.\n",
+  "Tests/PricingTests/Pricing.swift": "// A target must have a file.\n"
+ },
+ "lint": [
+  {
+   "cmd": [
+    "sh",
+    "-c",
+    "swift build --quiet --package-path {repo} --product codeupipe-lint >&2 && exec \"$(swift build --package-path {repo} --show-bin-path)/codeupipe-lint\" \"$@\"",
+    "codeupipe-lint",
+    "--strict",
+    "{component}"
+   ],
+   "env": {}
+  }
+ ],
+ "test": {
+  "cmd": [
+   "swift",
+   "test",
+   "--scratch-path",
+   "{repo}/.build/add-cases",
+   "--filter",
+   "{test_stem}"
+  ],
+  "env": {}
+ }
+}
