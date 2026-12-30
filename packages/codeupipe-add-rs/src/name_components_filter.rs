@@ -18,13 +18,14 @@ use crate::type_name_filter::TypeNameFilter;
 /// `type_name`, `snake`, `component_path`, `test_path` and `module`, and
 /// `module_notes`: the lines that the crate needs, each once, in order. It
 /// uses the Filters of phase 1, so the names and the notes are the same. A
-/// name that phase 1 refuses, or two components with the same type name, are
-/// refused with exit code 2.
+/// name that phase 1 refuses, or two components with the same type name or the
+/// same file (HTTPGet and HttpGet), are refused with exit code 2.
 pub struct NameComponentsFilter;
 
 impl Filter<LayoutRun> for NameComponentsFilter {
     fn call(&self, run: &mut LayoutRun) -> Result<(), StepError> {
         let mut seen: HashMap<String, String> = HashMap::new();
+        let mut files: HashMap<String, String> = HashMap::new();
         let mut notes: Vec<String> = Vec::new();
         for component in &mut run.components {
             let mut one = AddRun {
@@ -43,6 +44,13 @@ impl Filter<LayoutRun> for NameComponentsFilter {
                 return Err(Refusal::usage(format!(
                     "Two components are {}: {first} and {}.",
                     one.type_name, component.name
+                ))
+                .into());
+            }
+            if let Some(first) = files.insert(one.component_path.clone(), component.name.clone()) {
+                return Err(Refusal::usage(format!(
+                    "Two components have the file {}: {first} and {}.",
+                    one.component_path, component.name
                 ))
                 .into());
             }

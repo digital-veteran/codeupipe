@@ -137,8 +137,51 @@ fn each_rule_of_the_contract_refuses_the_whole_layout() {
             "a valve is [Predicate, Filter], and Discount is a filter",
         ),
         (format!("{base}  - {{kind: valve, name: Bulk}}\n"), "add_valve(predicate, filter)"),
+        (
+            format!("{base}  - {{kind: filter, name: HTTPGet}}\n  - {{kind: filter, name: HttpGet}}\n"),
+            "src/pricing/http_get_filter.rs: HTTPGet and HttpGet",
+        ),
+        (format!("{base}{}{}\n", "[".repeat(60), "]".repeat(60)), "cannot be read"),
+        (format!("a: {}{}\n", "[".repeat(60), "]".repeat(60)), "more than 50 levels deep"),
+        (format!("a: {}{}\n", "[".repeat(100_000), "]".repeat(100_000)), "cannot be read"),
     ] {
         let message = refused(&text);
         assert!(message.contains(wanted), "{wanted}: {message}");
     }
+}
+
+#[test]
+fn aliases_of_aliases_do_not_fill_the_memory() {
+    let mut text = "a0: &a0 [x, x]\n".to_string();
+    for i in 1..60 {
+        text += &format!(
+            "a{i}: &a{i} [{}]\n",
+            vec![format!("*a{}", i - 1); 10].join(", ")
+        );
+    }
+    let message = refused(&text);
+    assert!(message.contains("more than 100000 values"), "{message}");
+    // One alias at each level: few values, and too deep.
+    let mut text = "a0: &a0 [x]\n".to_string();
+    for i in 1..60 {
+        text += &format!("a{i}: &a{i} [*a{}]\n", i - 1);
+    }
+    let message = refused(&text);
+    assert!(message.contains("more than 50 levels deep"), "{message}");
+}
+
+#[test]
+fn pipelines_that_share_pipelines_take_little_time() {
+    let mut text =
+        "lang: rust\nroot: src/pricing\ncomponents:\n  - {kind: pipeline, name: P0}\n".to_string();
+    for i in 1..60 {
+        let step = i - 1;
+        text += &format!("  - {{kind: pipeline, name: P{i}, steps: [P{step}, P{step}]}}\n");
+    }
+    text += "  - {kind: pipeline, name: Loop, steps: [P59, Loop]}\n";
+    let message = refused(&text);
+    assert!(
+        message.contains("LoopPipeline -> LoopPipeline"),
+        "{message}"
+    );
 }

@@ -82,3 +82,8 @@ func TestModuleOfGoMod(t *testing.T) {
 func TestFillReplacesEachKey(t *testing.T) {
 	same(t, fill("a {x} b {x} c", map[string]string{"x": "1"}), "a 1 b 1 c")
 }
+
+func TestADescriptionOfTwoLinesStaysInTheComment(t *testing.T) {
+	component, _ := rendered(t, nil, "pricing", "filter", "Discount", "--description", "One.\r\nTwo.\n\n")
+	same(t, stringsIn(component, "// DiscountFilter: One. Two.\npackage "), true)
+}
