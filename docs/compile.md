@@ -1,8 +1,9 @@
 # Compile: what it guarantees
 
 `codeupipe.compile` turns a live `Pipeline` into plain Python with no framework
-import. This page says what the compiler lowers, what it refuses, and what
-the compiled code does not have.
+import. The compiler of each other language has a page of its own: the README
+of its package (`packages/codeupipe-compile-...`). This page says what the Python compiler lowers, what it refuses, and what the
+compiled code does not have.
 
 **The rule: anything that compiles behaves the same as the dynamic `run`.
 Anything that cannot is refused at compile time, with the step named.** A
@@ -72,12 +73,12 @@ generated `run()` (scorecard findings F3–F8).
 | Nested Pipeline (a named `Pipeline` type) | its steps flattened in place; reported as the one nesting step | conformance, `test_export_pipeline` |
 | Literal instance settings (`self.key` holding a str, number, ...) | compiled in as constants | `test_export_instance_config` |
 | Type hints on a step (`Payload[Reads] -> Payload[Writes]`, hinted locals) | erased: compiled code carries no hints and never imports their names | `test_export_typed_steps` |
-| Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops` |
+| Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops_filter` |
 | The Payload parameter under any name (`call(self, order)`, `test(self, p)`) | the same, followed by its name: an unrelated local called `payload` stays separate | `test_export_parameter_name` |
 | Async step (async `call`, or async `observe` of a Tap), also in a Valve | an `async def` awaited in `run`, which is then `async def run` (below) | `test_export_async`, conformance |
 | Async Hook (a coroutine `before`, `after` or `on_error`), observable mode | awaited in `run` | `test_export_async` |
 
-Evidence: all 51 conformance cases for a compiled form, on both layouts (`python:static-steps`,
+Evidence: every conformance case that compiled code can play, on both layouts (`python:static-steps`,
 `python:static-inline`), and the parity spike at 2400/2400 inputs.
 
 ## Async steps
@@ -145,7 +146,8 @@ state["executed"], state["skipped"], state["errors"], state["timings"], state["t
 ```
 
 It reproduces the dynamic run's observable behaviour exactly, and the
-`python:static-observe` conformance target checks it on the same 51 cases:
+`python:static-observe` conformance target checks it
+([MATRIX.md](../conformance/MATRIX.md)):
 
 - **State** is written into the `state` dict you pass (reset each run):
   `executed`, `skipped`, `errors` as `(name, error)`, `timings` (only with
@@ -165,8 +167,7 @@ It reproduces the dynamic run's observable behaviour exactly, and the
   them, in State and in Hooks, as dynamically. Their inner skips and Tap
   errors belong to the inner run and do not appear.
 - **Tap failures** are recorded in `errors` and never reach `on_error`.
-- Not carried: **lineage** (use `executed`), event listeners and contracts
-  (refused, above).
+- Not carried: **lineage** (use `executed`).
 
 Cost: 10 filters run in 1.95 µs against 0.84 for the fast per-step layout
 and 4.92 for the dynamic run: about 2.5× faster than dynamic with the same
@@ -182,5 +183,3 @@ State and Hooks. With a Hook attached, 3.03 µs against 5.96.
   exactly as you would on `pipeline.state` and a Hook in the dynamic
   runtime. `tests/compile/test_export_observe.py` runs both forms side by side
   and asserts they match.
-- `run_filter` and `assert_state` from `codeupipe.testing` target the
-  dynamic runtime only.

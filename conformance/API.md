@@ -17,11 +17,14 @@ parameters, their defaults, and how they fail.
 Python, TypeScript, Rust and Go implement it. Each runtime has the same
 contract, with identifier casing in the style of its language, and the same
 conformance cases judge it. The tables below show the Python names. The
-TypeScript, Rust and Go names and differences are in "Runtimes". C++, Kotlin
-and Swift implement it too, and each has a page of its own in
-[languages/](languages/README.md).
+TypeScript, Rust and Go names and differences are in "Runtimes". A language
+that came later has a page of its own in [languages/](languages/README.md).
 
 ## Principles
+
+This contract is the reference, not any one language. A language differs from
+it only when the language requires it, and the difference is written down in
+"Runtimes".
 
 1. **Uniform semantics, uniform vocabulary.** A concept has one name. There
    is no second way to do the same thing.
@@ -112,7 +115,8 @@ How each runtime spells it is in "Runtimes".
 `KeyPredicate(key, type)` is true when the Payload has the key and the value
 has the type: `null`, `bool`, `number`, `string`, `list` or `map`. `true` is
 not a number. With no type, the key is only there, also with a null value. It
-is a Predicate like any other, so a Valve can have it.
+is a Predicate like any other, so a Valve can have it. A key that can be
+missing is read with a default, or the Filter goes in a Valve.
 
 ## Valve — joins a Predicate to a Filter
 
@@ -262,6 +266,9 @@ map and fails the comparison.
 | Compile | `codeupipe.compile` | `packages/codeupipe-compile-ts` | `packages/codeupipe-compile-rs`: a struct with one field for each key | `packages/codeupipe-compile-go`: a struct with one field for each key |
 | Linter | `packages/codeupipe-lint` | `packages/codeupipe-lint-ts` | `packages/codeupipe-lint-rs` | `packages/codeupipe-lint-go` |
 | A type of your own | Any object with `copy()` | `class Order implements PipelineData<Order>`, then `new Pipeline<Order>()`, `Filter<Order>` | `impl PipelineData for Order {}`, then `Pipeline<Order>`, `Filter<Order>` | A type with `Copy() *Order`, then `NewPipelineOf[*Order]()`, `FilterOf[*Order]` |
+
+A language that came later has this table, and its notes, in a page of its
+own: [languages/](languages/README.md).
 
 Notes on TypeScript:
 

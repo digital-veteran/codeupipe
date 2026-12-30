@@ -5,7 +5,7 @@ a project: their files, their tests, and the pipelines that join them. Where
 `cup` is installed, `cup add` is the same command.
 
 The command is in each runtime. This document names the files of Python,
-TypeScript, Rust and Go. A language that came later has its part of these
+TypeScript, Rust and Go; each language that came later has its part of these
 tables in a page of its own, in [languages/](languages/README.md). Each one
 writes files in its own language. Each one follows this contract, and the
 same cases ([add/cases.json](add/cases.json)) judge each one, as the cases of
@@ -237,8 +237,8 @@ command made (each pair of printed files, component then test), that:
 1. **The linter finds nothing**, in strict mode, in the component file:
    `python -m codeupipe_lint.invariants --strict` and
    `python -m codeupipe_lint.anonymous_steps`, the TypeScript linter,
-   `codeupipe-lint --strict` for Rust. Go has no linter yet; for Go the judge
-   checks `gofmt -l` and `go vet`.
+   `codeupipe-lint --strict` for Rust. For Go the judge does not run
+   `codeupipe-lint` yet; it checks `gofmt -l` and `go vet`.
 2. **The component builds**, or imports.
 3. **The test fails with the known message.** One test runs, and it fails
    with `Write the acceptance case for <TypeName>.` Any other failure, such as
