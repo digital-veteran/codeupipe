@@ -1,0 +1,29 @@
+{
+ "files": {
+  "add/a-filter-gets-its-suffix": ["src/main/kotlin/DiscountFilter.kt", "src/test/kotlin/DiscountFilterTest.kt"],
+  "add/a-name-with-its-suffix-keeps-it": ["src/main/kotlin/DiscountFilter.kt", "src/test/kotlin/DiscountFilterTest.kt"],
+  "add/a-snake-case-name-becomes-pascal-case": ["src/main/kotlin/AtLeastPredicate.kt", "src/test/kotlin/AtLeastPredicateTest.kt"],
+  "add/a-kebab-case-name-becomes-pascal-case": ["src/main/kotlin/AuditLogTap.kt", "src/test/kotlin/AuditLogTapTest.kt"],
+  "add/capitals-together-are-one-word": ["src/main/kotlin/HTTPGetFilter.kt", "src/test/kotlin/HTTPGetFilterTest.kt"],
+  "add/a-predicate": ["src/main/kotlin/AtLeastPredicate.kt", "src/test/kotlin/AtLeastPredicateTest.kt"],
+  "add/a-tap": ["src/main/kotlin/AuditTap.kt", "src/test/kotlin/AuditTapTest.kt"],
+  "add/a-hook": ["src/main/kotlin/PrintStepsHook.kt", "src/test/kotlin/PrintStepsHookTest.kt"],
+  "add/a-pipeline": ["src/main/kotlin/PricingPipeline.kt", "src/test/kotlin/PricingPipelineTest.kt"],
+  "add/the-component-goes-in-the-dir": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt"],
+  "add/the-description-goes-in-the-header": ["src/main/kotlin/DiscountFilter.kt", "src/test/kotlin/DiscountFilterTest.kt"],
+  "add/with-no-description-the-header-says-todo": ["src/main/kotlin/AuditTap.kt", "src/test/kotlin/AuditTapTest.kt"],
+  "add/a-description-of-two-lines-stays-in-the-header": ["src/main/kotlin/DiscountFilter.kt", "src/test/kotlin/DiscountFilterTest.kt"],
+  "add/layout-makes-each-component-and-its-pipeline": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt", "src/pricing/AtLeastPredicate.kt", "src/test/kotlin/pricing/AtLeastPredicateTest.kt", "src/pricing/MarkBulkFilter.kt", "src/test/kotlin/pricing/MarkBulkFilterTest.kt", "src/pricing/AuditTap.kt", "src/test/kotlin/pricing/AuditTapTest.kt", "src/pricing/PrintStepsHook.kt", "src/test/kotlin/pricing/PrintStepsHookTest.kt", "src/pricing/PricingPipeline.kt", "src/test/kotlin/pricing/PricingPipelineTest.kt"],
+  "add/layout-nests-a-pipeline": ["src/pricing/TrimFilter.kt", "src/test/kotlin/pricing/TrimFilterTest.kt", "src/pricing/CleanPipeline.kt", "src/test/kotlin/pricing/CleanPipelineTest.kt", "src/pricing/QueueWelcomeFilter.kt", "src/test/kotlin/pricing/QueueWelcomeFilterTest.kt", "src/pricing/SignupPipeline.kt", "src/test/kotlin/pricing/SignupPipelineTest.kt"],
+  "add/layout-reads-json": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt", "src/pricing/PricingPipeline.kt", "src/test/kotlin/pricing/PricingPipelineTest.kt"],
+  "add/layout-keeps-a-file-that-exists": ["src/pricing/TaxFilter.kt", "src/test/kotlin/pricing/TaxFilterTest.kt"],
+  "add/layout-names-a-kept-pipeline-whose-steps-changed": ["src/pricing/DiscountFilter.kt", "src/test/kotlin/pricing/DiscountFilterTest.kt"],
+  "add/layout-a-name-such-as-on-is-a-text": ["src/pricing/OnTap.kt", "src/test/kotlin/pricing/OnTapTest.kt"]
+ },
+ "given": {
+  "add/an-existing-component-file-is-not-overwritten": {"src/main/kotlin/DiscountFilter.kt": "existing\n"},
+  "add/an-existing-test-file-stops-both-files": {"src/test/kotlin/DiscountFilterTest.kt": "existing\n"},
+  "add/layout-keeps-a-file-that-exists": {"src/pricing/DiscountFilter.kt": "// kept\n", "src/test/kotlin/pricing/DiscountFilterTest.kt": "// kept\n"},
+  "add/layout-names-a-kept-pipeline-whose-steps-changed": {"src/pricing/PricingPipeline.kt": "// kept\n", "src/test/kotlin/pricing/PricingPipelineTest.kt": "// kept\n"}
+ }
+}
