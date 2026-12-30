@@ -1,0 +1,13 @@
+{
+ "lang": "cpp",
+ "tools": ["cmake", "clang-format"],
+ "cmd": ["sh", "-c", "(cd {repo}/packages/codeupipe-add-cpp && cmake -S . -B build >/dev/null && cmake --build build --target cup-add >/dev/null) && exec {repo}/packages/codeupipe-add-cpp/build/cup-add \"$@\"", "cup-add"],
+ "env": {},
+ "setup": {},
+ "lint": [
+  {"cmd": ["sh", "-c", "(cd {repo}/packages/codeupipe-lint-cpp && cmake -S . -B build >/dev/null && cmake --build build --target codeupipe-lint >/dev/null) && exec {repo}/packages/codeupipe-lint-cpp/build/codeupipe-lint --strict \"$@\"", "codeupipe-lint", "{component}"], "env": {}},
+  {"cmd": ["clang-format", "--dry-run", "--Werror", "--style=file:{repo}/.clang-format", "{component}"], "env": {}}
+ ],
+ "test": {"cmd": ["sh", "-c", "${CXX:-c++} -std=c++20 -Wall -Wextra -Werror -I {repo}/packages/codeupipe-cpp/include tests/{test_stem}.cpp -o a.out && ./a.out"],
+          "env": {}}
+}

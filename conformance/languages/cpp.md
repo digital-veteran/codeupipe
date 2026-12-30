@@ -1,9 +1,10 @@
 # C++
 
 The packages are [codeupipe-cpp](../../packages/codeupipe-cpp/README.md),
-[codeupipe-lint-cpp](../../packages/codeupipe-lint-cpp/README.md) and
-[codeupipe-compile-cpp](../../packages/codeupipe-compile-cpp/README.md). They
-need C++20 and CMake.
+[codeupipe-lint-cpp](../../packages/codeupipe-lint-cpp/README.md),
+[codeupipe-compile-cpp](../../packages/codeupipe-compile-cpp/README.md) and
+[codeupipe-add-cpp](../../packages/codeupipe-add-cpp/README.md). They need
+C++20 and CMake.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
 
@@ -49,3 +50,18 @@ With no arguments, `run.py` leaves them out when the machine has no `cmake`.
 They pass each case that Go passes. The others are about async steps, about a
 sync `run` that refuses async work, and, for compiled code, about a Pipeline
 object that gives its last State.
+
+## `codeupipe add` ([ADD.md](../ADD.md))
+
+`cpp:add` passes the 55 cases of [add/cases.json](../add/cases.json).
+
+| | C++ |
+|---|---|
+| Component | `<dir>/discount_filter.hpp`. The default `dir` is `.` |
+| Test | `tests/discount_filter_test.cpp`: a program that fails, with no test framework |
+| Import | The path from the test: `#include "../src/pricing/discount_filter.hpp"` |
+| Filter | `struct DiscountFilter : codeupipe::Filter` with `void call(codeupipe::Payload& payload) const override` |
+| Pipeline | `class PricingPipeline : public codeupipe::Pipeline`, which adds its steps in its constructor |
+| Step in a layout | `add_filter(DiscountFilter());`, with `#include "discount_filter.hpp"` |
+| Nested pipeline in a layout | `add_pipeline(CleanPipeline());` |
+| Layout reader | `yaml-cpp`, which CMake finds on the machine or downloads |
