@@ -75,3 +75,18 @@ Take the package from this PR into `dev`. Faults of the `dev` version that it fi
 The README now says that `withTimeout` ends the run as a cancel does. `kotlin.md` in `dev` has old pass counts: they are 45 and 51.
 Check in the Swift runtime: the failing Hook, and the time that a deep value takes.
 Only what the runtime uses is in this PR: `codeupipe-syntax-kt` has JSON only, and `kotlin_example.py` comes with the compiler.
+
+## Kotlin linter PR
+
+Take `codeupipe-lint-kt` and `codeupipe-syntax-kt` from this PR into `dev`. Faults of the `dev` version that it fixes, each with a test:
+
+- `fun a<b` with no end: an endless loop. `constructor` with no "(": a crash.
+- `$$"..."` (Kotlin 2.2) was read as an older string: a valid file could be refused.
+- A mark of the encoding (BOM) at the start of a file hid its package and imports.
+- An expression ended after `if (..)` at the end of a line, before `catch` or `finally`, and after `*`: code after it was not checked.
+- `java.util.logging.Filter`, written in full, was taken as a codeupipe Filter.
+- `--exclude` with `[!]a]` or `[z-a]` stopped the linter.
+- A link to a directory was followed, a file given two times was reported two times, and a directory that cannot be read was not reported.
+
+`Supertype` has a new field, `path`. The Kotlin compiler and `add` in `dev` use this reader: check them with it.
+Check the same list in the Swift reader and linter.
