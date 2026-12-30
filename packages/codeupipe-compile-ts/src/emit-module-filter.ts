@@ -23,6 +23,13 @@ function cup_get(data: Map<string, unknown>, key: string, fallback: unknown = nu
   for (const [key, value] of Object.entries(other)) data.set(key, value);
   return data;
 }`,
+  cup_answer: `function cup_answer<T>(answer: T, name: string): T {
+  if (typeof (answer as { then?: unknown } | null | undefined)?.then === "function") {
+    throw new TypeError("The test of " + name + " is async. A Predicate answers at once. "
+      + "Do the async work in a Filter before the Valve, and test its result.");
+  }
+  return answer;
+}`,
 };
 
 /** The names that a file declares at its top level, without its imports. */
