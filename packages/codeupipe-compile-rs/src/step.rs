@@ -1,5 +1,6 @@
 use syn::Expr;
 
+use crate::key_test::KeyTest;
 use crate::place::Place;
 
 /// The role of a step: what its method is.
@@ -17,6 +18,8 @@ pub struct Step {
     pub role: Role,
     pub type_name: String,
     pub settings: Vec<(String, Expr)>,
+    /// What it asks, when the step is a `KeyPredicate`.
+    pub key_test: Option<KeyTest>,
     pub place: Place,
 }
 
@@ -27,4 +30,7 @@ pub enum StepPlan {
     /// The Predicate, then the Filter.
     Valve(Step, Step),
     Tap(Step),
+    /// A nested pipeline, which is one step to State and to an Observer: its
+    /// label and its own steps.
+    Nested(String, Vec<StepPlan>),
 }

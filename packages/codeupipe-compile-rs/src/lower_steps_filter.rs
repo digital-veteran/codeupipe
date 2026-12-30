@@ -5,9 +5,13 @@ use syn::visit_mut::VisitMut;
 use syn::{FnArg, ImplItem, ImplItemFn, Item, Pat, Type, UseTree};
 
 use crate::compile_run::CompileRun;
+use crate::key_test::KeyTest;
+use crate::key_type::KeyType;
+use crate::key_use::KeyUse;
 use crate::lowered_step::LoweredStep;
 use crate::payload_rewriter::PayloadRewriter;
 use crate::refusal::Refusal;
+use crate::shape_scope::ShapeScope;
 use crate::source::Source;
 use crate::step::{Role, Step, StepPlan};
 
@@ -51,6 +55,20 @@ impl LowerStepsFilter {
         }
     }
 
+    /// True when `impl <trait_name> for <type_name>` is in the paths.
+    fn has_impl(sources: &[Source], trait_name: &str, type_name: &str) -> bool {
+        sources
+            .iter()
+            .flat_map(|source| &source.tree.items)
+            .any(|item| {
+                matches!(item, Item::Impl(imp)
+                if Self::type_name(&imp.self_ty) == type_name
+                    && imp.trait_.as_ref().is_some_and(|(_, path, _)| {
+                        path.segments.last().is_some_and(|s| s.ident == trait_name)
+                    }))
+            })
+    }
+
     /// The method of the role in `impl <Trait> for <step>`, with its file.
     fn method<'a>(sources: &'a [Source], step: &Step) -> Option<(&'a Source, &'a ImplItemFn)> {
         let (trait_name, method) = match step.role {
@@ -76,10 +94,68 @@ impl LowerStepsFilter {
         })
     }
 
+    /// A `KeyPredicate` as a function: is the field there, and does it have the
+    /// type? A field of a plain type has that type when it is there.
+    fn lower_key_test(run: &mut CompileRun, step: &Step, test: &KeyTest, name: String) {
+        run.uses.push(KeyUse {
+            key: test.key.clone(),
+            key_type: test.key_type.as_deref().map(|key_type| match key_type {
+                "Number" => KeyType::Number,
+                "Bool" => KeyType::Bool,
+                "String" => KeyType::Text,
+                _ => KeyType::Any,
+            }),
+            asks: true,
+            step: step.type_name.clone(),
+            place: step.place.clone(),
+        });
+        let known = run.keys.iter().find(|(key, ..)| *key == test.key);
+        let any = known.map_or(true, |(_, _, key_type)| *key_type == KeyType::Any);
+        let field = format_ident!("{}", PayloadRewriter::field_of(&test.key));
+        let answer: syn::Expr = match &test.key_type {
+            Some(key_type) if any => {
+                let variant = format_ident!("{}", key_type);
+                let shape: syn::Pat = match key_type.as_str() {
+                    "Null" => syn::parse_quote!(Value::Null),
+                    _ => syn::parse_quote!(Value::#variant(_)),
+                };
+                syn::parse_quote! {
+                    payload.#field.as_ref().is_some_and(|value| matches!(value, #shape))
+                }
+            }
+            _ => syn::parse_quote!(payload.#field.is_some()),
+        };
+        let data = format_ident!("{}", run.data);
+        let function = format_ident!("{}", name);
+        let doc = format!(" {}", test.name());
+        run.functions.push(LoweredStep {
+            role: step.role,
+            name,
+            type_name: step.type_name.clone(),
+            item: syn::parse_quote!(#[doc = #doc] fn #function(payload: &#data) -> bool { #answer }),
+            copies: Vec::new(),
+        });
+    }
+
     fn lower(run: &mut CompileRun, step: &Step, name: String) -> Result<(), Refusal> {
+        if let Some(test) = &step.key_test {
+            Self::lower_key_test(run, step, test, name);
+            return Ok(());
+        }
         let sources = run.sources.clone();
         let Some((source, method)) = Self::method(&sources, step) else {
             let role = format!("{:?}", step.role);
+            let waits = format!("Async{role}");
+            if Self::has_impl(&sources, &waits, &step.type_name) {
+                return Err(Refusal::new(
+                    step.place.clone(),
+                    format!(
+                        "An async step, `{}`: a compiled run does not wait",
+                        step.type_name
+                    ),
+                    "Run the pipeline itself with run_async",
+                ));
+            }
             return Err(Refusal::new(
                 step.place.clone(),
                 format!(
@@ -108,11 +184,17 @@ impl LowerStepsFilter {
             step: &step.type_name,
             function: &name,
             payload: payload.clone(),
+            copies: Vec::new(),
+            copied: Vec::new(),
+            snapshot: false,
+            merges: false,
             settings: &step.settings,
             writes: step.role == Role::Filter,
+            keys: &run.keys,
             uses: Vec::new(),
             constants: Vec::new(),
             in_key: false,
+            shapes: ShapeScope::new(&step.settings),
             refusal: None,
         };
         let mut block = method.block.clone();
@@ -121,6 +203,9 @@ impl LowerStepsFilter {
         if let Some(refusal) = rewriter.refusal {
             return Err(refusal);
         }
+        run.snapshot |= rewriter.snapshot;
+        run.merges |= rewriter.merges;
+        let copies = rewriter.copied;
         run.uses.extend(rewriter.uses);
         run.constants.extend(rewriter.constants);
         let data = format_ident!("{}", run.data);
@@ -154,21 +239,33 @@ impl LowerStepsFilter {
             name,
             type_name: step.type_name.clone(),
             item,
+            copies,
         });
         Ok(())
     }
-}
 
-impl Filter<CompileRun> for LowerStepsFilter {
-    fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
-        for (at, plan) in run.steps.clone().iter().enumerate() {
-            let number = format!("cup_{:02}", at + 1);
+    /// Each step in order, also the steps of a nested pipeline. `count` numbers
+    /// them.
+    fn lower_all(
+        run: &mut CompileRun,
+        plans: &[StepPlan],
+        count: &mut usize,
+    ) -> Result<(), Refusal> {
+        for plan in plans {
+            if let StepPlan::Nested(_, inner) = plan {
+                Self::lower_all(run, inner, count)?;
+                continue;
+            }
+            *count += 1;
+            let number = format!("cup_{count:02}");
             match plan {
-                StepPlan::Filter(step) | StepPlan::Tap(step) => Self::lower(
-                    run,
-                    step,
-                    format!("{number}_{}", Self::snake(&step.type_name)),
-                )?,
+                StepPlan::Filter(step) | StepPlan::Tap(step) => {
+                    Self::lower(
+                        run,
+                        step,
+                        format!("{number}_{}", Self::snake(&step.type_name)),
+                    )?;
+                }
                 StepPlan::Valve(predicate, filter) => {
                     Self::lower(
                         run,
@@ -181,8 +278,25 @@ impl Filter<CompileRun> for LowerStepsFilter {
                         format!("{number}_{}", Self::snake(&filter.type_name)),
                     )?;
                 }
+                StepPlan::Nested(..) => unreachable!("handled above"),
             }
         }
+        Ok(())
+    }
+}
+
+impl Filter<CompileRun> for LowerStepsFilter {
+    fn call(&self, run: &mut CompileRun) -> Result<(), StepError> {
+        // This step runs twice: before the keys have types, and after, when a
+        // read can be written for the type of its key.
+        run.functions.clear();
+        run.uses.clear();
+        run.constants.clear();
+        run.imports.clear();
+        run.snapshot = false;
+        run.merges = false;
+        let plans = run.steps.clone();
+        Self::lower_all(run, &plans, &mut 0)?;
         Ok(())
     }
 }

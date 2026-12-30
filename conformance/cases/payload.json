@@ -306,5 +306,30 @@
         "n": "one"
       }
     }
+  },
+  {
+    "id": "payload/merge-writes-values-of-several-types",
+    "steps": [
+      {
+        "kind": "filter",
+        "name": "m",
+        "op": "merge",
+        "value": {
+          "a": "two",
+          "b": true,
+          "c": null
+        }
+      }
+    ],
+    "input": {
+      "a": "one"
+    },
+    "expect": {
+      "output": {
+        "a": "two",
+        "b": true,
+        "c": null
+      }
+    }
   }
 ]
