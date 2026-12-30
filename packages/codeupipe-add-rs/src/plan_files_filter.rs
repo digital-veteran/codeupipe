@@ -55,7 +55,6 @@ const KEYWORDS: [&str; 51] = [
 ];
 
 /// Whether `mod name;` can be written.
-// cup: allow-plain a naming rule of the language: it is a check of text, and is not a step
 fn is_module_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_alphabetic() || c == '_')
         && name.chars().all(|c| c.is_alphanumeric() || c == '_')
