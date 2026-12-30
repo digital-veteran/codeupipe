@@ -3,5 +3,10 @@
   "cmd": ["{python}", "{repo}/conformance/runners/cpp/runner.py", "run"],
   "tools": ["cmake"],
   "bench": "bench:run"
+ },
+ "cpp:static": {
+  "cmd": ["{python}", "{repo}/conformance/runners/cpp_static/runner.py"],
+  "env": {"PYTHONPATH": "{repo}/packages/codeupipe"},
+  "tools": ["cmake"]
  }
 }
