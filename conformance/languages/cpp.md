@@ -1,8 +1,9 @@
 # C++
 
-The packages are [codeupipe-cpp](../../packages/codeupipe-cpp/README.md) and
-[codeupipe-lint-cpp](../../packages/codeupipe-lint-cpp/README.md). They need
-C++20 and CMake.
+The packages are [codeupipe-cpp](../../packages/codeupipe-cpp/README.md),
+[codeupipe-lint-cpp](../../packages/codeupipe-lint-cpp/README.md) and
+[codeupipe-compile-cpp](../../packages/codeupipe-compile-cpp/README.md). They
+need C++20 and CMake.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
 
@@ -13,6 +14,7 @@ C++20 and CMake.
 | Run | `run(p)` is sync, and `run(p, state)` for the caller's State. There is no async run |
 | Absent | `get` gives a null `Value`, for an absent key and for a JSON null; `has` tells them apart |
 | Label of a step | The name of the step's class, from `typeid`, without its namespace |
+| Compile | `packages/codeupipe-compile-cpp`: a struct with one field for each key |
 | Linter | `packages/codeupipe-lint-cpp` |
 | A type of your own | A type with `copy() const`, then `PipelineOf<Order>`, `FilterOf<Order>` |
 
@@ -35,11 +37,15 @@ C++20 and CMake.
   as in Python and TypeScript: `on_error` is told, and `run` throws the
   exception.
 
-## The target
+## The targets
 
-`cpp:run` plays the Pipeline of the runtime. CMake builds the runner, which
-has no dependency. With no arguments, `run.py` leaves it out when the machine
-has no `cmake`.
+| Target | How it runs (offline) |
+|---|---|
+| `cpp:run` | The Pipeline of the runtime. CMake builds the runner, which has no dependency |
+| `cpp:static` | `codeupipe-compile` for C++: each case is written as C++ with a class for each step, compiled, and run as plain code. It shows State and Hooks through `run_observed` |
 
-It passes each case that Go passes. The others are about async steps, or
-about a sync `run` that refuses async work.
+With no arguments, `run.py` leaves them out when the machine has no `cmake`.
+
+They pass each case that Go passes. The others are about async steps, about a
+sync `run` that refuses async work, and, for compiled code, about a Pipeline
+object that gives its last State.

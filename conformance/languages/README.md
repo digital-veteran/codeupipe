@@ -6,6 +6,7 @@ file has a line for each language:
 | File | Read by | Contents |
 |---|---|---|
 | `languages/<lang>.json` | `run.py`, `bench.py` | Its targets |
+| `languages/<lang>_example.py` | `examples.py` | `languages(tools)`: `{name: function(work)}`, which gives what the live and the compiled pricing example print |
 | `languages/<lang>.md` | You | Its part of [API.md](../API.md), "Runtimes", and of the list of targets in the [README](../README.md) |
 
 Its CI is in `.github/workflows/<lang>.yml`. Python, TypeScript, Rust and Go
@@ -16,6 +17,6 @@ those documents.
 
 | Key | Meaning |
 |---|---|
-| `cmd` | How to start the runner. `{repo}` and `{python}` are filled in |
+| `cmd`, `env` | How to start the runner. `{repo}` and `{python}` are filled in |
 | `tools` | The commands that the machine must have. With no target named, one that lacks a tool is left out |
 | `bench` | The argument that takes the place of the last one, to time the scenarios |
