@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "Codeupipe", targets: ["Codeupipe"]),
         .library(name: "CodeupipeSyntax", targets: ["CodeupipeSyntax"]),
+        .executable(name: "codeupipe-lint", targets: ["codeupipe-lint"]),
     ],
     targets: [
         .target(name: "Codeupipe", path: "packages/codeupipe-swift/Sources/Codeupipe"),
@@ -24,6 +25,14 @@ let package = Package(
         .target(
             name: "CodeupipeSyntax", dependencies: ["Codeupipe"],
             path: "packages/codeupipe-syntax-swift/Sources/CodeupipeSyntax"),
+        .target(
+            name: "CodeupipeLint", dependencies: ["Codeupipe", "CodeupipeSyntax"],
+            path: "packages/codeupipe-lint-swift/Sources/CodeupipeLint"),
+        .executableTarget(
+            name: "codeupipe-lint", dependencies: ["CodeupipeLint"], path: "packages/codeupipe-lint-swift/Sources/Main"),
+        .testTarget(
+            name: "CodeupipeLintTests", dependencies: ["CodeupipeLint"],
+            path: "packages/codeupipe-lint-swift/Tests/CodeupipeLintTests"),
         .executableTarget(
             name: "cup-runner", dependencies: ["Codeupipe", "CodeupipeSyntax"], path: "conformance/runners/swift/Sources"),
         .testTarget(

@@ -1,7 +1,8 @@
 # Swift
 
-The package is [codeupipe-swift](../../packages/codeupipe-swift/README.md). It
-needs Swift 6. The Swift code of this repository is one SwiftPM package, at the
+The packages are [codeupipe-swift](../../packages/codeupipe-swift/README.md) and
+[codeupipe-lint-swift](../../packages/codeupipe-lint-swift/README.md). They need
+Swift 6. The Swift code of this repository is one SwiftPM package, at the
 root, with no dependencies.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
@@ -13,6 +14,7 @@ root, with no dependencies.
 | Run | `run(p)` is sync, `runAsync(p)` is `async`. Each takes the caller's State too, as `state: &state` |
 | Absent | `get` gives nil for an absent key, and `Value.null` for a null value |
 | Label of a step | The name of the step's type, without its module |
+| Linter | `packages/codeupipe-lint-swift` |
 | A type of your own | A `Sendable` struct, then `PipelineOf<Order>`, and steps that are a `FilterOf` |
 
 - **Sync and async in one Pipeline.** `AsyncFilter`, `AsyncTap` and
