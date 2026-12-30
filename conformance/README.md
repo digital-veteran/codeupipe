@@ -125,6 +125,7 @@ Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
 | tap | `fail` message | raise |
 | valve `when` | `equals` key, value | `get(key) == value` |
 | valve `when` | `truthy` key | `get(key)` is truthy (missing ⇒ false) |
+| valve `when` | `key` key, type | the `KeyPredicate` of the runtime: the key is there, with that type. Without `type`, the key is there |
 | hooks | `"hooks": true` | record `before:<step>`, `after:<step>`, `error:<step>`; pipeline-level events use an empty step name. On a filter failure: `error:<step>` then `error:`. The runner maps each reported step label (API.md) back to the case's step name |
 
 ## Runner protocol

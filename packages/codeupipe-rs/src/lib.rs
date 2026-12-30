@@ -85,6 +85,8 @@
 
 mod filter;
 mod hook;
+mod key_predicate;
+mod key_type;
 mod map;
 mod named_pipeline;
 mod payload;
@@ -100,6 +102,8 @@ mod valve;
 
 pub use filter::Filter;
 pub use hook::Hook;
+pub use key_predicate::KeyPredicate;
+pub use key_type::KeyType;
 pub use map::Map;
 pub use named_pipeline::NamedPipeline;
 pub use payload::Payload;

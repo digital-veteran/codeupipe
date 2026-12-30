@@ -22,6 +22,13 @@ function and has no such object. See
 | `hook/on-error-when-a-filter-fails` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 | `hook/not-notified-of-a-tap-failure` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 | `hook/on-error-names-a-failing-valve` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `key-predicate/knows-each-type` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `key-predicate/true-is-not-a-number` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `key-predicate/one-is-not-a-bool` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `key-predicate/null-is-not-a-string` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `key-predicate/a-list-is-not-a-map` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `key-predicate/null-is-not-an-absent-key` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
+| `key-predicate/with-no-type-the-key-is-only-there` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 | `payload/insert-adds-a-key` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/insert-overwrites` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `payload/missing-key-reads-as-null` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -51,14 +58,14 @@ function and has no such object. See
 | `valve/sees-upstream-changes` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 | `valve/independent-gates` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ |
 
-- **python:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:run_async**: 32 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:static-steps**: 12 pass, 20 pass*, 0 fail, 0 unsupported
-- **python:static-inline**: 12 pass, 20 pass*, 0 fail, 0 unsupported
-- **python:static-observe**: 31 pass, 1 pass*, 0 fail, 0 unsupported
-- **typescript:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
-- **typescript:static**: 12 pass, 20 pass*, 0 fail, 0 unsupported
-- **rust:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
-- **go:run**: 32 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run**: 39 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:run_async**: 39 pass, 0 pass*, 0 fail, 0 unsupported
+- **python:static-steps**: 12 pass, 27 pass*, 0 fail, 0 unsupported
+- **python:static-inline**: 12 pass, 27 pass*, 0 fail, 0 unsupported
+- **python:static-observe**: 38 pass, 1 pass*, 0 fail, 0 unsupported
+- **typescript:run**: 39 pass, 0 pass*, 0 fail, 0 unsupported
+- **typescript:static**: 12 pass, 27 pass*, 0 fail, 0 unsupported
+- **rust:run**: 39 pass, 0 pass*, 0 fail, 0 unsupported
+- **go:run**: 39 pass, 0 pass*, 0 fail, 0 unsupported
 
 ✅* passed everything the target can observe; it does not expose State or Hooks (the fast mode). ➖ the target cannot express the case.

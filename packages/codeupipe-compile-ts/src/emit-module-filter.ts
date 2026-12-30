@@ -57,6 +57,7 @@ export class EmitModuleFilter implements Filter {
     const imports = new Map<string, ImportBinding>();
     const helpers = new Set<string>();
     for (const lower of functions) {
+      if (lower.source === undefined) continue; // a KeyPredicate uses nothing
       const bindings = importsOf(lower.source);
       const declared = topLevelNames(lower.source.tree);
       for (const name of lower.names) {

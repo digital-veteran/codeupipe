@@ -28,6 +28,8 @@ library only.
 - `predicate.py` — `Predicate`: a yes-or-no question about the payload, an
   object with `test(payload) -> bool`. It reads the payload and does not
   write to it.
+- `key_predicate.py` — `KeyPredicate(key, type)`: is the key there, with this
+  type? The one Predicate that the library has.
 - `valve.py` — `Valve`: the step that `Pipeline.add_valve(predicate, filter)`
   makes. The Filter runs only when the predicate is true; when it is false
   the payload passes through unchanged. Not a public name.

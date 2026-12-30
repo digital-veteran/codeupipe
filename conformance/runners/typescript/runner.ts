@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { Payload, Pipeline, State } from "../../../packages/codeupipe-ts/src/index.ts";
+import { KeyPredicate, Payload, Pipeline, State } from "../../../packages/codeupipe-ts/src/index.ts";
 import type { Filter, Predicate, Tap } from "../../../packages/codeupipe-ts/src/index.ts";
 import { AddFilter } from "./cup-ops/add-filter.ts";
 import { AppendFilter } from "./cup-ops/append-filter.ts";
@@ -74,6 +74,7 @@ function makePredicate(when: Spec): Predicate {
   switch (when.op) {
     case "equals": return new EqualsPredicate(when.key, when.value);
     case "truthy": return new TruthyPredicate(when.key);
+    case "key": return new KeyPredicate(when.key, when.type);
     default: throw new Unsupported(`unknown valve op '${when.op}'`);
   }
 }
@@ -167,6 +168,9 @@ function sourceOf(spec: Case): string {
   const imports = new Map<string, string>();
   const classes: string[] = [];
   const made = (op: string, step: Spec): string => {
+    if (op === "key") { // the one step class that comes from the library
+      return `new KeyPredicate(${[step.key, step.type].filter((each) => each !== undefined).map((each) => JSON.stringify(each)).join(", ")})`;
+    }
     const entry = CLASS_OF[op];
     if (entry === undefined) throw new Unsupported(`unknown op '${op}'`);
     imports.set(entry[0], join(HERE, "cup-ops", entry[1] + ".ts"));
@@ -193,7 +197,7 @@ function sourceOf(spec: Case): string {
     classes.push(`export class ${name} extends Pipeline {\n  constructor() {\n    super();\n${lines.map((line) => "    " + line).join("\n")}\n  }\n}`);
   };
   pipelineClass("CasePipeline", spec.steps);
-  const head = [`import { Pipeline } from ${JSON.stringify(join(HERE, "../../../packages/codeupipe-ts/src/index.ts"))};`,
+  const head = [`import { KeyPredicate, Pipeline } from ${JSON.stringify(join(HERE, "../../../packages/codeupipe-ts/src/index.ts"))};`,
     ...[...imports].map(([name, file]) => `import { ${name} } from ${JSON.stringify(file)};`)];
   return [...head, "", ...classes.filter((text) => text !== "")].join("\n") + "\n";
 }
