@@ -110,6 +110,11 @@ The dynamic `run()` raises `AsyncStepInSyncRun` for such a pipeline: its
 
 ## What is refused
 
+A plain `test` can still give a coroutine (`return fetch()`). No compiler can
+know that, so the compiled code checks an answer that is not plainly a truth
+value, and fails with the `TypeError` of the live run. A comparison, `not`,
+`isinstance` and the like have no check, and cost nothing more.
+
 `UnsupportedFilterShape` is raised at compile time, naming the step. Tests:
 [tests/compile/test_export_refusals.py](../tests/compile/test_export_refusals.py)
 and the older shape tests beside it.

@@ -27,6 +27,18 @@ __all__ = ["ParseFilterSourceFilter"]
 
 _BUILTIN_NAMES = frozenset(dir(builtins))
 
+# What the compiled code of a Valve calls when the answer of its predicate can be one to wait for. The live run
+# refuses such an answer with the same words: a coroutine counts as true, so the Filter would always run.
+_ANSWER = "_cup_answer"
+_ANSWER_CODE = ast.unparse(ast.parse('''
+def _cup_answer(answer, name):
+    if hasattr(type(answer), "__await__") and answer:
+        raise TypeError(f"The test of {name} is async. A Predicate answers at once. Do the "
+                        "async work in a Filter before the Valve, and test its result.")
+    return answer
+'''))
+_TRUTH_BUILTINS = frozenset({"all", "any", "bool", "callable", "hasattr", "isinstance", "issubclass", "len"})
+
 
 class ParseFilterSourceFilter:
     """Turn each step's live instance into an ``ast.FunctionDef``."""
@@ -179,7 +191,64 @@ class ParseFilterSourceFilter:
         # self is gone: its reads are now constants. The parameter keeps the name
         # that the author gave it; RewritePayloadOps follows that name.
         fn.args.args = fn.args.args[1:]
+        bindings = ParseFilterSourceFilter._module_bindings(inspect.getmodule(method))
+        if ParseFilterSourceFilter._check_answers(fn, type(predicate).__name__, bindings):
+            config = (*config, _ANSWER_CODE)
         return fn, config
+
+    @staticmethod
+    def _own_returns(fn: ast.FunctionDef) -> list:
+        """The return statements of ``fn`` itself, and not of a function inside it."""
+        found, pending = [], list(fn.body)
+        while pending:
+            node = pending.pop()
+            if isinstance(node, ast.Return):
+                found.append(node)
+            elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                pending.extend(ast.iter_child_nodes(node))
+        return found
+
+    @staticmethod
+    def _check_answers(fn: ast.FunctionDef, name: str, bindings: dict) -> bool:
+        """Check each answer that can be a coroutine. True when there is one to check."""
+        checked = False
+        for statement in ParseFilterSourceFilter._own_returns(fn):
+            if statement.value is None or ParseFilterSourceFilter._is_truth(statement.value, bindings):
+                continue
+            statement.value = ast.Call(func=ast.Name(id=_ANSWER, ctx=ast.Load()),
+                                       args=[statement.value, ast.Constant(value=name)], keywords=[])
+            checked = True
+        ast.fix_missing_locations(fn)
+        return checked
+
+    @staticmethod
+    def _is_truth(value: ast.expr, bindings: dict, seen: frozenset = frozenset()) -> bool:
+        """Whether an expression can only give an answer that nothing waits for. Its check would cost time
+        in each run, and a comparison is what most predicates are."""
+        def is_truth(inner: ast.expr) -> bool:
+            return ParseFilterSourceFilter._is_truth(inner, bindings, seen)
+
+        if isinstance(value, (ast.Compare, ast.Constant, ast.JoinedStr)):
+            return True
+        if isinstance(value, ast.UnaryOp):
+            return isinstance(value.op, ast.Not) or is_truth(value.operand)
+        if isinstance(value, ast.BoolOp):
+            # `a and b` gives a only when a counts as false, and then the Filter does not run.
+            return is_truth(value.values[-1]) if isinstance(value.op, ast.And) else all(map(is_truth, value.values))
+        if isinstance(value, ast.IfExp):
+            return is_truth(value.body) and is_truth(value.orelse)
+        if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name):
+            return False
+        called = value.func.id
+        helper = bindings.get(called)
+        if helper is None:
+            return called in _TRUTH_BUILTINS
+        if not isinstance(helper, ast.FunctionDef) or helper.decorator_list or called in seen:
+            return False
+        if any(isinstance(node, (ast.Yield, ast.YieldFrom)) for node in ast.walk(helper)):
+            return False
+        return all(answer.value is None or ParseFilterSourceFilter._is_truth(answer.value, bindings, seen | {called})
+                   for answer in ParseFilterSourceFilter._own_returns(helper))
 
     @staticmethod
     def _detect_dependencies(fn: ast.FunctionDef, obj, step_name: str) -> Tuple[tuple, tuple]:
