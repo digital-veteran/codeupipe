@@ -70,10 +70,12 @@ class BuildPipelineFilter:
         make = (_ASYNC_FILTERS if run_async else _FILTERS).get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown filter op {spec['op']!r}")
-        return make(spec)
+        made = make(spec)
+        return ops.AwaitedFilter(made) if spec.get("async") else made
 
     def tap(self, spec):
         make = _TAPS.get(spec["op"])
         if make is None:
             raise Unsupported(f"unknown tap op {spec['op']!r}")
-        return make(spec)
+        made = make(spec)
+        return ops.AwaitedTap(made) if spec.get("async") else made

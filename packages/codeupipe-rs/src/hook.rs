@@ -6,7 +6,7 @@ use crate::step_error::StepError;
 ///
 /// `step` is the label of the step, or `None` for the pipeline itself. A Hook
 /// reads the Payload and does not write to it.
-pub trait Hook<P = Payload> {
+pub trait Hook<P = Payload>: Send + Sync {
     /// Before a step, or before the pipeline starts (`step` is `None`).
     fn before(&self, _step: Option<&str>, _payload: &P) {}
 
