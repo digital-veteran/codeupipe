@@ -1,0 +1,43 @@
+# Swift
+
+The package is [codeupipe-swift](../../packages/codeupipe-swift/README.md). It
+needs Swift 6. The Swift code of this repository is one SwiftPM package, at the
+root, with no dependencies.
+
+## The runtime ([API.md](../API.md), "Runtimes")
+
+| | Swift |
+|---|---|
+| Package | `packages/codeupipe-swift`: the module `Codeupipe`, for Linux and for the systems of Apple |
+| Names | camelCase, as TypeScript |
+| Run | `run(p)` is sync, `runAsync(p)` is `async`. Each takes the caller's State too, as `state: &state` |
+| Absent | `get` gives nil for an absent key, and `Value.null` for a null value |
+| Label of a step | The name of the step's type, without its module |
+| A type of your own | A `Sendable` struct, then `PipelineOf<Order>`, and steps that are a `FilterOf` |
+
+- **Sync and async in one Pipeline.** `AsyncFilter`, `AsyncTap` and
+  `AsyncHook` have `async` methods. `run` refuses them before a step runs. A
+  Predicate is sync, as in Rust.
+- **Refused when added, at compile time.** A step has the type of its role, so
+  a closure is not a step and the arguments of `addValve` are in one order
+  only. A Tap, a Predicate and a Hook cannot write to the Payload.
+- **Numbers.** A value is null, a Bool, a Double, a String, a list or a map. An
+  Int becomes a Double.
+- **A failure is an Error that a step throws.** A trap, such as an index out of
+  range, ends the program, as it does in all Swift code. A `CancellationError`
+  ends an async run and is not a failure of a step.
+
+## The targets
+
+| Target | How it runs |
+|---|---|
+| `swift:run` | `run` of the runtime. SwiftPM builds the runner |
+| `swift:run_async` | `runAsync`, with async steps and sync steps in turn |
+
+With no arguments, `run.py` leaves them out when the machine has no `swift`.
+
+- **swift:run**: 45 pass, 0 fail, 9 unsupported
+- **swift:run_async**: 51 pass, 0 fail, 3 unsupported
+
+These are the numbers of Rust. `run` and `runAsync` each do not play the cases
+that need the other kind of run.
