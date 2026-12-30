@@ -34,11 +34,11 @@ jobs:
       - uses: actions/checkout@v5
       - run: >-
           swift format lint --strict --recursive Package.swift
-          packages/codeupipe-swift packages/codeupipe-syntax-swift
+          packages/codeupipe-swift packages/codeupipe-syntax-swift packages/codeupipe-lint-swift
           conformance/runners/swift
 
   conformance:
-    name: Conformance
+    name: Linter and conformance
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -47,5 +47,11 @@ jobs:
           python-version: "3.12"
       - name: Install the Python package, for the judge
         run: python -m pip install -e packages/codeupipe
+      - name: The linter on the Swift code of this repository
+        run: |
+          swift build --product codeupipe-lint
+          lint=.build/debug/codeupipe-lint
+          $lint --strict packages/codeupipe-swift/Examples packages/codeupipe-lint-swift conformance/runners/swift
+          $lint packages/codeupipe-swift/Sources packages/codeupipe-syntax-swift/Sources
       - name: Conformance
         run: python conformance/run.py swift:run swift:run_async
