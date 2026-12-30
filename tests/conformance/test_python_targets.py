@@ -38,9 +38,9 @@ def test_target_passes_every_case_it_can_express(report, target):
 def test_observable_export_is_judged_on_state_and_hooks_too(report):
     """static-observe exposes the State and the Hooks that the dynamic run does, so it passes
     each case outright, but for the one that asks for the State on the Pipeline object, and the
-    cases about what a sync ``run`` refuses, which it cannot express."""
+    cases that need an async run or a sync ``run`` beside one."""
     summary = report["targets"]["python:static-observe"]
     needs = [case for path in (CONFORMANCE / "cases").glob("*.json")
-             for case in json.loads(path.read_text()) if case.get("needs") == "sync_refusal"]
+             for case in json.loads(path.read_text()) if "needs" in case]
     assert summary["unsupported"] == len(needs), summary
     assert summary["pass"] == report["cases"] - len(NEEDS_A_PIPELINE_OBJECT) - len(needs), summary

@@ -1,8 +1,8 @@
 use codeupipe::{Filter, StepError};
-use quote::{format_ident, ToTokens};
+use quote::{format_ident, quote, ToTokens};
 use syn::spanned::Spanned;
 use syn::visit_mut::VisitMut;
-use syn::{FnArg, ImplItem, ImplItemFn, Item, Pat, Type, UseTree};
+use syn::{Expr, FnArg, ImplItem, ImplItemFn, Item, Pat, Stmt, Type, UseTree};
 
 use crate::compile_run::CompileRun;
 use crate::key_test::KeyTest;
@@ -55,26 +55,15 @@ impl LowerStepsFilter {
         }
     }
 
-    /// True when `impl <trait_name> for <type_name>` is in the paths.
-    fn has_impl(sources: &[Source], trait_name: &str, type_name: &str) -> bool {
-        sources
-            .iter()
-            .flat_map(|source| &source.tree.items)
-            .any(|item| {
-                matches!(item, Item::Impl(imp)
-                if Self::type_name(&imp.self_ty) == type_name
-                    && imp.trait_.as_ref().is_some_and(|(_, path, _)| {
-                        path.segments.last().is_some_and(|s| s.ident == trait_name)
-                    }))
-            })
-    }
-
-    /// The method of the role in `impl <Trait> for <step>`, with its file.
+    /// The method of the role in `impl <Trait> for <step>`, with its file. An
+    /// async step is in `AsyncFilter` or `AsyncTap`.
     fn method<'a>(sources: &'a [Source], step: &Step) -> Option<(&'a Source, &'a ImplItemFn)> {
-        let (trait_name, method) = match step.role {
-            Role::Filter => ("Filter", "call"),
-            Role::Predicate => ("Predicate", "test"),
-            Role::Tap => ("Tap", "observe"),
+        let (trait_name, method) = match (step.role, step.asynchronous) {
+            (Role::Filter, false) => ("Filter", "call"),
+            (Role::Filter, true) => ("AsyncFilter", "call"),
+            (Role::Predicate, _) => ("Predicate", "test"),
+            (Role::Tap, false) => ("Tap", "observe"),
+            (Role::Tap, true) => ("AsyncTap", "observe"),
         };
         sources.iter().find_map(|source| {
             source.tree.items.iter().find_map(|item| match item {
@@ -137,6 +126,38 @@ impl LowerStepsFilter {
         });
     }
 
+    /// The block of the future that an async method returns: its body is `Box::pin(async { ... })`, and
+    /// nothing else. The future is not made: its body becomes the body of an `async fn`.
+    fn future_body(path: &str, method: &ImplItemFn) -> Result<syn::Block, Refusal> {
+        let refused = || {
+            Refusal::new(
+                crate::place::Place::of(path, method.sig.span()),
+                "An async step that is not written as Box::pin(async { ... })",
+                "Give the method a body of Box::pin(async move { ... }), and nothing else",
+            )
+        };
+        let [Stmt::Expr(Expr::Call(made), None)] = method.block.stmts.as_slice() else {
+            return Err(refused());
+        };
+        let Expr::Path(func) = &*made.func else {
+            return Err(refused());
+        };
+        let names: Vec<String> = func
+            .path
+            .segments
+            .iter()
+            .map(|s| s.ident.to_string())
+            .collect();
+        let future = match made.args.first() {
+            Some(Expr::Async(future)) if made.args.len() == 1 => future,
+            _ => return Err(refused()),
+        };
+        if names != ["Box", "pin"] {
+            return Err(refused());
+        }
+        Ok(future.block.clone())
+    }
+
     fn lower(run: &mut CompileRun, step: &Step, name: String) -> Result<(), Refusal> {
         if let Some(test) = &step.key_test {
             Self::lower_key_test(run, step, test, name);
@@ -145,17 +166,6 @@ impl LowerStepsFilter {
         let sources = run.sources.clone();
         let Some((source, method)) = Self::method(&sources, step) else {
             let role = format!("{:?}", step.role);
-            let waits = format!("Async{role}");
-            if Self::has_impl(&sources, &waits, &step.type_name) {
-                return Err(Refusal::new(
-                    step.place.clone(),
-                    format!(
-                        "An async step, `{}`: a compiled run does not wait",
-                        step.type_name
-                    ),
-                    "Run the pipeline itself with run_async",
-                ));
-            }
             return Err(Refusal::new(
                 step.place.clone(),
                 format!(
@@ -164,6 +174,12 @@ impl LowerStepsFilter {
                 ),
                 "Give the file of each step",
             ));
+        };
+        // An async step is written `Box::pin(async { ... })`: its body is the block of the future.
+        let body = if step.asynchronous {
+            Self::future_body(&source.path, method)?
+        } else {
+            method.block.clone()
         };
         let payload = method.sig.inputs.iter().find_map(|input| match input {
             FnArg::Typed(typed) => match &*typed.pat {
@@ -197,7 +213,7 @@ impl LowerStepsFilter {
             shapes: ShapeScope::new(&step.settings),
             refusal: None,
         };
-        let mut block = method.block.clone();
+        let mut block = body;
         rewriter.visit_block_mut(&mut block);
         rewriter.check_left(block.to_token_stream());
         if let Some(refusal) = rewriter.refusal {
@@ -212,15 +228,16 @@ impl LowerStepsFilter {
         let payload = format_ident!("{}", payload);
         let function = format_ident!("{}", name);
         let doc = format!(" {}", step.type_name);
+        let asynchronous = step.asynchronous.then(|| quote!(async));
         let item: syn::ItemFn = match step.role {
             Role::Filter => {
-                syn::parse_quote!(#[doc = #doc] fn #function(#payload: &mut #data) -> Result<(), StepError> #block)
+                syn::parse_quote!(#[doc = #doc] #asynchronous fn #function(#payload: &mut #data) -> Result<(), StepError> #block)
             }
             Role::Predicate => {
                 syn::parse_quote!(#[doc = #doc] fn #function(#payload: &#data) -> bool #block)
             }
             Role::Tap => {
-                syn::parse_quote!(#[doc = #doc] fn #function(#payload: &#data) -> Result<(), StepError> #block)
+                syn::parse_quote!(#[doc = #doc] #asynchronous fn #function(#payload: &#data) -> Result<(), StepError> #block)
             }
         };
         for item in &source.tree.items {
