@@ -70,6 +70,11 @@ A step is made in the call that adds it: `this.addFilter(new X(...))`. The
 arguments are literals: text, numbers, `true`, `false`, `null`, and lists
 and objects of them.
 
+A plain `test` can still give a Promise (`return fetchFlag()`). The compiled
+code checks an answer that is not plainly a truth value, and fails with the
+`TypeError` of the pipeline. A comparison, `!` and `payload.has(key)` have no
+check, and cost nothing more.
+
 ## What is refused
 
 | Shape | What to do |

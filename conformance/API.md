@@ -102,6 +102,9 @@ How each runtime spells it is in "Runtimes".
   `AtLeastPredicate("qty", 10)`. Functions, lambdas and closures are not
   Predicates.
 - A Predicate reads the Payload and does not write to it.
+- A Predicate answers at once: `test` is never async. When the answer needs
+  async work, a Filter before the Valve does the work, and the Predicate
+  tests its result.
 - One Predicate can be used in many Valves.
 
 `KeyPredicate(key, type)` is true when the Payload has the key and the value
@@ -210,6 +213,12 @@ A step must have the method of its role. `add_filter` needs `call(payload)`,
 `test(payload)` and a Filter with `call(payload)`, and `add_pipeline` needs a
 Pipeline. A value without that method (a lambda, a plain function) is
 refused with a `TypeError` that names the method.
+
+A predicate whose `test` is async is refused with a `TypeError` too. A
+coroutine or a Promise counts as true, so the Filter would always run. When
+`test` only shows at run time that its answer must be waited for, the step
+fails with that error, and the Filter does not run. In Rust and Go the type
+of a Predicate allows only an immediate answer.
 
 ### What the linter flags
 

@@ -91,6 +91,36 @@ function settingsOf(made: Made, where: string): Map<string, Setting> {
   return settings;
 }
 
+const TRUTHS = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.InKeyword, ts.SyntaxKind.InstanceOfKeyword,
+]);
+
+/**
+ * Whether an expression can only give an answer that nothing waits for.
+ *
+ * Any other answer of a Predicate is checked when the code runs, as the
+ * pipeline does. A comparison, which most Predicates are, costs nothing more.
+ */
+function isTruth(node: ts.Expression, isHas: (node: ts.Expression) => boolean): boolean {
+  const inner = (next: ts.Expression) => isTruth(next, isHas);
+  if (ts.isParenthesizedExpression(node)) return inner(node.expression);
+  if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) return true;
+  if (ts.isPrefixUnaryExpression(node)) return node.operator === ts.SyntaxKind.ExclamationToken;
+  if (ts.isConditionalExpression(node)) return inner(node.whenTrue) && inner(node.whenFalse);
+  if (ts.isBinaryExpression(node)) {
+    const operator = node.operatorToken.kind;
+    // `a && b` gives a only when a counts as false, and then the Filter does not run.
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return inner(node.right);
+    if (operator === ts.SyntaxKind.BarBarToken) return inner(node.left) && inner(node.right);
+    return TRUTHS.has(operator);
+  }
+  return isHas(node);
+}
+
 /**
  * One step class as one plain function.
  *
@@ -226,6 +256,14 @@ export function lowerClass(made: Made, role: Role, name: string): LoweredFunctio
           "Use the Payload only through its operations, and return it");
       }
 
+      if (ts.isReturnStatement(node) && depth === 0 && role === "Predicate" && node.expression !== undefined) {
+        const isHas = (asked: ts.Expression) => ts.isCallExpression(asked) && ts.isPropertyAccessExpression(asked.expression)
+          && asked.expression.name.text === "has" && isData(asked.expression.expression);
+        if (!isTruth(node.expression, isHas)) {
+          const answer = visit(node.expression) as ts.Expression;
+          return factory.updateReturnStatement(node, call("cup_answer", undefined, [answer, factory.createStringLiteral(where)]));
+        }
+      }
       if (ts.isReturnStatement(node) && depth === 0 && role === "Filter") {
         returns += 1;
         if (node.expression === undefined || !isData(node.expression)) {

@@ -122,6 +122,50 @@ export class MainPipeline extends Pipeline {
   await assert.rejects(compiled.run({ bad: 1 }), { name: "RangeError", message: "bad input" });
 });
 
+test("a Predicate whose answer is a Promise fails as the pipeline does, and its Filter does not run", async () => {
+  const files = {
+    "later.ts": "export async function later() { return false; }\n",
+    "steps.ts": `import { later } from "./later.ts";
+export class AddFilter { call(payload) { return payload.insert("n", 1); } }
+export class LaterPredicate {
+  test(payload) {
+    if (payload.has("no")) return false;
+    return payload.get("early") === true || (payload.get("on") as boolean) && later();
+  }
+}
+`,
+    "pipeline.ts": PIPELINE_IMPORT + `import { AddFilter, LaterPredicate } from "./steps.ts";
+export class MainPipeline extends Pipeline {
+  constructor() { super(); this.addValve(new LaterPredicate(), new AddFilter()); }
+}
+`,
+  };
+  const compiled = await compileIn(files);
+  assert.deepEqual(await compiled.run({ no: 1 }), { no: 1 });
+  assert.deepEqual(await compiled.run({ early: true }), { early: true, n: 1 });
+  assert.deepEqual(await compiled.run({ on: false }), { on: false });
+  await assert.rejects(compiled.run({ on: true }), {
+    name: "TypeError",
+    message: "The test of LaterPredicate is async. A Predicate answers at once. "
+      + "Do the async work in a Filter before the Valve, and test its result.",
+  });
+});
+
+test("a comparison is not checked, because it is never a Promise", async () => {
+  const compiled = await compileIn({
+    "steps.ts": `export class AddFilter { call(payload) { return payload.insert("n", 1); } }
+export class IsBigPredicate { test(payload) { return payload.has("n") && !(payload.get("n") < 10); } }
+`,
+    "pipeline.ts": PIPELINE_IMPORT + `import { AddFilter, IsBigPredicate } from "./steps.ts";
+export class MainPipeline extends Pipeline {
+  constructor() { super(); this.addValve(new IsBigPredicate(), new AddFilter()); }
+}
+`,
+  });
+  assert.doesNotMatch(compiled.code, /cup_answer/);
+  assert.deepEqual(await compiled.run({ n: 20 }), { n: 1 });
+});
+
 test("an import of a step file is kept, relative to the compiled file", async () => {
   const compiled = await compileIn({
     "rates.ts": `export const RATES: Record<string, number> = { gold: 0.2 };\nexport function round(value: number): number { return Math.round(value * 100) / 100; }\n`,
