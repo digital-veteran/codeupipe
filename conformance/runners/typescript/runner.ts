@@ -44,6 +44,7 @@ import { RemoveFilter } from "./cup-ops/remove-filter.ts";
 import { SetFilter } from "./cup-ops/set-filter.ts";
 import { RunAgainFilter } from "./cup-ops/run-again-filter.ts";
 import { INNER_STATES, RUN_AGAIN, TAPS } from "./cup-ops/sink.ts";
+import { ToDictFilter } from "./cup-ops/to-dict-filter.ts";
 import { TruthyPredicate } from "./cup-ops/truthy-predicate.ts";
 
 type Spec = Record<string, any>;
@@ -63,6 +64,7 @@ function makeFilter(spec: Spec): Filter {
     case "mutate": return new MutateFilter(spec.key, spec.value);
     case "fail": return new FailFilter(spec.message);
     case "run_again": return new RunAgainFilter(spec.input);
+    case "to_dict": return new ToDictFilter(spec.to);
     default: throw new Unsupported(`unknown filter op '${spec.op}'`);
   }
 }
@@ -185,12 +187,13 @@ const CLASS_OF: Record<string, [string, string]> = {
   append: ["AppendFilter", "append-filter"], remove: ["RemoveFilter", "remove-filter"],
   merge: ["MergeFilter", "merge-filter"], has: ["HasFilter", "has-filter"], mutate: ["MutateFilter", "mutate-filter"],
   fail: ["FailFilter", "fail-filter"], run_again: ["RunAgainFilter", "run-again-filter"], record: ["RecordTap", "record-tap"], "tap:fail": ["FailTap", "fail-tap"],
+  to_dict: ["ToDictFilter", "to-dict-filter"],
   noop: ["NoopTap", "noop-tap"], equals: ["EqualsPredicate", "equals-predicate"], truthy: ["TruthyPredicate", "truthy-predicate"],
 };
 const ARGUMENTS: Record<string, string[]> = {
   set: ["key", "value"], copy: ["from", "to"], add: ["key", "by"], append: ["key", "value"], remove: ["key"],
   merge: ["value"], has: ["key", "to"], mutate: ["key", "value"], fail: ["message"], run_again: ["input"], record: ["key"],
-  "tap:fail": ["message"], noop: [], equals: ["key", "value"], truthy: ["key"],
+  "tap:fail": ["message"], to_dict: ["to"], noop: [], equals: ["key", "value"], truthy: ["key"],
 };
 
 /** The case as the source of a pipeline class: the form that the compiler reads. */

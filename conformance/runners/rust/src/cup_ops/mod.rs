@@ -21,6 +21,7 @@ mod remove_filter;
 mod run_again_filter;
 mod set_filter;
 pub mod sink;
+mod to_dict_filter;
 mod truthy_predicate;
 mod yield_once;
 
@@ -44,5 +45,6 @@ pub use record_tap::RecordTap;
 pub use remove_filter::RemoveFilter;
 pub use run_again_filter::RunAgainFilter;
 pub use set_filter::SetFilter;
+pub use to_dict_filter::ToDictFilter;
 pub use truthy_predicate::TruthyPredicate;
 pub use yield_once::YieldOnce;

@@ -5,7 +5,7 @@ This is the TypeScript runtime. It has no dependencies. The built JavaScript
 runs in a browser and in Node.
 
 It implements the same contract as the Python
-package, and the same conformance cases judge it (48 of the 51: the other three are about a sync `run`):
+package, and the same conformance cases judge it (50 of the 53: the other three are about a sync `run`):
 [conformance/API.md](../../conformance/API.md).
 
 The version is below 1.0: the package is not stable yet, and a new version
