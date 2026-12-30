@@ -17,7 +17,7 @@ There are two modes. Pick per pipeline:
 | State (executed, skipped, errors, timings) | no | yes, into the `state` dict |
 | Hooks | refused | yes, same order as dynamic |
 | layouts | `steps`, `inline` | `steps` only |
-| conformance | 11 pass, 16 partial (State/Hooks unobservable) | **27 / 27 pass** |
+| conformance | no case fails; those about State and Hooks are partial (not observable) | no case fails; one is partial, as compiled code has no Pipeline object to ask for its last State |
 | 10 filters, µs per run (dynamic: 4.92) | 0.84 steps, **0.58 inline** | 1.95 |
 | 10 filters + a Hook (dynamic: 5.96) | refused | 3.03 |
 
@@ -74,9 +74,37 @@ generated `run()` (scorecard findings F3–F8).
 | Type hints on a step (`Payload[Reads] -> Payload[Writes]`, hinted locals) | erased: compiled code carries no hints and never imports their names | `test_export_typed_steps` |
 | Payload ops `get insert remove merge has to_dict copy` | dict operations; a write is an in-place statement (`data[k] = v`) | `test_rewrite_payload_ops` |
 | The Payload parameter under any name (`call(self, order)`, `test(self, p)`) | the same, followed by its name: an unrelated local called `payload` stays separate | `test_export_parameter_name` |
+| Async step (async `call`, or async `observe` of a Tap), also in a Valve | an `async def` awaited in `run`, which is then `async def run` (below) | `test_export_async`, conformance |
+| Async Hook (a coroutine `before`, `after` or `on_error`), observable mode | awaited in `run` | `test_export_async` |
 
-Evidence: all 40 conformance cases for a compiled form, on both layouts (`python:static-steps`,
+Evidence: all 50 conformance cases for a compiled form, on both layouts (`python:static-steps`,
 `python:static-inline`), and the parity spike at 2400/2400 inputs.
+
+## Async steps
+
+A pipeline with an async step or an async Hook exports as
+**`async def run`**. It is called with `await` (or `asyncio.run`):
+
+```python
+import asyncio
+result = asyncio.run(run({"price": 100.0}))                 # fast
+result = asyncio.run(run(data, state=state, hooks=[h]))     # observable
+```
+
+- Each async `call` (and an async Tap's `observe`) is awaited in place. Sync
+  steps stay sync inside that run, as in the dynamic `run_async`.
+- Each Hook method is awaited when it is a coroutine. A sync Hook passed to
+  an async run is fine: its `None` return is not awaited.
+- A failing async Tap is contained as a sync one is (Plane B). A failing
+  async step raises, and `on_error` fires as for a sync failure.
+- A pipeline with no async step or Hook gets the sync form: `def run(data)`, no
+  `async`, no `await`.
+- Both layouts (`steps` and `inline`) support async steps. In `inline`, an
+  async step is always its own `async def`, awaited, so that its body keeps
+  the `await`s.
+
+The dynamic `run()` raises `AsyncStepInSyncRun` for such a pipeline: its
+`run_async()` is what the compiled `run` matches.
 
 ## What is refused
 
@@ -89,7 +117,7 @@ and the older shape tests beside it.
 | **Hooks**, in the fast mode | the fast code has no lifecycle to hook into | compile with `observe=True`, or remove them |
 | **Hooks on a nested pipeline**, in either mode | they belong to the inner run, which is flattened away | move them to the top-level pipeline |
 | `observe=True` with `lowering="inline"` (`ValueError`) | inline writes the payload in place, so a Hook holding it would see later steps' writes | use the default `steps` layout |
-| **Async steps** (async `call`/`observe`, Valve around one, async `test`) | static `run` is sync, as the dynamic `run` is: it raises `AsyncStepInSyncRun` on the same pipeline | make the step sync |
+| **An async predicate** (a coroutine `test`) | a Predicate answers at once, and `add_valve` refuses one too | make the predicate sync, and read what it needs in a Filter before the Valve |
 | **`payload.trace_id`, `payload.lineage`, `payload.with_trace`** | a plain dict carries neither | keep the step dynamic |
 | any other attribute of the Payload parameter (`payload._data`, `order.price` on a type of your own, ...) | same: only the operations above have a dict form. The refusal names the parameter as the step wrote it | use a compilable operation, or keep a step over a type of your own dynamic |
 | callables or objects on `self` (filter or predicate), steps writing `self.x` | no source or literal to compile in | literal settings (predicates and filters are module-level classes anyway: the runtime refuses anything else) |
@@ -117,7 +145,7 @@ state["executed"], state["skipped"], state["errors"], state["timings"], state["t
 ```
 
 It reproduces the dynamic run's observable behaviour exactly, and the
-`python:static-observe` conformance target checks it on the same 40 cases:
+`python:static-observe` conformance target checks it on the same 50 cases:
 
 - **State** is written into the `state` dict you pass (reset each run):
   `executed`, `skipped`, `errors` as `(name, error)`, `timings` (only with

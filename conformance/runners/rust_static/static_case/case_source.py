@@ -53,6 +53,8 @@ class CaseSource:
                 self.learn(step["key"], "any")
             elif op == "has":
                 self.learn(step["to"], "bool")
+            elif op == "to_dict":
+                self.learn(step["to"], "any")
             elif op == "merge":
                 for key, value in step["value"].items():
                     self.learn(key, self.literal.kind(value))
@@ -97,6 +99,9 @@ class CaseSource:
             body = f"payload.insert({text(spec['to'])}, payload.has({text(spec['key'])}));"
         elif op == "merge":
             body = self.merge(spec["value"])
+        elif op == "to_dict":
+            body = (f"let snapshot = payload.to_dict();\n"
+                    f"        payload.insert({text(spec['to'])}, snapshot);")
         elif op == "copy":
             body = self.copy(spec["from"], spec["to"])
         else:

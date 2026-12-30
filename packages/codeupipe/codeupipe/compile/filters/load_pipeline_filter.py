@@ -86,12 +86,6 @@ class LoadPipelineFilter:
                     suggestion="Only filter, tap, and valve steps are exportable in M1.",
                 )
 
-            method = getattr(source_instance, "observe" if kind == "tap" else "call", None)
-            if _is_async(method):
-                raise _refuse(name, "AsyncFunctionDef",
-                              "Static run() is sync, as the dynamic run() is (it raises "
-                              "AsyncStepInSyncRun here). Make the step sync to export it.")
-
             steps.append(
                 StepIR(
                     name=name,
@@ -105,7 +99,9 @@ class LoadPipelineFilter:
             step_instances.append(source_instance)
             step_predicates.append(predicate)
 
-        pipeline_ir = PipelineIR(steps=steps, meta=PipelineMeta(pattern=pattern, source_hint="cup"))
+        async_hooks = any(LoadPipelineFilter._hook_is_async(hook) for hook in getattr(pipeline, "_hooks", ()))
+        pipeline_ir = PipelineIR(steps=steps, meta=PipelineMeta(pattern=pattern, source_hint="cup"),
+                                 async_hooks=async_hooks)
         result = (
             payload.insert("pipeline_ir", pipeline_ir)
             .insert("step_instances", step_instances)
@@ -113,6 +109,11 @@ class LoadPipelineFilter:
             .insert("source_hooks", tuple(type(h).__name__ for h in getattr(pipeline, "_hooks", ())))
         )
         return result
+
+    @staticmethod
+    def _hook_is_async(hook) -> bool:
+        """A Hook with a coroutine method runs in an async ``run`` (the emitted code awaits it)."""
+        return any(_is_async(getattr(hook, method, None)) for method in ("before", "after", "on_error"))
 
     @staticmethod
     def _check_pipeline(pipeline, name: str, allow_hooks: bool = False) -> None:
