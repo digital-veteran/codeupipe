@@ -1,0 +1,51 @@
+name: Swift
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux, os: ubuntu-latest}
+          # The Intel machines: those with Apple silicon (macos-latest) were often not free.
+          - {name: macOS, os: macos-26-intel}
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - name: Build and test
+        run: swift test
+
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    # The formatter is that of one Swift version.
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v5
+      - run: >-
+          swift format lint --strict --recursive Package.swift
+          packages/codeupipe-swift packages/codeupipe-syntax-swift
+          conformance/runners/swift
+
+  conformance:
+    name: Conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the Python package, for the judge
+        run: python -m pip install -e packages/codeupipe
+      - name: Conformance
+        run: python conformance/run.py swift:run swift:run_async
