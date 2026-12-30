@@ -25,8 +25,8 @@ its baseline, in either direction: slower is a regression, and faster means
 the baseline is out of date and must be recorded again, or the next
 regression would hide inside the gain. A baseline is kept for each Python
 version (bench/baseline.json), because interpreters differ in what they make
-fast. The Rust and Go runs do not depend on Python, so each has one
-baseline, under "rust" and "go". --record replaces only the targets that it
+fast. The runs of the other languages do not depend on Python, so each
+language has one baseline, such as "rust". --record replaces only the targets that it
 measured.
 """
 
@@ -49,6 +49,7 @@ BENCH_TARGETS = {
     "python:static-observe": ("python:static-observe", "bench:static-observe"),
     "rust:run": ("rust:run", "bench:run"),
     "go:run": ("go:run", "bench:run"),
+    **{name: (name, spec["bench"]) for name, spec in conformance.TARGETS.items() if "bench" in spec},
 }
 
 
@@ -73,10 +74,10 @@ def load_baseline():
 # cup: allow-plain the speed check of the conformance suite: it times the scenarios and compares them with the baseline
 def baseline_key(target, python):
     """Where the baseline of ``target`` is kept. A Python target is kept per
-    Python version; the Rust and Go runs do not depend on Python, and each
-    has its own."""
+    Python version; the runs of the other languages do not depend on Python,
+    and each language has its own."""
     runtime = target.split(":")[0]
-    return runtime if runtime in ("rust", "go") else python
+    return python if runtime == "python" else runtime
 
 
 # cup: allow-plain the speed check of the conformance suite: it times the scenarios and compares them with the baseline
