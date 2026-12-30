@@ -1,0 +1,40 @@
+{
+ "lang": "kotlin",
+ "tools": [
+  "gradle",
+  "java"
+ ],
+ "cmd": [
+  "sh",
+  "-c",
+  "gradle --quiet --console=plain -p {repo} :codeupipe-add-kt:installDist >/dev/null && exec {repo}/packages/codeupipe-add-kt/build/install/cup-add/bin/cup-add \"$@\"",
+  "cup-add"
+ ],
+ "env": {},
+ "setup": {
+  "settings.gradle.kts": "pluginManagement {\n    repositories {\n        gradlePluginPortal()\n        mavenCentral()\n    }\n}\nrootProject.name = \"the-project\"\n",
+  "build.gradle.kts": "plugins { kotlin(\"jvm\") version \"2.2.21\" }\nrepositories { mavenCentral() }\ndependencies {\n    implementation(files(\"{repo}/packages/codeupipe-kt/build/libs/codeupipe-kt-0.1.0.jar\"))\n    testImplementation(kotlin(\"test\"))\n}\nkotlin {\n    compilerOptions { allWarningsAsErrors = true }\n    sourceSets.main { kotlin.srcDir(\"src/pricing\") }\n}\ntasks.test {\n    useJUnitPlatform()\n    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }\n}\n"
+ },
+ "lint": [
+  {
+   "cmd": [
+    "sh",
+    "-c",
+    "gradle --quiet --console=plain -p {repo} :codeupipe-lint-kt:installDist >/dev/null && exec {repo}/packages/codeupipe-lint-kt/build/install/codeupipe-lint/bin/codeupipe-lint --strict \"$@\"",
+    "codeupipe-lint",
+    "{component}"
+   ],
+   "env": {}
+  }
+ ],
+ "test": {
+  "cmd": [
+   "gradle",
+   "--console=plain",
+   "test",
+   "--tests",
+   "*{test_stem}"
+  ],
+  "env": {}
+ }
+}

@@ -1,8 +1,9 @@
 # Kotlin
 
 The packages are [codeupipe-kt](../../packages/codeupipe-kt/README.md),
-[codeupipe-lint-kt](../../packages/codeupipe-lint-kt/README.md) and
-[codeupipe-compile-kt](../../packages/codeupipe-compile-kt/README.md). They need
+[codeupipe-lint-kt](../../packages/codeupipe-lint-kt/README.md),
+[codeupipe-compile-kt](../../packages/codeupipe-compile-kt/README.md) and
+[codeupipe-add-kt](../../packages/codeupipe-add-kt/README.md). They need
 Java 17 and Gradle 8. The Kotlin code of this repository is one Gradle build, at
 the root.
 
@@ -48,3 +49,18 @@ no `gradle` or `java`.
 These are the numbers of Rust. `run` and `runAsync` each do not play the cases
 that need the other kind of run. Compiled code has no `run` that could refuse
 an async step, and no Pipeline object that gives its last State.
+
+## `codeupipe add` ([ADD.md](../ADD.md))
+
+`kotlin:add` passes the 47 cases of [add/cases.json](../add/cases.json).
+
+| | Kotlin |
+|---|---|
+| Component | `<dir>/DiscountFilter.kt`. The default `dir` is `src/main/kotlin` |
+| Test | `src/test/kotlin/<package>/DiscountFilterTest.kt`, with `kotlin.test` |
+| Import | The package: the path after `src/main/kotlin/` (or another `src/<set>/kotlin/`), or after `src/` |
+| Filter | `class DiscountFilter : Filter` with `override fun call(payload: Payload)` |
+| Pipeline | `class PricingPipeline : Pipeline()`, which adds its steps in an `init` block |
+| Step in a layout | `addFilter(DiscountFilter())` |
+| Nested pipeline in a layout | `addPipeline(CleanPipeline())` |
+| Layout reader | `snakeyaml`, from Maven Central |
