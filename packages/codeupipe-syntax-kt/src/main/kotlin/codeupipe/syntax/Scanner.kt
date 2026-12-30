@@ -110,7 +110,9 @@ class Scanner(private val source: Source) {
         while (i < limit) {
             if (at(i).at(";", ",", ")", "]", "}")) return i
             if (i > from && source.startsLine(i) && !goesOn(i)) return i
-            i = source.after(i)
+            // The commas of "mapOf<String, Any?>(..)" do not end it. "a < b" has a space.
+            val typed = i > from && at(i).at("<") && at(i).offset == at(i - 1).end
+            i = if (typed) afterAngles(i).coerceAtLeast(i + 1) else source.after(i)
         }
         return limit
     }
@@ -169,7 +171,8 @@ class Scanner(private val source: Source) {
             token.at("fun") -> return function(start, i, modifiers, limit).also(body.functions::add).all.last
             token.at("val", "var") -> return variable(start, i, modifiers, limit).also(body.variables::add).all.last
             token.at("typealias") -> {
-                val end = afterExpression(i, limit)
+                val equals = (i until limit).firstOrNull { at(it).at("=") } ?: i
+                val end = afterType(equals + 1, limit)
                 body.aliases.add(Alias(at(i + 1).text, Range(start, end)))
                 return end
             }

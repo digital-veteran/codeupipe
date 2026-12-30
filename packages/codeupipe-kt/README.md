@@ -7,8 +7,8 @@ library of Kotlin.
 It implements the same contract as the other packages:
 [conformance/API.md](../../conformance/API.md), and passes its conformance
 cases, sync and async (`python conformance/run.py kotlin:run kotlin:run_async`).
-Its linter is [codeupipe-lint for Kotlin](../codeupipe-lint-kt/README.md). It has
-no compiler yet.
+Its linter is [codeupipe-lint for Kotlin](../codeupipe-lint-kt/README.md), and
+its compiler is [codeupipe-compile for Kotlin](../codeupipe-compile-kt/README.md).
 
 The version is below 1.0: the package is not stable yet, and a new version
 can change in a way that is not compatible.
