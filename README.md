@@ -28,7 +28,7 @@ If you know Unix, these are close to things you know.
 | Hook | A git hook: code that runs before and after a step |
 | State | `$?` and `PIPESTATUS` |
 
-This repository has fifteen packages.
+This repository has sixteen packages.
 
 | Package | Contents | Reference |
 |---|---|---|
@@ -43,6 +43,7 @@ This repository has fifteen packages.
 | `codeupipe` for Go | The eight primitives, 0.1.0. No dependencies | [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) |
 | `codeupipe-lint` for Go | A linter for pipeline code in Go, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-go/README.md](packages/codeupipe-lint-go/README.md) |
 | `codeupipe-compile` for Go | Writes a pipeline as plain Go: a struct and functions, with no codeupipe. No dependencies | [packages/codeupipe-compile-go/README.md](packages/codeupipe-compile-go/README.md) |
+| `codeupipe` for C++ | The eight primitives, 0.1.0, for C++20. Headers only. No dependencies | [packages/codeupipe-cpp/README.md](packages/codeupipe-cpp/README.md) |
 | `codeupipe-add` for Python, TypeScript, Rust and Go | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
 
 ## Install
@@ -102,6 +103,10 @@ The Go package is new too, version `0.1.0` on the same terms. No version is
 tagged yet:
 [packages/codeupipe-go/README.md](packages/codeupipe-go/README.md) says how to
 use it from the `main` branch.
+
+The C++ package is new too, version `0.1.0` on the same terms:
+[packages/codeupipe-cpp/README.md](packages/codeupipe-cpp/README.md) says how to
+use it with CMake.
 
 ## Example
 
@@ -223,6 +228,8 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-go/` | The Go runtime, with its tests and its example. A Go module of its own |
 | `packages/codeupipe-lint-go/` | The Go linter, with its tests. A Go module of its own |
 | `packages/codeupipe-compile-go/` | The Go compiler, with its tests. A Go module of its own |
+| `packages/codeupipe-cpp/` | The C++ runtime, with its tests and its example. A CMake project |
+| `packages/codeupipe-syntax-cpp/` | The reader of JSON for the C++ conformance runner |
 | `packages/codeupipe-add`, `-add-ts`, `-add-rs`, `-add-go` | `codeupipe add` in each language, judged by `python conformance/add.py` |
 | `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark |
 | `tests/` | The tests for the two Python packages |
@@ -249,8 +256,11 @@ its own compiler. Rust is the third
 its own compiler; its plan is [docs/rust-plan.md](docs/rust-plan.md). Go is
 the fourth ([packages/codeupipe-go/](packages/codeupipe-go/)), with its own
 linter and its own compiler; its plan is
-[docs/go-plan.md](docs/go-plan.md). A runtime in another language must
-implement the contract and add a conformance runner.
+[docs/go-plan.md](docs/go-plan.md). C++ is the fifth
+([packages/codeupipe-cpp/](packages/codeupipe-cpp/)), with no linter and no
+compiler yet. A runtime in another language must implement the contract and
+add a conformance runner:
+[conformance/languages/](conformance/languages/README.md).
 
 ## License
 

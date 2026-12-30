@@ -1,0 +1,7 @@
+{
+ "cpp:run": {
+  "cmd": ["{python}", "{repo}/conformance/runners/cpp/runner.py", "run"],
+  "tools": ["cmake"],
+  "bench": "bench:run"
+ }
+}

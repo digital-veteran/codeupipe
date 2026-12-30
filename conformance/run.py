@@ -8,7 +8,7 @@
 
 With no arguments, the TypeScript target runs only when the machine has
 Node 22.18 or later, the Rust target only when it has cargo, and the Go
-target only when it has go. A target that is named and cannot run is a
+target only when it has go. A target of languages/ needs its tools. A target that is named and cannot run is a
 failure.
 
 A runner executes cases and reports what happened. Only this file decides
@@ -23,6 +23,7 @@ Result per case and target:
                  nested pipeline); reported, never counted as a pass
 """
 
+import json
 import os
 import pathlib
 import sys
@@ -110,6 +111,20 @@ TARGETS = {
     "go:run": _go("run"),
     "go:static": _go_static(),
 }
+
+
+# cup: allow-plain reads the files of conformance/languages/ before the pipeline runs
+def _languages():
+    """The targets of the languages that have a file in languages/. See languages/README.md."""
+    found = {}
+    for path in sorted((HERE / "languages").glob("*.json")):
+        for name, spec in json.loads(path.read_text(encoding="utf-8")).items():
+            cmd = [part.replace("{repo}", str(REPO)).replace("{python}", sys.executable) for part in spec["cmd"]]
+            found[name] = {**spec, "cmd": cmd, "env": {}, "cwd": REPO}
+    return found
+
+
+TARGETS.update(_languages())
 
 # A static target runs a compile package, which must be there. TypeScript: its
 # dependencies installed (npm ci at the repository root) and the built core

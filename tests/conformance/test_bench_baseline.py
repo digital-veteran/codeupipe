@@ -66,7 +66,7 @@ def test_the_baseline_file_holds_a_ratio_for_every_number():
     baseline = bench.load_baseline()
     assert baseline, "run: python conformance/bench.py --record"
     for key, recorded in baseline.items():
-        runtime = key if key in ("rust", "go") else "python"   # the other keys are Python versions
+        runtime = "python" if key[0].isdigit() else key   # the other keys are Python versions
         want = {target for target in bench.BENCH_TARGETS if target.split(":")[0] == runtime}
         assert set(recorded["relative"]) == want, key
         for target, row in recorded["relative"].items():
