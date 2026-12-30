@@ -28,7 +28,7 @@ If you know Unix, these are close to things you know.
 | Hook | A git hook: code that runs before and after a step |
 | State | `$?` and `PIPESTATUS` |
 
-This repository has twenty-three packages.
+This repository has twenty-four packages.
 
 | Package | Contents | Reference |
 |---|---|---|
@@ -49,6 +49,7 @@ This repository has twenty-three packages.
 | `codeupipe` for Kotlin | The eight primitives, 0.1.0, for the JVM. Sync and async. No dependencies | [packages/codeupipe-kt/README.md](packages/codeupipe-kt/README.md) |
 | `codeupipe-lint` for Kotlin | A linter for pipeline code in Kotlin, for the rules that the compiler does not check. No dependencies | [packages/codeupipe-lint-kt/README.md](packages/codeupipe-lint-kt/README.md) |
 | `codeupipe-compile` for Kotlin | Writes a pipeline as plain Kotlin: a data class and the classes of the steps, with no codeupipe. No dependencies | [packages/codeupipe-compile-kt/README.md](packages/codeupipe-compile-kt/README.md) |
+| `codeupipe` for Swift | The eight primitives, 0.1.0, for Swift 6. Sync and async. No dependencies | [packages/codeupipe-swift/README.md](packages/codeupipe-swift/README.md) |
 | `codeupipe-add` for Python, TypeScript, Rust, Go, C++ and Kotlin | `codeupipe add`: makes the files of a component, ready for the linter and a first failing test | [conformance/ADD.md](conformance/ADD.md) |
 
 ## Install
@@ -117,6 +118,10 @@ The Kotlin package is new too, version `0.1.0` on the same terms. It is not on
 Maven Central yet:
 [packages/codeupipe-kt/README.md](packages/codeupipe-kt/README.md) says how to
 use it with Gradle.
+
+The Swift package is new too, version `0.1.0` on the same terms:
+[packages/codeupipe-swift/README.md](packages/codeupipe-swift/README.md) says how
+to use it with SwiftPM.
 
 ## Example
 
@@ -246,6 +251,8 @@ An editable install needs pip 21.3 or later.
 | `packages/codeupipe-lint-kt/` | The Kotlin linter, with its tests |
 | `packages/codeupipe-compile-kt/` | The compiler from Kotlin to plain Kotlin, with its tests |
 | `packages/codeupipe-syntax-kt/` | The reader of Kotlin source and of JSON, for the linter, the compiler, `codeupipe add` and the Kotlin conformance runner |
+| `packages/codeupipe-swift/` | The Swift runtime, with its tests and its examples. The Swift code is one SwiftPM package, with `Package.swift` at the root |
+| `packages/codeupipe-syntax-swift/` | The reader of JSON for the Swift conformance runner |
 | `packages/codeupipe-add`, `-add-ts`, `-add-rs`, `-add-go`, `-add-cpp`, `-add-kt` | `codeupipe add` in each language, judged by `python conformance/add.py` |
 | `conformance/` | The contract ([API.md](conformance/API.md)), the cases, the runners, the benchmark |
 | `tests/` | The tests for the two Python packages |
@@ -276,7 +283,9 @@ linter and its own compiler; its plan is
 ([packages/codeupipe-cpp/](packages/codeupipe-cpp/)), with its own linter
 and its own compiler. Kotlin is the sixth
 ([packages/codeupipe-kt/](packages/codeupipe-kt/)), with its own linter and
-its own compiler. A runtime in another language must implement the contract and
+its own compiler. Swift is the seventh
+([packages/codeupipe-swift/](packages/codeupipe-swift/)), with no linter and no
+compiler yet. A runtime in another language must implement the contract and
 add a conformance runner:
 [conformance/languages/](conformance/languages/README.md).
 
