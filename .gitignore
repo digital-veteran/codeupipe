@@ -10,6 +10,11 @@ packages/*/build/
 .kotlin/
 conformance/runners/kotlin/build/
 
+# Swift
+.build/
+.swiftpm/
+/Package.resolved
+
 conformance/results/
 .venv-*/
 scorecard/results/
