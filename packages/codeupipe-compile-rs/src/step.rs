@@ -20,6 +20,8 @@ pub struct Step {
     pub settings: Vec<(String, Expr)>,
     /// What it asks, when the step is a `KeyPredicate`.
     pub key_test: Option<KeyTest>,
+    /// True when the step is an `AsyncFilter` or an `AsyncTap`: its method is `async`.
+    pub asynchronous: bool,
     pub place: Place,
 }
 
