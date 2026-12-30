@@ -1,7 +1,8 @@
 # C++
 
-The package is [codeupipe-cpp](../../packages/codeupipe-cpp/README.md). It
-needs C++20 and CMake.
+The packages are [codeupipe-cpp](../../packages/codeupipe-cpp/README.md) and
+[codeupipe-lint-cpp](../../packages/codeupipe-lint-cpp/README.md). They need
+C++20 and CMake.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
 
@@ -12,6 +13,7 @@ needs C++20 and CMake.
 | Run | `run(p)` is sync, and `run(p, state)` for the caller's State. There is no async run |
 | Absent | `get` gives a null `Value`, for an absent key and for a JSON null; `has` tells them apart |
 | Label of a step | The name of the step's class, from `typeid`, without its namespace |
+| Linter | `packages/codeupipe-lint-cpp` |
 | A type of your own | A type with `copy() const`, then `PipelineOf<Order>`, `FilterOf<Order>` |
 
 - **No async run.** C++20 has coroutines and no standard task type or event
