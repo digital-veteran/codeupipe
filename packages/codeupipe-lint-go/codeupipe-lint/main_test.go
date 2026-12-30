@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -45,6 +46,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	binary = filepath.Join(dir, "codeupipe-lint")
+	if runtime.GOOS == "windows" {
+		binary += ".exe" // Windows runs no file without it
+	}
 	build := exec.Command("go", "build", "-o", binary, ".")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
@@ -159,6 +163,26 @@ func TestExcludeAndDisable(t *testing.T) {
 	}
 	if got := execute(t, dir, "--disable", "CUP-I007", "."); got.code != 1 {
 		t.Fatalf("disable another rule: exit %d, want 1", got.code)
+	}
+}
+
+// A glob is written with "/" on every system, or with the separator of the
+// system.
+func TestExcludeADirectory(t *testing.T) {
+	dir := writeProject(t, nil)
+	if err := os.Mkdir(filepath.Join(dir, "generated"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "generated", "broken.go"), []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := execute(t, dir, dir); got.code != 1 {
+		t.Fatalf("with no exclude: exit %d, want 1", got.code)
+	}
+	for _, glob := range []string{"*/generated/*", filepath.Join("*", "generated", "*")} {
+		if got := execute(t, dir, "--exclude", glob, dir); got.code != 0 {
+			t.Errorf("--exclude %s: exit %d: %s", glob, got.code, got.out)
+		}
 	}
 }
 
