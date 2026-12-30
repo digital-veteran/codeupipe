@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(not conformance_run._node_runs_typescript(),
 
 
 def test_typescript_passes_every_case(tmp_path):
-    cases = [case for case in conformance_run.load_cases() if "needs" not in case]
+    cases = [case for case in conformance_run.load_cases() if case.get("needs") in (None, "async_steps")]
     results, error = conformance_run.run_target(
         "typescript:run", conformance_run.TARGETS["typescript:run"], cases)
     assert error is None, error

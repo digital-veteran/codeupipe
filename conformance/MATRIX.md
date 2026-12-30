@@ -10,6 +10,8 @@ TypeScript run and its compiled form, the Rust run, async run and compiled
 form, and the Go run. Three cases (`run/refuses-…`) are about a sync `run`
 that refuses async work: only `python:run` and `rust:run` have one, so the
 others show ➖.
+Eight more (`async/…`) have an async step or an async Hook, and need a run
+that waits.
 
 The fast modes (`python:static-steps`, `python:static-inline`,
 `typescript:static`) expose no State or Hooks, so they pass those cases as
@@ -21,6 +23,14 @@ function and has no such object. See
 
 | case | python:run | python:run_async | python:static-steps | python:static-inline | python:static-observe | typescript:run | typescript:static | rust:run | rust:run_async | rust:static | go:run |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| `async/filter-waits-then-a-sync-filter-runs` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| `async/failing-async-filter-stops-the-run` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| `async/valve-around-an-async-filter-runs-when-true` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| `async/valve-around-an-async-filter-skips-when-false` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| `async/async-tap-failure-is-recorded-and-the-run-goes-on` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| `async/async-hook-sees-each-step` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| `async/async-hook-is-told-of-a-failing-async-step` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| `async/nested-pipeline-with-an-async-step-runs-in-place` | ➖ | ✅ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
 | `hook/lifecycle-on-success` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ |
 | `hook/on-error-when-a-filter-fails` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ |
 | `hook/not-notified-of-a-tap-failure` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ |
@@ -65,16 +75,16 @@ function and has no such object. See
 | `valve/sees-upstream-changes` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ |
 | `valve/independent-gates` | ✅ | ✅ | ✅* | ✅* | ✅ | ✅ | ✅* | ✅ | ✅ | ✅ | ✅ |
 
-- **python:run**: 43 pass, 0 pass*, 0 fail, 0 unsupported
-- **python:run_async**: 40 pass, 0 pass*, 0 fail, 3 unsupported
-- **python:static-steps**: 13 pass, 27 pass*, 0 fail, 3 unsupported
-- **python:static-inline**: 13 pass, 27 pass*, 0 fail, 3 unsupported
-- **python:static-observe**: 39 pass, 1 pass*, 0 fail, 3 unsupported
-- **typescript:run**: 40 pass, 0 pass*, 0 fail, 3 unsupported
-- **typescript:static**: 13 pass, 27 pass*, 0 fail, 3 unsupported
-- **rust:run**: 43 pass, 0 pass*, 0 fail, 0 unsupported
-- **rust:run_async**: 40 pass, 0 pass*, 0 fail, 3 unsupported
-- **rust:static**: 39 pass, 0 pass*, 0 fail, 4 unsupported
-- **go:run**: 40 pass, 0 pass*, 0 fail, 3 unsupported
+- **python:run**: 43 pass, 0 pass*, 0 fail, 8 unsupported
+- **python:run_async**: 48 pass, 0 pass*, 0 fail, 3 unsupported
+- **python:static-steps**: 13 pass, 27 pass*, 0 fail, 11 unsupported
+- **python:static-inline**: 13 pass, 27 pass*, 0 fail, 11 unsupported
+- **python:static-observe**: 39 pass, 1 pass*, 0 fail, 11 unsupported
+- **typescript:run**: 48 pass, 0 pass*, 0 fail, 3 unsupported
+- **typescript:static**: 13 pass, 27 pass*, 0 fail, 11 unsupported
+- **rust:run**: 43 pass, 0 pass*, 0 fail, 8 unsupported
+- **rust:run_async**: 48 pass, 0 pass*, 0 fail, 3 unsupported
+- **rust:static**: 47 pass, 0 pass*, 0 fail, 4 unsupported
+- **go:run**: 40 pass, 0 pass*, 0 fail, 11 unsupported
 
 ✅* passed everything the target can observe; it does not expose State or Hooks (the fast mode). ➖ the target cannot express the case.

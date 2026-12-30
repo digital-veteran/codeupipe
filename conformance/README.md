@@ -106,11 +106,15 @@ Three more keys are for the cases about State and runs that overlap:
   compiled form is a function and has no Pipeline object, so it cannot
   show this.
 
-An async step is a filter step with `"async": true`, and an async Hook is
-`"hooks": "async"`. A case with
-`"needs": "sync_refusal"` is about what `run` refuses, so the judge plays it
-only on the targets that have a sync `run` beside `run_async`: `python:run`
-and `rust:run`. The others show ➖.
+An async step is a filter or a tap with `"async": true`, also the filter of a
+valve, and an async Hook is `"hooks": "async"`. The runner makes a step that
+waits before it does the same. A case can say what it `needs`, and the judge
+plays it only on the targets that have it. The others show ➖:
+
+- `"needs": "async_steps"`: a run that waits. `python:run_async`,
+  `typescript:run`, `rust:run_async` and `rust:static` have it.
+- `"needs": "sync_refusal"`: a sync `run` beside `run_async`, for what `run`
+  refuses. `python:run` and `rust:run` have it.
 
 Every case also checks, implicitly, that **the caller's input was not mutated**.
 Numbers compare as JSON numbers (`1 == 1.0`), but `true` is never `1`.
