@@ -26,6 +26,15 @@ test("two components with one type name are refused", () => {
   })), /Two components are DiscountFilter: Discount and DiscountFilter/);
 });
 
+test("components beside the tests have paths of their own, also with a name that starts with Test", () => {
+  const out = new NameComponentsFilter().call(new Payload({
+    directory: "tests", components: [{ ...BASE, kind: "filter", name: "Discount" }, { ...BASE, kind: "filter", name: "TestDiscount" }],
+  }));
+  const files = out.get<Array<{ component_path: string; test_path: string }>>("components", []).flatMap((one) => [one.component_path, one.test_path]);
+  assert.deepEqual(files, ["tests/discount-filter.ts", "tests/discount-filter.test.ts",
+    "tests/test-discount-filter.ts", "tests/test-discount-filter.test.ts"]);
+});
+
 test("two components with one file are refused", () => {
   assert.throws(() => new NameComponentsFilter().call(new Payload({
     directory: ".", components: [{ ...BASE, kind: "filter", name: "HTTPGet" }, { ...BASE, kind: "filter", name: "HttpGet" }],

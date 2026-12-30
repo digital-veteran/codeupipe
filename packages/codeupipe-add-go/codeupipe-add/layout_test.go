@@ -83,6 +83,16 @@ func TestLayoutKeepsEachFileAndNamesAPipelineWhoseStepsChanged(t *testing.T) {
 	same(t, grown.Get("stale"), []string{"src/pricing/clean_pipeline.go"})
 }
 
+func TestComponentsBesideTheTestsHaveFilesOfTheirOwn(t *testing.T) {
+	out, refusal := runLayoutIn(t, t.TempDir(), "lang: go\nroot: tests\ncomponents:\n"+
+		"  - {kind: filter, name: Discount}\n  - {kind: filter, name: TestDiscount}\n")
+	if refusal != nil {
+		t.Fatal(refusal.Message)
+	}
+	same(t, out.Get("written"), []string{"tests/discount_filter.go", "tests/discount_filter_test.go",
+		"tests/test_discount_filter.go", "tests/test_discount_filter_test.go"})
+}
+
 func TestLayoutReadsJSON(t *testing.T) {
 	out, refusal := runLayoutIn(t, t.TempDir(), `{"lang": "go", "components": [{"kind": "tap", "name": "Audit"}]}`)
 	if refusal != nil {

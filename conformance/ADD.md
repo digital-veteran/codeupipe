@@ -105,7 +105,8 @@ Go keeps a test beside its source; that is the rule of the language. The
 other languages keep the tests in `tests/` at the root, as this repository
 does. The command makes a directory that does not exist. Python and Rust name
 the directory in an import, so they refuse (exit 2) one that cannot be a part of
-it, such as `my-dir`, or `class` in Python.
+it, such as `my-dir`, or `class` in Python. Rust also refuses `tests`: there
+the component and its test would be one file.
 
 ### What the component file has
 
@@ -177,7 +178,7 @@ relative to the root, component first. Notes (the Rust line) go to stderr.
 |---|---|---|
 | 0 | The files are made | Both |
 | 1 | Refused: a file exists. The message names each such file, with the word `exists`: `discount_filter.py exists` | None |
-| 2 | The command could not run: a bad kind, a bad name, a missing argument, a directory that cannot be made | None |
+| 2 | The command could not run: a bad kind, a bad name, a missing argument, a directory that cannot be made, two outputs that are one file | None |
 
 The command checks both files before it writes one: it writes both or
 neither. The exit codes are those of the linters and of the compilers.
@@ -409,6 +410,10 @@ The command checks the whole layout before it writes a file. It refuses:
 - a kind or a name that phase 1 refuses;
 - two components with the same type name, or with the same file: `HTTPGet`
   and `HttpGet` both give `http_get_filter`;
+- a component with the file of a test. In `tests`, the test of `Discount` and
+  the component `TestDiscount` are one file in Python, and each component and
+  its test are one file in Rust. The names of the tests of TypeScript and Go
+  cannot be those of a component;
 - `steps` or `hooks` on a component that is not a pipeline;
 - a name in `steps` or `hooks` that is not a component of the file;
 - a predicate or a hook as a step (a predicate goes in a `valve`, a hook in
