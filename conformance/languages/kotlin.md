@@ -1,8 +1,9 @@
 # Kotlin
 
-The package is [codeupipe-kt](../../packages/codeupipe-kt/README.md). It
-needs Java 17 and Gradle 8. The Kotlin code of this repository is one Gradle
-build, at the root. There is no linter and no compiler for Kotlin yet.
+The packages are [codeupipe-kt](../../packages/codeupipe-kt/README.md) and
+[codeupipe-lint-kt](../../packages/codeupipe-lint-kt/README.md). They need Java
+17 and Gradle 8. The Kotlin code of this repository is one Gradle build, at the
+root. There is no compiler for Kotlin yet.
 
 ## The runtime ([API.md](../API.md), "Runtimes")
 
@@ -13,6 +14,7 @@ build, at the root. There is no linter and no compiler for Kotlin yet.
 | Run | `run(p)` is sync, `runAsync(p)` is a `suspend` function. Each takes the caller's State too |
 | Absent | `get` gives null, for an absent key and for a null value; `has` tells them apart |
 | Label of a step | The name of the step's class, without its package |
+| Linter | `packages/codeupipe-lint-kt` |
 | A type of your own | A type with `PipelineData<Order>`, then `PipelineOf<Order>`, `FilterOf<Order>` |
 
 - **Sync and async in one Pipeline.** `AsyncFilter`, `AsyncTap` and
