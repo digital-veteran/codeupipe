@@ -41,7 +41,8 @@ jobs:
           PYTHONUTF8: "1"
         run: |
           python -m pip install -e packages/codeupipe
-          python conformance/run.py kotlin:run kotlin:run_async
+          python conformance/run.py kotlin:static kotlin:run kotlin:run_async
+          python conformance/examples.py kotlin kotlin-async
       - name: Build and test each package
         run: gradle test --continue --console=plain
 
@@ -67,10 +68,9 @@ jobs:
           gradle --quiet :codeupipe-lint-kt:installDist
           lint=packages/codeupipe-lint-kt/build/install/codeupipe-lint/bin/codeupipe-lint
           $lint --strict packages/codeupipe-kt/examples packages/codeupipe-lint-kt conformance/runners/kotlin
+          $lint --strict --exclude '*/src/test/*' packages/codeupipe-compile-kt
           $lint packages/codeupipe-kt/src/main packages/codeupipe-syntax-kt/src/main
       - name: Conformance
-        run: python conformance/run.py kotlin:run kotlin:run_async
-      - name: The examples run
-        run: |
-          gradle --quiet :codeupipe-kt:pricing | grep -F 'result:   {bulk=true, price=90.0, qty=12.0}'
-          gradle --quiet :codeupipe-kt:pricingAsync | grep -F 'result:   {price=80.0, qty=12.0, rate=0.2, tier=gold}'
+        run: python conformance/run.py kotlin:run kotlin:run_async kotlin:static
+      - name: The pricing examples, compiled, print what the live ones do
+        run: python conformance/examples.py kotlin kotlin-async
