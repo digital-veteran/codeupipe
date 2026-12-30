@@ -1,11 +1,10 @@
 # Roadmap (Digital Veteran fork)
 
-Last updated: 2026-12-29. This file lives on `dev`.
+Last updated: 2026-12-30. This file lives on `dev`.
 
 ## Goal
 
-1. Parity across the languages of the table below. C++, Kotlin and Swift come
-   next, each in a branch of its own.
+1. Parity across the languages of the table below.
 2. Stretch: a UI for new users.
 
 **Contract first:** `conformance/API.md` is the reference, not any one
@@ -87,13 +86,13 @@ compared contracts with guards showed little gain, and Rattle is not feasible ac
 four languages. The checkboxes are the history.
 
 - [x] Design: how a step states what it requires and guarantees:
-      [docs/contracts-plan.md](docs/contracts-plan.md)
+      `docs/contracts-plan.md` (removed with the contracts, in the Git history)
 - [x] Add it to `conformance/API.md`, with cases
 - [x] Check contracts at run time in Python, and try them on two pipelines
 - [x] Decide from the trial: go on
 - [x] Python: compiled code checks them, and the linter finds a misspelled one
 - [x] Explore checking before run time: the wiring linter, in Python
-- [x] Measure where they help: [the second trial](docs/contracts-plan.md#the-second-trial-where-contracts-help)
+- [x] Measure where they help: the second trial, in the same document
 - [x] TypeScript: the runtime, the compiler and the spelling rule
 - [x] Rust: the runtime and the compiler
 - [x] Go: the runtime, the compiler and the spelling rule
@@ -107,7 +106,7 @@ four languages. The checkboxes are the history.
 
 | Date | Decision |
 |---|---|
-| 2026-12-23 | Work stays in the fork; no pull requests to upstream for now |
+| 2026-12-23 | Work stays in the fork; no pull requests to upstream for now. The series for upstream is rehearsed in the fork, one pull request for each topic |
 | 2026-12-23 | ~~Async in Rust is a separate type, `AsyncPipeline`~~ (replaced) |
 | 2026-12-23 | The contract is the reference, not any one language |
 | 2026-12-23 | Rust has one `Pipeline` with `run` and `run_async`; `AsyncPipeline` and `PipelineBuilder` are removed |
@@ -124,3 +123,4 @@ four languages. The checkboxes are the history.
 | 2026-12-23 | A fix for an example works generally and comes with a shared conformance case; no special cases for the example |
 | 2026-12-24 | Python and Rust compile async steps, as TypeScript does. Go does not need them |
 | 2026-12-29 | A new language brings its own files (`conformance/languages/`), so that the branches of two languages do not change the same lines |
+| 2026-12-29 | A Predicate is never async, in every language: `add_valve` refuses one in Python and TypeScript, and the types refuse it in the others |
