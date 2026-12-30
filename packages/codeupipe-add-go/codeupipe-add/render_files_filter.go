@@ -29,7 +29,8 @@ func (RenderFilesFilter) Call(ctx context.Context, payload *codeupipe.Payload) e
 		return &Refusal{ExitCode: 2, Message: "The kind " + quote(kind) + " has no component in Go."}
 	}
 	typeName := stringOf(payload, "type_name")
-	description := stringOf(payload, "description")
+	// The header is a comment of one line, so each line break is a space.
+	description := strings.Join(strings.FieldsFunc(stringOf(payload, "description"), isLineBreak), " ")
 	if description == "" {
 		description = "TODO: say what " + typeName + " does."
 	}
@@ -51,6 +52,8 @@ func (RenderFilesFilter) Call(ctx context.Context, payload *codeupipe.Payload) e
 		Insert("test_text", fill(testTemplateSame, values))
 	return nil
 }
+
+func isLineBreak(r rune) bool { return r == '\n' || r == '\r' }
 
 // callLines gives the line of each call of a pipeline of a layout. Each step
 // is made with no arguments, as each component of phase 1 is: a composite

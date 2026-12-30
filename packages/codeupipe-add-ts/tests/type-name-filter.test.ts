@@ -34,6 +34,8 @@ test("a kind or a name that cannot be used is refused with exit 2", () => {
     ["filter", "2Fast", "2Fast"],
     ["filter", "Take Rate", "Take Rate"],
     ["filter", "", "name"],
+    ["filter", "Filter", "only the role"],
+    ["hook", "hook", "only the role"],
   ];
   for (const [kind, name, wanted] of refused) {
     assert.throws(() => named(kind, name), (error: unknown) => {
