@@ -35,9 +35,9 @@ func TestTheTestFileIsBesideTheComponent(t *testing.T) {
 }
 
 func TestANameOfTheProjectIsThePackageOfARootDirectory(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "my-shop")
 	_, _, _, pkg, _, _ := plannedIn(t, root, nil, ".", "discount_filter")
-	same(t, pkg, goName(filepath.Base(root)))
+	same(t, pkg, "myshop")
 }
 
 func TestThePackageOfTheOtherGoFilesWins(t *testing.T) {
@@ -63,6 +63,9 @@ func TestThePathsOfADirectoryAreJoinedWithSlash(t *testing.T) {
 func TestAPackageNameOfADirectoryDropsWhatGoCannotHave(t *testing.T) {
 	same(t, directoryName("src/my-pricing.v2", "/tmp/x"), "mypricingv2")
 	same(t, goName("codeupipe-add"), "codeupipeadd")
+	same(t, goName("func"), "funcpkg")
+	same(t, goName("3d"), "d")
+	same(t, directoryName("src/2026", "/tmp/x"), "main")
 	same(t, validPackageName("pricing"), true)
 	same(t, validPackageName("my-pack"), false)
 	same(t, validPackageName("init"), false)

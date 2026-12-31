@@ -238,3 +238,83 @@ struct NoPipeline;
 impl codeupipe::NamedPipeline for NoPipeline {
     fn add_steps(&self, _pipeline: &mut codeupipe::Pipeline) {}
 }
+
+#[test]
+fn a_directory_that_cannot_be_a_module_is_refused() {
+    for (name, part) in [
+        ("src/my-dir", "my-dir"),
+        ("src/type", "type"),
+        ("src/3d/tax", "3d"),
+    ] {
+        let directory = project();
+        let refusal = add(AddRun {
+            root: directory.to_string_lossy().into_owned(),
+            kind: "filter".to_string(),
+            name: "Discount".to_string(),
+            directory: name.to_string(),
+            ..AddRun::default()
+        })
+        .expect_err("the directory cannot be used");
+        assert_eq!(refusal.exit_code, 2);
+        assert!(
+            refusal
+                .message
+                .contains(&format!("`{part}` cannot be the name of a module")),
+            "{}",
+            refusal.message
+        );
+        assert!(!directory.join(name).exists());
+    }
+}
+
+#[test]
+fn a_component_with_the_file_of_its_test_is_refused() {
+    for name in ["tests", "./tests/", "tests/.", ".//tests", "Tests"] {
+        let directory = project();
+        let refusal = add(AddRun {
+            root: directory.to_string_lossy().into_owned(),
+            kind: "filter".to_string(),
+            name: "Discount".to_string(),
+            directory: name.to_string(),
+            ..AddRun::default()
+        })
+        .expect_err("the component and its test are one file");
+        assert_eq!(refusal.exit_code, 2);
+        assert!(
+            refusal.message.contains("ests/discount_filter.rs"),
+            "{}",
+            refusal.message
+        );
+        assert!(!directory.join("tests").exists(), "nothing is written");
+    }
+}
+
+#[test]
+fn a_second_slash_does_not_take_the_file_out_of_the_project() {
+    let directory = project();
+    let done = add(AddRun {
+        root: directory.to_string_lossy().into_owned(),
+        kind: "filter".to_string(),
+        name: "Discount".to_string(),
+        directory: ".//src//pricing/.".to_string(),
+        ..AddRun::default()
+    })
+    .expect("the files are made");
+    assert_eq!(done.component_path, "src/pricing/discount_filter.rs");
+    assert!(directory.join("src/pricing/discount_filter.rs").exists());
+}
+
+#[test]
+fn a_directory_in_tests_is_a_place_for_a_component() {
+    let directory = project();
+    let done = add(AddRun {
+        root: directory.to_string_lossy().into_owned(),
+        kind: "filter".to_string(),
+        name: "Discount".to_string(),
+        directory: "tests/support".to_string(),
+        ..AddRun::default()
+    })
+    .expect("the two paths are not the same");
+    assert_eq!(done.component_path, "tests/support/discount_filter.rs");
+    assert_eq!(done.test_path, "tests/discount_filter.rs");
+}

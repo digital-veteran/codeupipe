@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use codeupipe::{Filter, StepError};
 
 use crate::laid_out::LaidOut;
@@ -21,8 +23,9 @@ impl Filter<LayoutRun> for ResolveStepsFilter {
         for component in &mut run.components {
             resolve(component, &found)?;
         }
+        let mut done = HashSet::new();
         for component in &run.components {
-            refuse_a_loop(component, &run.components, &mut Vec::new())?;
+            refuse_a_loop(component, &run.components, &mut Vec::new(), &mut done)?;
         }
         Ok(())
     }
@@ -121,11 +124,14 @@ fn resolve(component: &mut LaidOut, found: &[LaidOut]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// `done` has the pipelines with no loop below them: many pipelines can have
+/// the same one as a step.
 // cup: allow-plain a walk of the nested pipelines: a rule of ResolveStepsFilter, not a step
 fn refuse_a_loop(
     component: &LaidOut,
     all: &[LaidOut],
     path: &mut Vec<String>,
+    done: &mut HashSet<String>,
 ) -> Result<(), Refusal> {
     if let Some(at) = path
         .iter()
@@ -138,6 +144,9 @@ fn refuse_a_loop(
             cycle.join(" -> ")
         )));
     }
+    if done.contains(&component.type_name) {
+        return Ok(());
+    }
     path.push(component.type_name.clone());
     for (method, names) in &component.calls {
         if method != "add_pipeline" {
@@ -147,9 +156,10 @@ fn refuse_a_loop(
             .iter()
             .find(|used| Some(&used.type_name) == names.first())
         {
-            refuse_a_loop(nested, all, path)?;
+            refuse_a_loop(nested, all, path, done)?;
         }
     }
     path.pop();
+    done.insert(component.type_name.clone());
     Ok(())
 }

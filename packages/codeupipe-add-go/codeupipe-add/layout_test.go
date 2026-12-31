@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,6 +81,16 @@ func TestLayoutKeepsEachFileAndNamesAPipelineWhoseStepsChanged(t *testing.T) {
 	same(t, grown.Get("stale"), []string{"src/pricing/clean_pipeline.go"})
 }
 
+func TestComponentsBesideTheTestsHaveFilesOfTheirOwn(t *testing.T) {
+	out, refusal := runLayoutIn(t, t.TempDir(), "lang: go\nroot: tests\ncomponents:\n"+
+		"  - {kind: filter, name: Discount}\n  - {kind: filter, name: TestDiscount}\n")
+	if refusal != nil {
+		t.Fatal(refusal.Message)
+	}
+	same(t, out.Get("written"), []string{"tests/discount_filter.go", "tests/discount_filter_test.go",
+		"tests/test_discount_filter.go", "tests/test_discount_filter_test.go"})
+}
+
 func TestLayoutReadsJSON(t *testing.T) {
 	out, refusal := runLayoutIn(t, t.TempDir(), `{"lang": "go", "components": [{"kind": "tap", "name": "Audit"}]}`)
 	if refusal != nil {
@@ -106,6 +117,9 @@ func TestLayoutRefusesTheWholeLayoutForEachRule(t *testing.T) {
 		{base + "  - {kind: pipeline, name: Outer, steps: [Inner]}\n  - {kind: pipeline, name: Inner, steps: [Outer]}\n",
 			"OuterPipeline -> InnerPipeline -> OuterPipeline"},
 		{base + "  - {kind: valve, name: Bulk}\n", "add_valve(predicate, filter)"},
+		{base + "  - {kind: filter, name: HTTPGet}\n  - {kind: filter, name: HttpGet}\n",
+			"src/pricing/http_get_filter.go: HTTPGet and HttpGet"},
+		{base + sharedPipelines(60) + "  - {kind: pipeline, name: Loop, steps: [P59, Loop]}\n", "LoopPipeline -> LoopPipeline"},
 	} {
 		root := t.TempDir()
 		_, refusal := runLayoutIn(t, root, c.text)
@@ -116,6 +130,16 @@ func TestLayoutRefusesTheWholeLayoutForEachRule(t *testing.T) {
 			t.Fatalf("%q: a refused layout wrote a file", c.text)
 		}
 	}
+}
+
+// sharedPipelines gives pipelines that each have the one before as a step,
+// two times: 2^count ways from the last one to the first one.
+func sharedPipelines(count int) string {
+	text := "  - {kind: pipeline, name: P0}\n"
+	for i := 1; i < count; i++ {
+		text += fmt.Sprintf("  - {kind: pipeline, name: P%d, steps: [P%d, P%d]}\n", i, i-1, i-1)
+	}
+	return text
 }
 
 func TestLayoutTakesNothingElse(t *testing.T) {
