@@ -147,6 +147,12 @@ def test_the_launcher_plays_a_case_in_a_project_of_its_own(tmp_path):
     assert verdict(REFUSED, refused) == ("pass", [])
 
 
+def test_the_launcher_writes_a_path_with_slashes_on_every_system(tmp_path):
+    filled = AddLauncher(tmp_path).fill("{repo} {repo_url} {project}", tmp_path)
+    assert filled == "%s %s %s" % (tmp_path.as_posix(), tmp_path.as_uri(), tmp_path.as_posix())
+    assert "\\" not in filled
+
+
 def test_the_launcher_sees_a_file_that_the_case_gave_and_the_command_changed(tmp_path):
     given = dict(CASE, given={"python": {"discount_filter.py": "old\n"}},
                  expect=dict(CASE["expect"], exit=1, files={"python": []}))

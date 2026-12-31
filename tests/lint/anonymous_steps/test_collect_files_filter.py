@@ -9,7 +9,7 @@ from codeupipe_lint.anonymous_steps.collect_files_filter import CollectFilesFilt
 
 
 def _touch(root, rel):
-    path = os.path.join(root, rel)
+    path = os.path.join(root, *rel.split("/"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as handle:
         handle.write("")
